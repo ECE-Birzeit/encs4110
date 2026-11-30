@@ -122,7 +122,7 @@ Even if the list appears unordered, values are laid out by register number: R0 (
 
 *Stack operation sequence for PUSH {R4, R0, R2, LR}*
 
-**Explanation:** Figure [\[fig:stack-push-sequence\]](#fig:stack-push-sequence)**(a)** shows the empty stack with `SP` at the top (highest address). When `PUSH` executes, the processor **decrements `SP` by 16 bytes** to reserve space for four registers (Figure [\[fig:stack-push-sequence\]](#fig:stack-push-sequence)**(b)**). Finally, in Figure [\[fig:stack-push-sequence\]](#fig:stack-push-sequence)**(c)**, values are stored according to the rule: the lowest-numbered register (R0) at the lowest address, then R2 and R4, and the highest-numbered (LR) at the highest address. Because the stack grows downward, `SP` points to the last written word after the operation.
+**Explanation:** Panel **(a)** of the figure above shows the empty stack with `SP` at the top (highest address). When `PUSH` executes, the processor **decrements `SP` by 16 bytes** to reserve space for four registers (panel **(b)**). Finally, in panel **(c)**, values are stored according to the rule: the lowest-numbered register (R0) at the lowest address, then R2 and R4, and the highest-numbered (LR) at the highest address. Because the stack grows downward, `SP` points to the last written word after the operation.
 
 ##### POP
 
@@ -138,7 +138,7 @@ This restores R6, then R7, then R8 from successively higher addresses; the stack
 
 *Stack operation sequence for POP {R6-R8}*
 
-**Explanation:** In Figure [\[fig:stack-pop-sequence\]](#fig:stack-pop-sequence)**(a)**, the stack contains values saved earlier. Executing `POP {R6-R8}` **reclaims 12 bytes of stack space** (three registers) by moving `SP` upward in memory (Figure [\[fig:stack-pop-sequence\]](#fig:stack-pop-sequence)**(b)**). Then, as shown in Figure [\[fig:stack-pop-sequence\]](#fig:stack-pop-sequence)**(c)**, registers are restored following the rule: the lowest-numbered register (R6) comes from the lowest address, followed by R7 and R8 from higher addresses. After the last load, `SP` points to the top of the reclaimed block, completing the reversal of the earlier push.
+**Explanation:** In panel **(a)** of the figure above, the stack contains values saved earlier. Executing `POP {R6-R8}` **reclaims 12 bytes of stack space** (three registers) by moving `SP` upward in memory (panel **(b)**). Then, as shown in panel **(c)**, registers are restored following the rule: the lowest-numbered register (R6) comes from the lowest address, followed by R7 and R8 from higher addresses. After the last load, `SP` points to the top of the reclaimed block, completing the reversal of the earlier push.
 
 **Note:**
 This figure deliberately reuses the stack contents from the earlier `PUSH {R0, R2, R4, LR}` example, relabeling them R6/R7/R8 to illustrate that `POP` restores registers by *address*, not by the name they were pushed under — it is not meant to represent the same code sequence continuing.

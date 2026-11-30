@@ -40,7 +40,7 @@ where:
 - `S`: optional suffix indicating whether to update the condition flags.
 - `Rd`: destination register where the result is stored.
 - `Rn`: first operand register.
-- `Operand2`: second operand — a register, a barrel shifter operation (see Section [0.1.4](#sec:barrel-shifter)), or an immediate. Cortex-M4 executes Thumb-2 only (there is no classic 32-bit ARM state), and its "modified immediate" encoding for `Operand2` is more flexible than a plain 8-bit value; this is also why a plain `MOV Rd, #imm16` (as in Experiment 1) can load a 16-bit constant directly — the assembler silently selects a `MOVW` encoding when the value doesn’t fit the modified-immediate form.
+- `Operand2`: second operand — a register, a barrel shifter operation (see [Barrel Shifter](#barrel-shifter)), or an immediate. Cortex-M4 executes Thumb-2 only (there is no classic 32-bit ARM state), and its "modified immediate" encoding for `Operand2` is more flexible than a plain 8-bit value; this is also why a plain `MOV Rd, #imm16` (as in Experiment 1) can load a 16-bit constant directly — the assembler silently selects a `MOVW` encoding when the value doesn’t fit the modified-immediate form.
 
 #### Arithmetic Instructions
 
