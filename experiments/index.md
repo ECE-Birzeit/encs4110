@@ -42,7 +42,8 @@ Three more experiments that build on Experiments 6 and 7, in the same shape: two
 
 Short notes on techniques that come up in several experiments.
 
-- [Debouncing with SysTick](/notes/debouncing): every press counts once, with held buttons and several buttons
+- [Debouncing with SysTick](/notes/debouncing): every press counts once, for one button and for several
+- [Long presses](/notes/long-press): react to a held button, with auto-repeat
 - [Interrupts done right](/notes/interrupts): handler names, clearing flags, priorities, short handlers, `volatile`
 - [Non-blocking timing](/notes/non-blocking-timing): several timed jobs at once, without delay loops
 - [Bit operations](/notes/bit-operations): set, clear, toggle, test, fields, and the classic mistakes

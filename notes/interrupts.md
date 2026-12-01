@@ -1,7 +1,7 @@
 ---
 title: "Interrupts Done Right"
 short: "Interrupts done right"
-order: 2
+order: 3
 description: "The rules that keep interrupt-driven programs working: handler names, clearing flags, priorities, short handlers, volatile, and shared variables."
 outline: deep
 ---
