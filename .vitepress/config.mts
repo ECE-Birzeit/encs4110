@@ -8,7 +8,7 @@ import { withPwa } from '@vite-pwa/vitepress'
 import { linkPreviews } from "./og.mts"
 import { all, redirects, experimentEdges, sidebar } from "./lab.mts"
 import { registerDiagrams, datasheetRefs } from "./registers.mts"
-import { previewGroup } from "./preview.mts"
+import { extrasGroup } from "./extras.mts"
 import { asmRegions } from "./asm-regions.mts"
 
 const srcDir = fileURLToPath(new URL("..", import.meta.url))
@@ -48,9 +48,17 @@ const moved: Record<string, string> = {
   "/experiments/8": "/experiments/exp8-lcd",
   "/experiments/9": "/experiments/exp9-adc",
   "/experiments/10": "/experiments/exp10-uart",
-  "/experiments/exp11-pwm-timers": "/experiments/",
-  "/experiments/exp12-qei": "/experiments/",
-  "/experiments/exp13-i2c-lcd": "/experiments/",
+  "/experiments/exp11-pwm-timers": "/extras/pwm",
+  "/experiments/exp12-qei": "/extras/qei",
+  "/experiments/exp13-i2c-lcd": "/extras/i2c-lcd",
+  "/preview/exp8-pwm": "/extras/pwm",
+  "/preview/exp11-i2c-lcd": "/extras/i2c-lcd",
+  "/preview/exp12-qei": "/extras/qei",
+  "/preview/exp5-gpio-output": "/experiments/exp5-gpio-output",
+  "/preview/exp6-gpio-interrupts": "/experiments/exp6-gpio-interrupts",
+  "/preview/exp7-timers": "/experiments/exp7-timers",
+  "/preview/exp9-adc": "/experiments/exp9-adc",
+  "/preview/exp10-uart": "/experiments/exp10-uart",
   "/assembly-project": "/setup/assembly-project",
   "/tiva-project": "/setup/tiva-project",
 }
@@ -164,8 +172,8 @@ export default withPwa(defineConfig({
     ],
 
     // Built from the pages (see lab.mts): adding an experiment or a setup page is the only step
-    // Preview pages (preview.mts) go in their own group above Downloads
-    sidebar: previewGroup(srcDir, sidebar(srcDir, {
+    // Extra experiments (extras.mts) go in their own group above Downloads
+    sidebar: extrasGroup(srcDir, sidebar(srcDir, {
       downloads: [
           { text: "Keil MDK (uVision5)", link: "https://www.keil.com/demo/eval/arm.htm" },
           { text: "Keil TM4C Device Pack", link: "https://keilpack.azureedge.net/pack/Keil.TM4C_DFP.1.1.0.pack" },

@@ -28,6 +28,16 @@ Follow the experiments in order as they build from processor fundamentals to com
 | 09 | Analog-to-Digital Conversion (ADC) | [Open](./exp9-adc) | <a href="/manual/encs4110_manual.pdf#nameddest=chapter.9" target="_blank">Chapter 9</a> |
 | 10 | UART Serial Communication | [Open](./exp10-uart) | <a href="/manual/encs4110_manual.pdf#nameddest=chapter.10" target="_blank">Chapter 10</a> |
 
+## Extra Experiments
+
+Three more experiments that build on Experiments 6 and 7. They aren't in the lab manual, so the online page is the whole experiment.
+
+| Experiment | Builds on | Online Guide |
+|------------|-----------|--------------|
+| PWM with General-Purpose Timers | Experiment 7 (timers) | [Open](/extras/pwm) |
+| I2C and Character LCD | Experiment 7, and the PWM experiment's buttons | [Open](/extras/i2c-lcd) |
+| Quadrature Encoder Interface (QEI) | The PWM experiment | [Open](/extras/qei) |
+
 ::: tip Lab Manual
 The complete laboratory manual contains the theoretical background, hardware details, experiment objectives, and full procedures.
 
