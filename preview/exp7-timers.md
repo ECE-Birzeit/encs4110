@@ -646,10 +646,6 @@ Two short programs, each built in three steps:
 This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet, follow the [Tiva LaunchPad Project](/setup/tiva-project) guide first, choosing **C**, and make sure its blinking-LED test works. Each example is a new `main.c`. `SystemInit` sets the clock to 50 MHz before `main` runs. Nothing needs wiring.
 :::
 
-::: tip Two ways to write the same code
-Every code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, `GPIOF->IM |= (1U << 4);`. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier to read: the tab you pick is used for every block on the page.
-:::
-
 ### Example 1: Debouncing with SysTick
 
 SW1 steps the LED's colour: red, green, blue, and round again. A mechanical button bounces, so one press makes several edges, and in [Experiment 6](/preview/exp6-gpio-interrupts) a press could skip a colour. Here SysTick ticks every millisecond and does the waiting: **one press is always one colour step.**
@@ -661,8 +657,8 @@ The idea: act on the first edge of a press, then **mask SW1** so the bounces can
 Replace the contents of `main.c` with:
 
 ::: code-group
-<<< @/snippets/preview/exp7/ex1.c#vars{c} [Shifts in place]
-<<< @/snippets/preview/exp7/ex1-defines.c#vars{c} [With #defines]
+<<< @/snippets/preview/exp7/ex1.c#vars{c} [Bit shifts]
+<<< @/snippets/preview/exp7/ex1-defines.c#vars{c} [Named bits]
 :::
 
 - `colors` holds the three LED patterns SW1 steps through.
@@ -674,8 +670,8 @@ Replace the contents of `main.c` with:
 Add them after the variables:
 
 ::: code-group
-<<< @/snippets/preview/exp7/ex1.c#handlers{c} [Shifts in place]
-<<< @/snippets/preview/exp7/ex1-defines.c#handlers{c} [With #defines]
+<<< @/snippets/preview/exp7/ex1.c#handlers{c} [Bit shifts]
+<<< @/snippets/preview/exp7/ex1-defines.c#handlers{c} [Named bits]
 :::
 
 - **`GPIOF_Handler`** runs on SW1's falling edge, a press. It changes the colour **at once**, then masks SW1 in `IM`.
@@ -687,8 +683,8 @@ Add them after the variables:
 Add `main` at the end:
 
 ::: code-group
-<<< @/snippets/preview/exp7/ex1.c#main{c} [Shifts in place]
-<<< @/snippets/preview/exp7/ex1-defines.c#main{c} [With #defines]
+<<< @/snippets/preview/exp7/ex1.c#main{c} [Bit shifts]
+<<< @/snippets/preview/exp7/ex1-defines.c#main{c} [Named bits]
 :::
 
 - Port F is set up as in Experiment 6: LEDs out, SW1 in with its pull-up, interrupting on the falling edge.
@@ -701,8 +697,8 @@ Build, flash, and run. Add `ms` and `presses` to the Watch window.
 
 ::::: details The complete program
 ::: code-group
-<<< @/snippets/preview/exp7/ex1.c#full{c} [Shifts in place]
-<<< @/snippets/preview/exp7/ex1-defines.c#full{c} [With #defines]
+<<< @/snippets/preview/exp7/ex1.c#full{c} [Bit shifts]
+<<< @/snippets/preview/exp7/ex1-defines.c#full{c} [Named bits]
 :::
 :::::
 
@@ -739,8 +735,8 @@ In **32-bit mode** there's no prescaler, and the same idea is one line: $\text{T
 Start a new `main.c` with:
 
 ::: code-group
-<<< @/snippets/preview/exp7/ex2.c#handler{c} [Shifts in place]
-<<< @/snippets/preview/exp7/ex2-defines.c#handler{c} [With #defines]
+<<< @/snippets/preview/exp7/ex2.c#handler{c} [Bit shifts]
+<<< @/snippets/preview/exp7/ex2-defines.c#handler{c} [Named bits]
 :::
 
 - The handler runs every time Timer1A reaches 0.
@@ -751,8 +747,8 @@ Start a new `main.c` with:
 Add `main` at the end:
 
 ::: code-group
-<<< @/snippets/preview/exp7/ex2.c#main{c} [Shifts in place]
-<<< @/snippets/preview/exp7/ex2-defines.c#main{c} [With #defines]
+<<< @/snippets/preview/exp7/ex2.c#main{c} [Bit shifts]
+<<< @/snippets/preview/exp7/ex2-defines.c#main{c} [Named bits]
 :::
 
 - The timer lines follow the [GPTM configuration steps](#gptm-configuration-steps-periodic-mode): stop, 16-bit, periodic, prescaler, load, clear, enable the interrupt (in the timer **and** in the NVIC), start.
@@ -767,8 +763,8 @@ Build, flash, and run: the blue LED blinks twice a second (250 ms on, 250 ms off
 
 ::::: details The complete program
 ::: code-group
-<<< @/snippets/preview/exp7/ex2.c#full{c} [Shifts in place]
-<<< @/snippets/preview/exp7/ex2-defines.c#full{c} [With #defines]
+<<< @/snippets/preview/exp7/ex2.c#full{c} [Bit shifts]
+<<< @/snippets/preview/exp7/ex2-defines.c#full{c} [Named bits]
 :::
 :::::
 
