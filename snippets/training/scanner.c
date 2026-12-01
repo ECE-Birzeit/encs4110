@@ -1,10 +1,5 @@
-// #region full
 #include "TM4C123.h"
 
-// #region yours
-// ============================================================================
-// Yours
-// ============================================================================
 void PORTS_Config(void)
 {
 	// Port F: the onboard RGB LED (PF1-PF3) and the buttons you use
@@ -62,5 +57,3 @@ int main(void)
 	{
 	}
 }
-// #endregion yours
-// #endregion full

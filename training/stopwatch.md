@@ -32,13 +32,10 @@ Wire the LCD as in the [I2C LCD experiment](/extras/i2c-lcd).
 
 ## Starter code
 
-A 1 ms SysTick clock, `delay_ms()`, and the I2C LCD are provided: `LCD_Config()`, `lcd_at(row, col)`, `lcd_print()`, `lcd_char()`. The LCD is too slow for a handler, so this one main loop isn't empty: it redraws.
+The structure of the past final exams, plus the LCD: paste the I2C and LCD functions from the [I2C LCD experiment](/extras/i2c-lcd), Example 2, where the comment says. The LCD is too slow for a handler, so this is the one main loop that isn't empty: it redraws.
 
-<<< @/snippets/training/stopwatch.c#yours{c}
+<<< @/snippets/training/stopwatch.c{c}
 
-::: details The whole starter program, with the provided part
-<<< @/snippets/training/stopwatch.c#full{c}
-:::
 
 ## Stretch goals
 

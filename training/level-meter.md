@@ -32,9 +32,9 @@ Connect four LEDs to PD0–PD3 (or PC4–PC7) and a potentiometer to PE3.
 
 ## Starter code
 
-The structure of the past final exams: one function per job, empty for you to fill in. All the work happens in the handlers; the main loop stays empty.
+The structure of the past final exams: one function per job, each with a comment on what it's for, empty for you to fill in. All the work happens in the handlers; the main loop stays empty. Add variables, states and functions as you need them.
 
-<<< @/snippets/training/level-meter.c#yours{c}
+<<< @/snippets/training/level-meter.c{c}
 
 ## Stretch goals
 

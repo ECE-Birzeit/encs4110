@@ -32,13 +32,10 @@ Connect four LEDs to PD0–PD3: car red, car yellow, car green, and a white (or 
 
 ## Starter code
 
-Port F, Port D and `show(leds)` are provided. The structure of the past final exams: one function per job, empty for you to fill in. All the work happens in the handlers; the main loop stays empty.
+The structure of the past final exams: one function per job, each with a comment on what it's for, empty for you to fill in. All the work happens in the handlers; the main loop stays empty. Add variables, states and functions as you need them.
 
-<<< @/snippets/training/traffic-light.c#yours{c}
+<<< @/snippets/training/traffic-light.c{c}
 
-::: details The whole starter program, with the provided part
-<<< @/snippets/training/traffic-light.c#full{c}
-:::
 
 ## Stretch goals
 

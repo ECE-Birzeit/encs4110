@@ -51,8 +51,8 @@ Games and small projects that combine several experiments, for practice in your 
 | [Reaction-time game](/training/reaction-game) | 2 of 4 | A one-shot timer, a state machine |
 | [ADC level meter](/training/level-meter) | 2 of 4 | The ADC, a bar graph, a timer for the peak |
 | [ADC light scanner](/training/scanner) | 3 of 4 | The ADC setting a timer's speed, patterns |
-| [Memory game](/training/simon) | 3 of 4 | Three buttons on two ports, timers, arrays |
-| [UART command line](/training/command-line) | 3 of 4 | UART both ways, parsing text |
+| [Memory game](/training/simon) | 3 of 4 | Three external buttons and LEDs, timers, arrays |
+| [LED Pong](/training/pong) | 3 of 4 | A timer that speeds up, the ADC, two players |
 | [Stopwatch with laps](/training/stopwatch) | 4 of 4 | A timer, the I2C LCD |
 
 ## Extra Experiments

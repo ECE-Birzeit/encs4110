@@ -32,13 +32,10 @@ Connect four LEDs to PD0–PD3 (or PC4–PC7), as in the first figure.
 
 ## Starter code
 
-Port F, Port D and `show(value)` are provided. The structure of the past final exams: one function per job, empty for you to fill in. All the work happens in the handlers; the main loop stays empty.
+The structure of the past final exams: one function per job, each with a comment on what it's for, empty for you to fill in. All the work happens in the handlers; the main loop stays empty. Add variables, states and functions as you need them.
 
-<<< @/snippets/training/counter.c#yours{c}
+<<< @/snippets/training/counter.c{c}
 
-::: details The whole starter program, with the provided part
-<<< @/snippets/training/counter.c#full{c}
-:::
 
 ## Stretch goals
 
