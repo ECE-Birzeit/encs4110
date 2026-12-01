@@ -722,7 +722,7 @@ SysTick->VAL  = 0;                             // Start the count from LOAD
 SysTick->CTRL = 0x07;                          // CLKSOURCE, TICKINT, ENABLE
 ```
 
-The 16-bit answer: `TAPR` = 199 divides 50 MHz down to 250 kHz, so 250 ms is 62,500 ticks and `TAILR` = 62,499. A 500 ms heartbeat can't be done in 16-bit mode: the most it counts is 65,536 × 256 clocks, about 0.335 s.
+The 16-bit answer: `TAPR` = 199 divides 50 MHz down to 250 kHz, so 250 ms is 62,500 ticks and `TAILR` = 62,499. A 500 ms heartbeat can't be done in 16-bit mode: the most it counts is $65\,536 \times 256$ clocks, about 0.335 s.
 :::
 
 ::: details The complete program

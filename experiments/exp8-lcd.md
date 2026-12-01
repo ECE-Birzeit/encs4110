@@ -205,7 +205,7 @@ $$
 
 ### Timing Requirements
 
-The HD44780 datasheet specifies minimum pulse widths and setup/hold times (e.g., enable pulse width ≥450 ns, enable cycle ≥1 μs, RS/data setup and hold times of tens of nanoseconds) that are far shorter than anything achievable with a simple software delay loop — in practice, the driver below uses generously-rounded, safe delays instead of hitting those minimums precisely:
+The HD44780 datasheet specifies minimum pulse widths and setup/hold times (e.g., enable pulse width $\ge 450$ ns, enable cycle $\ge 1$ μs, RS/data setup and hold times of tens of nanoseconds) that are far shorter than anything achievable with a simple software delay loop — in practice, the driver below uses generously-rounded, safe delays instead of hitting those minimums precisely:
 
 - **Around each enable pulse** (`LCD_EnablePulse()`): a ~1 μs `delay_us()` before and after toggling E, comfortably covering the enable pulse width/cycle and RS/data setup-hold requirements together.
 - **After most commands**: ~1-2 ms (datasheet minimum is ~40 μs).
