@@ -38,6 +38,18 @@ Short notes on techniques that come up in several experiments.
 - [Non-blocking timing](/notes/non-blocking-timing): several timed jobs at once, without delay loops
 - [Bit operations](/notes/bit-operations): set, clear, toggle, test, fields, and the classic mistakes
 
+## Training Assignments
+
+Games and small projects that combine several experiments, for practice in your free time. No starter code: rules, hints, and a checklist.
+
+| Assignment | Level | Uses |
+|------------|-------|------|
+| [Reaction-time game](/training/reaction-game) | 2 of 4 | Buttons, a one-shot timer, a state machine |
+| [Memory game](/training/simon) | 3 of 4 | Buttons, non-blocking timing, arrays |
+| [Stopwatch with laps](/training/stopwatch) | 3 of 4 | A timer interrupt, the I2C LCD |
+| [Morse code keyer](/training/morse) | 3 of 4 | Press timing, UART both ways |
+| [Combination safe](/training/safe-lock) | 4 of 4 | The rotary encoder, the I2C LCD, PWM |
+
 ## Extra Experiments
 
 Three more experiments that build on Experiments 6 and 7, in the same shape: two examples and one bigger task. They aren't in the lab manual; each has its own theory PDF.
