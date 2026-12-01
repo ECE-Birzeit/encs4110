@@ -26,6 +26,20 @@ This experiment introduces LCD interfacing using the HD44780-based 16x2 characte
 
 ## Background
 
+::: tip What you need for the lab
+Read this first. The full background below is reference: open it when you need a register's details.
+
+- **Wiring (4-bit mode):** RS to PB0, RW to PB1 (held low: write only), E to PB2, D4 to D7 to PB4 to PB7. The LCD runs on 5 V (VBUS), with a potentiometer on V0 for contrast.
+- **RS** picks what a byte is: 0 = a command, 1 = a character to show.
+- **Sending a byte in 4-bit mode:** put the upper 4 bits on D4 to D7 and pulse E (high, then low: the LCD reads on the falling edge), then the same for the lower 4 bits.
+- **Start-up:** wait 50 ms, send `0x3` three times and `0x2` once (upper nibble only), then the commands below. The driver's `LCD_Init()` does all of this.
+- **Commands you'll use:** `0x01` clear, `0x02` cursor home, `0x06` cursor moves right, `0x0C` display on, cursor off, `0x28` 4-bit, 2 lines, `0x18` / `0x1C` shift the display left / right.
+- **Cursor position:** line 1 is `0x80 + column`, line 2 is `0xC0 + column` (columns 0 to 15).
+- **Delays:** about 2 ms after clear or home, 1 to 2 ms after other commands. The driver uses SysTick for `delay_us()` and `delay_ms()`.
+:::
+
+:::: details Full background (reference)
+
 ### HD44780 LCD Controller Architecture
 
 The HD44780 is an LCD controller/driver developed by Hitachi and widely adopted as an industry standard for character-based LCD modules. It provides a simple microprocessor interface for controlling alphanumeric displays with minimal external components.
@@ -235,13 +249,13 @@ A well-structured LCD driver separates concerns into distinct layers:
 - `LCD_SetCursor(row, col)`: Positions cursor
 - `LCD_Print(string)`: Displays string at current cursor position
 
+::::
+
 ## Example: Basic LCD Driver Implementation
 
 ::: info Setting up the project
 This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet, follow the [Tiva LaunchPad Project](/setup/tiva-project) guide first, and make sure its blinking-LED test works.
 :::
-
-**Target device:** TM4C123GH6PM
 
 ![Wiring the 16x2 LCD: a 5 V rail from VBUS and a GND rail; VSS and K to GND, VDD and A to 5 V; a 10 kilo-ohm contrast potentiometer with its outer pins on 5 V and GND and its middle pin to V0; RS, RW and E to PB0, PB1 and PB2; D4 to D7 to PB4 to PB7; D0 to D3 not connected](/images/exp8/lcd-wiring.svg)
 
@@ -255,26 +269,22 @@ The contrast potentiometer (typically 10 kΩ) allows adjustment of the display v
 
 The following code demonstrates a complete LCD driver in 4-bit mode with initialization, command/data transmission, and text display functions.
 
-::: tip Two ways to write the same code
-Each code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, like `GPIOF->IM |= (1U << 4);`, with a comment saying what it is. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier: the tab you pick is used for every block on the page.
-:::
-
-The program is three files. **`main.c`** is the same in both styles:
+**`main.c`** (the same in both tabs):
 
 <<< @/snippets/lcd/main.c
 
 **`lcd.h`**:
 
 ::: code-group
-<<< @/snippets/lcd/lcd.h{c} [Shifts in place]
-<<< @/snippets/lcd/lcd-defines.h{c} [With #defines]
+<<< @/snippets/lcd/lcd.h{c} [Bit shifts]
+<<< @/snippets/lcd/lcd-defines.h{c} [Named bits]
 :::
 
 **`lcd.c`**:
 
 ::: code-group
-<<< @/snippets/lcd/lcd.c{c} [Shifts in place]
-<<< @/snippets/lcd/lcd-defines.c{c} [With #defines]
+<<< @/snippets/lcd/lcd.c{c} [Bit shifts]
+<<< @/snippets/lcd/lcd-defines.c{c} [Named bits]
 :::
 
 ### Code Explanation
@@ -286,7 +296,7 @@ The `LCD_Init()` function implements the complete 4-bit initialization:
 2. Waits 50 ms for LCD power-on stabilization
 3. Sends `0x03` (upper nibble) three times with delays (8-bit mode reset)
 4. Sends `0x02` (upper nibble) to switch to 4-bit mode
-5. Sends configuration commands: `0x28` (4-bit, 2 lines), `0x0C` (display on), `0x06` (entry mode), `0x01` (clear). The With #defines tab names them in `lcd.h`.
+5. Sends configuration commands: `0x28` (4-bit, 2 lines), `0x0C` (display on), `0x06` (entry mode), `0x01` (clear). The Named bits tab names them in `lcd.h`.
 
 **Nibble Transmission**
 
@@ -310,7 +320,6 @@ Then sends the address as a command.
 **String Printing**
 
 The `LCD_Print(str)` function iterates through the string and sends each character using `LCD_Data()`.
-
 
 <Checklist id="examples" title="Example checklist">
 

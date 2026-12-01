@@ -24,6 +24,20 @@ This experiment extends GPIO functionality to inputs and introduces interrupt-dr
 
 ## Background
 
+::: tip What you need for the lab
+Read this first. The full background below is reference: open it when you need a register's details.
+
+- **Inputs:** SW1 (PF4) and SW2 (PF0) connect to GND when pressed, so turn on their pull-ups (`GPIOPUR`). A pressed button reads **0**.
+- **PF0 is locked.** Before setting it up: `GPIOF->LOCK = 0x4C4F434B;` then `GPIOF->CR |= (1U << 0);`.
+- **Pin setup:** clock (`RCGCGPIO` bit 5, then wait on `PRGPIO`), `DIR` bit = 0 for inputs and 1 for LEDs, `DEN` = 1, `PUR` = 1 for the switches.
+- **Polling** reads `GPIOF->DATA` in a loop: simple, but the CPU does nothing else.
+- **Interrupt setup, in order:** `IS` = 0 (edge), `IBE` = 0 and `IEV` = 0 (falling edge only: the press), `ICR` = 1 (clear old flags), `IM` = 1 (unmask), then enable Port F in the NVIC: it's interrupt 30, so `NVIC->ISER[0] = (1U << 30)` or `NVIC_EnableIRQ(GPIOF_IRQn)`.
+- **The handler** is `GPIOF_Handler`. Check `GPIOF->MIS` to see which pin caused it, and **clear its flag** with `GPIOF->ICR`, or the handler runs again and again.
+- **Bouncing:** one press makes several edges. Wait a few milliseconds after a press before accepting the next one.
+:::
+
+:::: details Full background (reference)
+
 ### GPIO Input Configuration
 
 In the previous experiment, GPIO pins were configured as outputs to control LEDs. In this experiment, we configure GPIO pins as **inputs** to read the state of external devices such as switches, buttons, and sensors.
@@ -254,7 +268,6 @@ For the LaunchPad switches (SW1 on PF4, SW2 on PF0), pull-ups must be enabled.
 
 :::
 
-
 #### GPIOPDR — Pull-Down Resistor Enable
 
 **Register:** `GPIOPDR` — GPIO Pull-Down Select (Port F: `0x40025514`)
@@ -286,7 +299,6 @@ The `GPIOPDR` register enables the internal pull-down resistor for each GPIO pin
 **Note:** Pull-up and pull-down resistors should not be enabled simultaneously on the same pin.
 
 :::
-
 
 ### Unlocking Protected GPIO Pins
 
@@ -335,7 +347,6 @@ The `GPIOCR` register controls which pins can be reconfigured. After unlocking w
 - **1**: Pin configuration is unlocked (can be modified)
 
 :::
-
 
 #### Unlocking Procedure
 
@@ -386,7 +397,6 @@ The `GPIOIS` register determines whether interrupts are triggered by signal **ed
 
 :::
 
-
 #### GPIOIBE — Interrupt Both Edges Register
 
 **Register:** `GPIOIBE` — GPIO Interrupt Both Edges (Port F: `0x40025408`)
@@ -416,7 +426,6 @@ When edge-sensitive mode is selected (bit cleared in `GPIOIS`), this register de
 - **1**: Both rising and falling edges trigger interrupts
 
 :::
-
 
 #### GPIOIEV — Interrupt Event Register
 
@@ -450,7 +459,6 @@ For switches with pull-ups (LaunchPad SW1/SW2), falling edge interrupts detect b
 
 :::
 
-
 #### GPIOIM — Interrupt Mask Register
 
 **Register:** `GPIOIM` — GPIO Interrupt Mask (Port F: `0x40025410`)
@@ -480,7 +488,6 @@ The `GPIOIM` register enables or disables (masks/unmasks) interrupt generation f
 - **1**: Interrupt enabled (unmasked)
 
 :::
-
 
 #### GPIOMIS — Masked Interrupt Status Register
 
@@ -512,7 +519,6 @@ This read-only register shows which pins have pending interrupts after masking. 
 
 :::
 
-
 #### GPIOICR — Interrupt Clear Register
 
 **Register:** `GPIOICR` — GPIO Interrupt Clear (Port F: `0x4002541C`)
@@ -542,7 +548,6 @@ Writing ’1’ to a bit in this register clears the corresponding interrupt fla
 - Write **0** has no effect
 
 :::
-
 
 ### Configuration Workflow
 
@@ -639,18 +644,12 @@ void GPIOF_Handler(void) {
 }
 ```
 
+::::
+
 ## Examples
 
 ::: info Setting up the project
 This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet, follow the [Tiva LaunchPad Project](/setup/tiva-project) guide first, and make sure its blinking-LED test works.
-:::
-
-**Target device:** TM4C123GH6PM
-
-The following examples demonstrate GPIO input configuration using polling and interrupt-based approaches.
-
-::: tip Two ways to write the same code
-Each code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, like `GPIOF->IM |= (1U << 4);`, with a comment saying what it is. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier: the tab you pick is used for every block on the page.
 :::
 
 ### Example 1: Reading Switch Input Using Polling
@@ -658,8 +657,8 @@ Each code block has two tabs with the same program. **Shifts in place** writes e
 This example continuously polls the state of SW1 (PF4) and turns on the red LED (PF1) when the button is pressed.
 
 ::: code-group
-<<< @/snippets/gpio/polling.c{c} [Shifts in place]
-<<< @/snippets/gpio/polling-defines.c{c} [With #defines]
+<<< @/snippets/gpio/polling.c{c} [Bit shifts]
+<<< @/snippets/gpio/polling-defines.c{c} [Named bits]
 :::
 
 **Explanation:**
@@ -673,8 +672,8 @@ This example continuously polls the state of SW1 (PF4) and turns on the red LED 
 This example configures SW1 and SW2 to generate interrupts on button presses and toggles the green LED in the ISR.
 
 ::: code-group
-<<< @/snippets/gpio/interrupt.c{c} [Shifts in place]
-<<< @/snippets/gpio/interrupt-defines.c{c} [With #defines]
+<<< @/snippets/gpio/interrupt.c{c} [Bit shifts]
+<<< @/snippets/gpio/interrupt-defines.c{c} [Named bits]
 :::
 
 **Explanation:**
@@ -687,7 +686,6 @@ This example configures SW1 and SW2 to generate interrupts on button presses and
 - `NVIC->ISER[0] = (1U << 30);` sets bit 30 of `ISER0`: Port F is interrupt 30. `NVIC_EnableIRQ(GPIOF_IRQn)` does the same.
 - The ISR checks `GPIOF->MIS` to identify which switch caused the interrupt.
 - Each interrupt flag must be cleared with `GPIOF->ICR` to prevent re-triggering.
-
 
 <Checklist id="examples" title="Examples checklist">
 
