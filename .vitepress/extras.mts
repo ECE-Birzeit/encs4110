@@ -3,6 +3,7 @@
 //
 //   extras/slug.md   Extra Experiments: PWM, I2C LCD, QEI (not in the lab manual)
 //   notes/slug.md    Lab Notes: techniques that cut across experiments
+//   training/slug.md Training Assignments: games and projects to practise on, no starter code
 //
 // Front matter `short:` is the sidebar name and `order:` the place in the group.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
