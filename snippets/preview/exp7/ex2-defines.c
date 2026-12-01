@@ -2,14 +2,14 @@
 // #region handler
 #include "TM4C123.h"
 
-#define RCGC_GPIOF    (1U << 5)			// RCGCGPIO bit for Port F
-#define RCGC_TIMER1   (1U << 1)			// RCGCTIMER bit for Timer1
-#define BLUE_LED      (1U << 2)			// PF2
+#define RCGC_GPIOF    (1 << 5)			// RCGCGPIO bit for Port F
+#define RCGC_TIMER1   (1 << 1)			// RCGCTIMER bit for Timer1
+#define BLUE_LED      (1 << 2)			// PF2
 
 #define CFG_16BIT     0x4				// CFG: two 16-bit timers
 #define TAMR_PERIODIC 0x2				// TAMR: periodic, counting down
-#define CTL_TAEN      (1U << 0)			// CTL: Timer A enable
-#define TATO          (1U << 0)			// IMR, ICR: Timer A time-out
+#define CTL_TAEN      (1 << 0)			// CTL: Timer A enable
+#define TATO          (1 << 0)			// IMR, ICR: Timer A time-out
 #define PRESCALE      199				// Divide by 200: 50 MHz -> 250 kHz
 #define LOAD_250MS    (62500 - 1)		// 62,500 ticks of 4 us = 250 ms
 

@@ -657,8 +657,8 @@ The idea: act on the first edge of a press, then **mask SW1** so the bounces can
 Replace the contents of `main.c` with:
 
 ::: code-group
-<<< @/snippets/preview/exp7/ex1.c#vars{c} [Bit shifts]
-<<< @/snippets/preview/exp7/ex1-defines.c#vars{c} [Named bits]
+<<< @/snippets/preview/exp7/ex1.c#vars{c} [main.c]
+<<< @/snippets/preview/exp7/ex1-defines.c#vars{c} [main_defines.c]
 :::
 
 - `colors` holds the three LED patterns SW1 steps through.
@@ -670,8 +670,8 @@ Replace the contents of `main.c` with:
 Add them after the variables:
 
 ::: code-group
-<<< @/snippets/preview/exp7/ex1.c#handlers{c} [Bit shifts]
-<<< @/snippets/preview/exp7/ex1-defines.c#handlers{c} [Named bits]
+<<< @/snippets/preview/exp7/ex1.c#handlers{c} [main.c]
+<<< @/snippets/preview/exp7/ex1-defines.c#handlers{c} [main_defines.c]
 :::
 
 - **`GPIOF_Handler`** runs on SW1's falling edge, a press. It changes the colour **at once**, then masks SW1 in `IM`.
@@ -683,8 +683,8 @@ Add them after the variables:
 Add `main` at the end:
 
 ::: code-group
-<<< @/snippets/preview/exp7/ex1.c#main{c} [Bit shifts]
-<<< @/snippets/preview/exp7/ex1-defines.c#main{c} [Named bits]
+<<< @/snippets/preview/exp7/ex1.c#main{c} [main.c]
+<<< @/snippets/preview/exp7/ex1-defines.c#main{c} [main_defines.c]
 :::
 
 - Port F is set up as in Experiment 6: LEDs out, SW1 in with its pull-up, interrupting on the falling edge.
@@ -697,8 +697,8 @@ Build, flash, and run. Add `ms` and `presses` to the Watch window.
 
 ::::: details The complete program
 ::: code-group
-<<< @/snippets/preview/exp7/ex1.c#full{c} [Bit shifts]
-<<< @/snippets/preview/exp7/ex1-defines.c#full{c} [Named bits]
+<<< @/snippets/preview/exp7/ex1.c#full{c} [main.c]
+<<< @/snippets/preview/exp7/ex1-defines.c#full{c} [main_defines.c]
 :::
 :::::
 
@@ -735,8 +735,8 @@ In **32-bit mode** there's no prescaler, and the same idea is one line: $\text{T
 Start a new `main.c` with:
 
 ::: code-group
-<<< @/snippets/preview/exp7/ex2.c#handler{c} [Bit shifts]
-<<< @/snippets/preview/exp7/ex2-defines.c#handler{c} [Named bits]
+<<< @/snippets/preview/exp7/ex2.c#handler{c} [main.c]
+<<< @/snippets/preview/exp7/ex2-defines.c#handler{c} [main_defines.c]
 :::
 
 - The handler runs every time Timer1A reaches 0.
@@ -747,8 +747,8 @@ Start a new `main.c` with:
 Add `main` at the end:
 
 ::: code-group
-<<< @/snippets/preview/exp7/ex2.c#main{c} [Bit shifts]
-<<< @/snippets/preview/exp7/ex2-defines.c#main{c} [Named bits]
+<<< @/snippets/preview/exp7/ex2.c#main{c} [main.c]
+<<< @/snippets/preview/exp7/ex2-defines.c#main{c} [main_defines.c]
 :::
 
 - The timer lines follow the [GPTM configuration steps](#gptm-configuration-steps-periodic-mode): stop, 16-bit, periodic, prescaler, load, clear, enable the interrupt (in the timer **and** in the NVIC), start.
@@ -763,8 +763,8 @@ Build, flash, and run: the blue LED blinks twice a second (250 ms on, 250 ms off
 
 ::::: details The complete program
 ::: code-group
-<<< @/snippets/preview/exp7/ex2.c#full{c} [Bit shifts]
-<<< @/snippets/preview/exp7/ex2-defines.c#full{c} [Named bits]
+<<< @/snippets/preview/exp7/ex2.c#full{c} [main.c]
+<<< @/snippets/preview/exp7/ex2-defines.c#full{c} [main_defines.c]
 :::
 :::::
 

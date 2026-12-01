@@ -2,12 +2,12 @@
 // #region vars
 #include "TM4C123.h"
 
-#define RCGC_GPIOF   (1U << 5)			// RCGCGPIO bit for Port F
-#define RED_LED      (1U << 1)			// PF1
-#define BLUE_LED     (1U << 2)			// PF2
-#define GREEN_LED    (1U << 3)			// PF3
+#define RCGC_GPIOF   (1 << 5)			// RCGCGPIO bit for Port F
+#define RED_LED      (1 << 1)			// PF1
+#define BLUE_LED     (1 << 2)			// PF2
+#define GREEN_LED    (1 << 3)			// PF3
 #define LEDS         (RED_LED | BLUE_LED | GREEN_LED)
-#define SW1          (1U << 4)			// PF4
+#define SW1          (1 << 4)			// PF4
 #define DEBOUNCE_MS  20					// How long SW1 must stay up after a release
 
 // The colours SW1 steps through
