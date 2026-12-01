@@ -343,7 +343,7 @@ Start from this program. It compiles and runs: the LED glows at 25%, but the kno
 <<< @/snippets/preview/exp12/task.c{c}
 
 ::: details How the provided part works
-The PWM is the [Experiment 8 Activity](/preview/exp8-pwm#activity)'s: Timer1A makes a 1 kHz signal on PF2, and `pwm_set()` sets its duty cycle, without the breathing. QEI1 is set up as in this Activity, with one change: `MAXPOS = 0xFFFFFFFF`, so the position never wraps within reach of a hand, and `QEI1_Handler` keeps `rpm` up to date every 100 ms. `light()` switches the LED: on, PF2 is driven by the PWM; off, `AFSEL` is cleared and PF2 is a plain output, low. The PWM keeps running, so the brightness is kept. `SysTick_Handler` runs every 1 ms and does the knob button's release half of the debounce, as for SW1 in the [Experiment 7 Activity](/preview/exp7-timers#activity). Don't change these.
+The PWM is the [Experiment 8 Activity](/preview/exp8-pwm#activity)'s: Timer1A makes a 1 kHz signal on PF2, and `pwm_set()` sets its duty cycle, without the breathing. QEI1 is set up as in this Activity, with one change: `MAXPOS = 0xFFFFFFFF`, so the position never wraps within reach of a hand, and `QEI1_Handler` keeps `rpm` up to date every 100 ms. `light()` switches the LED: on, PF2 is driven by the PWM; off, `AFSEL` is cleared and PF2 is a plain output, low. The PWM keeps running, so the brightness is kept. `SysTick_Handler` runs every 1 ms and does the knob button's release half of the debounce, as for SW1 in [Experiment 7, Example 1](/preview/exp7-timers#example-1-debouncing-with-systick). Don't change these.
 :::
 
 :::: details What to write: the five TODOs

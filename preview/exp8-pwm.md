@@ -379,7 +379,7 @@ Start from this program. It compiles and runs: red and blue glow, but green and 
 <<< @/snippets/preview/exp8/task.c{c}
 
 ::: details How the provided part works
-The pins, red, and blue are set up for you. **Red's Timer0B** is the Activity's Timer1A setup with the Timer B registers, and **blue's Timer1A** is the Activity's. **`pwm_match()`** is the Activity's `pwm_set()` without the write: it clamps the percentage to 1 to 99 and returns the match value, so it works for any timer half. The debounce is the one from the [Experiment 7 Task](/preview/exp7-timers#task): each button has a **`ready`** flag, `GPIOF_Handler` calls `on_press()` once per press, and `SysTick_Handler`, every millisecond, makes a released button ready again. `on_press()` runs inside `GPIOF_Handler`, which is fine here: setting a colour is only three register writes, with no waiting. Don't change these.
+The pins, red, and blue are set up for you. **Red's Timer0B** is the Activity's Timer1A setup with the Timer B registers, and **blue's Timer1A** is the Activity's. **`pwm_match()`** is the Activity's `pwm_set()` without the write: it clamps the percentage to 1 to 99 and returns the match value, so it works for any timer half. The debounce is Experiment 7's, made for two buttons as described in [Interrupt priorities](/preview/exp7-timers#interrupt-priorities): each button has a **`ready`** flag, `GPIOF_Handler` calls `on_press()` once per press, and `SysTick_Handler`, every millisecond, makes a released button ready again. `on_press()` runs inside `GPIOF_Handler`, which is fine here: setting a colour is only three register writes, with no waiting. Don't change these.
 :::
 
 :::: details What to write: the five TODOs

@@ -10,6 +10,7 @@ import ContinueReading from './components/ContinueReading.vue'
 import Screenshot from './components/Screenshot.vue'
 import PinoutPanel from './components/PinoutPanel.vue'
 import Checklist from './components/Checklist.vue'
+import { useCodeTabSync } from './codeTabs'
 
 export default {
   extends: DefaultTheme,
@@ -19,6 +20,9 @@ export default {
       'doc-before': () => h(JumpToProcedure),
       'layout-bottom': () => [h(RegisterSW), h(ContinueReading, { lab: 'encs4110', mode: 'track' }), h(PinoutPanel, { boards: [{ key: 'launchpad', label: 'LaunchPad' }], width: 2200 })],
     })
+  },
+  setup() {
+    useCodeTabSync()
   },
   enhanceApp({ app }) {
     app.component('Screenshot', Screenshot)

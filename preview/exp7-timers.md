@@ -21,7 +21,7 @@ head:
 This experiment introduces precise timing control using the TM4C123’s SysTick timer and General-Purpose Timer Modules (GPTM). You will configure SysTick for periodic interrupts and millisecond timing, explore GPTM’s 16-bit and 32-bit modes with prescalers, and implement multiple independent timing tasks. By the end of this lab, you will understand how to select and configure timers for different timing requirements and implement timer-based interrupt-driven applications.
 
 ::: warning Reworked version: in testing
-This is the reworked version of [Experiment 7](/experiments/exp7-timers), shared for TAs to test. It has the same background, then one Activity built step by step and one Task. **Students: use the [current version](/experiments/exp7-timers)** until this one replaces it.
+This is the reworked version of [Experiment 7](/experiments/exp7-timers), shared for TAs to test. It has the same background, then two short examples, each built step by step. **Students: use the [current version](/experiments/exp7-timers)** until this one replaces it.
 :::
 
 
@@ -577,7 +577,7 @@ Which handler can interrupt which comes down to a few rules:
 In this experiment that means:
 
 - `GPIOF_Handler` and `TIMER1A_Handler` are both 0, so neither can cut into the other halfway through.
-- Both can cut into `SysTick_Handler`. That's why the Task, with two buttons, debounces with a `ready` flag per button instead of masking each one in `IM`: `GPIOF_Handler` could interrupt `SysTick_Handler` halfway through changing `IM`, and one of the two changes would be lost.
+- Both can cut into `SysTick_Handler`. With one button (Example 1) that's harmless. With two buttons (Experiment 8 on), each button gets a `ready` flag instead of being masked in `IM`: `GPIOF_Handler` could interrupt `SysTick_Handler` halfway through changing `IM`, and one of the two changes would be lost. `GPIOF_Handler` acts on a falling edge only while its button is ready, then clears the flag; `SysTick_Handler` sets it again 20 ms after the release.
 - Inside any other handler, SysTick can't run, so `ms` stops counting. A loop that waits for `ms` to change, like a `delay_ms()`, never ends there.
 
 ### Configuration Workflow
@@ -635,182 +635,168 @@ To configure a GPTM timer in periodic mode:
 
 *GPTM Configuration Register Summary*
 
-## Activity
+## Examples
 
-Run three things at once, each from its own interrupt, with an empty main loop:
+Two short programs, each built in three steps:
 
-- **SysTick** ticks every millisecond and keeps a clock, `ms`.
-- **Timer1A** blinks the LED once a second, a "heartbeat" that shows the program is alive.
-- **SW1** steps the LED's colour, red, green, blue, and round again, **debounced** with the millisecond clock: one press is always exactly one colour, fixing the skipped colours you saw in [Experiment 6](/preview/exp6-gpio-interrupts).
-
-The three LEDs on the board are one RGB LED, so only one colour is ever lit: the heartbeat blinks whichever colour SW1 last chose.
+1. **Debouncing with SysTick**: a 1 ms SysTick clock makes every SW1 press count exactly once.
+2. **GPTM and calculations**: work out `TAPR` and `TAILR` for a delay, then blink an LED with Timer1A.
 
 ::: info Setting up the project
-This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet, follow the [Tiva LaunchPad Project](/setup/tiva-project) guide first, choosing **C**, and make sure its blinking-LED test works. All the code goes in that project's `main.c`. `SystemInit` sets the clock to 50 MHz before `main` runs.
+This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet, follow the [Tiva LaunchPad Project](/setup/tiva-project) guide first, choosing **C**, and make sure its blinking-LED test works. Each example is a new `main.c`. `SystemInit` sets the clock to 50 MHz before `main` runs. Nothing needs wiring.
 :::
 
-Nothing needs wiring.
-
-### Step 1: Add the definitions
-
-Replace the contents of `main.c` with the include, the definitions, and the variables:
-
-<<< @/snippets/preview/exp7/main.c#defines{c}
-
-- **`CFG_32BIT`** and **`TAMR_PERIODIC`** are the [GPTMCFG](#gptmcfg-—-timer-configuration-register) and [GPTMTAMR](#gptmtamr-—-timer-a-mode-register) values for a 32-bit timer that reloads itself. A 32-bit timer needs no prescaler for 500 ms.
-- **`TATO`** is the time-out bit. It's at the same position in `IMR` (enable), `MIS` (status), and `ICR` (clear), so one name serves all three.
-- **`HEARTBEAT_LOAD`** is the timer's load value for 500 ms. It's a macro because two places use it: `main` starts the timer with it, and a press restarts the timer with it.
-- **`DEBOUNCE_MS`** is 20: how long SW1 must stay up after a release before the next press can count. Bounces last 5 to 20 ms.
-- **`up_ms`** counts how long SW1 has been up. With it, SysTick knows when the release has settled.
-- The variables are `volatile`: the handlers change them.
-
-### Step 2: Add the interrupt handlers
-
-Add `show()` and the handlers after the definitions:
-
-<<< @/snippets/preview/exp7/main.c#handlers{c}
-
-- **`show()`** lights the current colour if the heartbeat has the LED on, and nothing otherwise. It writes the whole colour each time instead of toggling bits, so changing the colour can never leave the old one lit.
-- **`TIMER1A_Handler`** clears the time-out flag, flips `led_on`, and calls `show()`. It runs every 500 ms, so the LED blinks at 1 Hz.
-- The debounce is the one from [Experiment 6](/preview/exp6-gpio-interrupts): act on the press, then wait for the release. The difference is who waits. In Experiment 6 the main loop waited in delay loops and could do nothing else. Here SysTick does the waiting, a millisecond at a time, so nothing ever stops.
-- **`GPIOF_Handler`** runs on SW1's falling edge: a press. It acts on it **at once**, then masks SW1 in `IM`, so the bounces that follow can't interrupt.
-- **`SysTick_Handler`** adds one to `ms` every millisecond, a running clock like Arduino's `millis()`. It also waits for the release: while SW1 is down or bouncing, it keeps `up_ms` at 0. Once SW1 has been up for `DEBOUNCE_MS` in a row, it clears the flags the release bounces left in `ICR` and unmasks SW1, ready for the next press. SysTick needs no flag cleared: the core clears its pending interrupt when the handler starts.
-- Follow one press: the first falling edge interrupts, and the colour changes. The press bounces and the hold are ignored, because SW1 is masked. The release bounces keep setting `up_ms` back to 0. 20 ms after the last one, SW1 listens again.
-- **A press restarts the heartbeat.** If you pressed while the LED was off, you'd wait up to half a second to see the new colour. So the handler turns the LED on at once and writes `HEARTBEAT_LOAD` back into `TAILR`. With `TAILD` 0 in [GPTMTAMR](#gptmtamr-—-timer-a-mode-register), the default, the timer loads a new `TAILR` value on the next clock cycle: the countdown starts over, and the new colour stays on for a full 500 ms. If the old countdown had **just** run out, its time-out is already waiting, and `TIMER1A_Handler` would run straight after and turn the new colour off. So the handler drops it: `ICR` clears the timer's flag, and `NVIC_ClearPendingIRQ` clears the NVIC's note that the interrupt is waiting.
-- Both `GPIOF_Handler` and `TIMER1A_Handler` call `show()`. Interrupts at the same priority never interrupt each other, and these two have the same (default) priority, so one can't cut into the other's write to `GPIOF->DATA`. See [Interrupt priorities](#interrupt-priorities).
-::: info Why not "time since the last press"?
-The common version, `if (ms - last_press >= 150) { toggle; last_press = ms; }`, times from the last **press**. Hold the button for more than 150 ms and let go: the release bounces include falling edges, the last press was long ago, and the LED toggles on release. Waiting for the release closes that hole: SW1 isn't listened to again until it has been up and quiet.
+::: tip Two ways to write the same code
+Every code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, `GPIOF->IM |= (1U << 4);`. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier to read: the tab you pick is used for every block on the page.
 :::
 
-### Step 3: Write `main`
+### Example 1: Debouncing with SysTick
 
-Add `main` at the end of the file:
+SW1 steps the LED's colour: red, green, blue, and round again. A mechanical button bounces, so one press makes several edges, and in [Experiment 6](/preview/exp6-gpio-interrupts) a press could skip a colour. Here SysTick ticks every millisecond and does the waiting: **one press is always one colour step.**
 
-<<< @/snippets/preview/exp7/main.c#main{c}
+The idea: act on the first edge of a press, then **mask SW1** so the bounces can't interrupt. SysTick unmasks it once SW1 has been up for 20 ms in a row.
 
-1. **Port F** is set up as in Experiment 6: LEDs out, SW1 in with its pull-up. SW1 interrupts on its falling edge, a press. Only SW1 is used, so there's no unlocking.
-2. **SysTick** is started after Port F, because its handler reads SW1. It's started with `SysTick_Config` from [SysTick Configuration with CMSIS](#systick-configuration-with-cmsis): a reload of $f_\text{clock}/1000$ gives 1 ms, and the function also enables its interrupt.
-3. **Timer1A** follows the [GPTM steps](#gptm-configuration-steps-periodic-mode): stop, 32-bit, periodic, load, clear, enable the interrupt (in the timer and in the NVIC), start. The load is $50{,}000 \times 500 - 1$: 500 ms of 50 MHz clocks, minus one because the count includes 0.
+#### Step 1: Start the file
 
-Build, flash, and run.
+Replace the contents of `main.c` with:
 
-<Checklist id="activity" title="Activity checklist">
+::: code-group
+<<< @/snippets/preview/exp7/ex1.c#vars{c} [Shifts in place]
+<<< @/snippets/preview/exp7/ex1-defines.c#vars{c} [With #defines]
+:::
 
-- Does the LED blink red once a second, by itself?
-- In the Watch window, does `ms` go up by about 1000 every second?
-- Does SW1 change the colour **at once**, even while the LED is off?
-- Ten presses, slow and fast, short and long: exactly one colour step each, never on release, and `presses` reads 10?
-- Can you say which handler runs every 1 ms, which every 500 ms, and which on a press?
+- `colors` holds the three LED patterns SW1 steps through.
+- `ms` is a running clock, like Arduino's `millis()`. `up_ms` counts how long SW1 has been up.
+- They're `volatile` because the handlers change them.
+
+#### Step 2: Add the two handlers
+
+Add them after the variables:
+
+::: code-group
+<<< @/snippets/preview/exp7/ex1.c#handlers{c} [Shifts in place]
+<<< @/snippets/preview/exp7/ex1-defines.c#handlers{c} [With #defines]
+:::
+
+- **`GPIOF_Handler`** runs on SW1's falling edge, a press. It changes the colour **at once**, then masks SW1 in `IM`.
+- **`SysTick_Handler`** runs every 1 ms. It adds one to `ms`. While SW1 is down or bouncing it keeps `up_ms` at 0; once SW1 has been up for 20 ms, it clears the flags the release bounces left in `ICR` and unmasks SW1.
+- SysTick needs no flag cleared: the core does it when the handler starts.
+
+#### Step 3: Write `main`
+
+Add `main` at the end:
+
+::: code-group
+<<< @/snippets/preview/exp7/ex1.c#main{c} [Shifts in place]
+<<< @/snippets/preview/exp7/ex1-defines.c#main{c} [With #defines]
+:::
+
+- Port F is set up as in Experiment 6: LEDs out, SW1 in with its pull-up, interrupting on the falling edge.
+- `SysTick_Config(SystemCoreClock / 1000)` loads 50,000 clocks, which is 1 ms at 50 MHz, and turns on its interrupt ([SysTick Configuration with CMSIS](#systick-configuration-with-cmsis)).
+- SysTick starts **after** Port F, because its handler reads SW1.
+
+Build, flash, and run. Add `ms` and `presses` to the Watch window.
+
+**Then try:** change the `20` in `SysTick_Handler` to `1`. Some releases now count as presses and skip a colour. Put it back to 20.
+
+::::: details The complete program
+::: code-group
+<<< @/snippets/preview/exp7/ex1.c#full{c} [Shifts in place]
+<<< @/snippets/preview/exp7/ex1-defines.c#full{c} [With #defines]
+:::
+:::::
+
+<Checklist id="example1" title="Example 1 checklist">
+
+- Does `ms` go up by about 1000 every second?
+- Ten presses, slow and fast, short and long: exactly one colour step each, and `presses` reads 10?
+- Does the colour change on the press, never on the release?
+- Can you say which handler runs every 1 ms and which on a press?
 
 </Checklist>
 
-::: details More to try (optional)
-| Try this | What you'll see |
-| --- | --- |
-| Set `DEBOUNCE_MS` to 1, then to 300 | At 1, some releases count as presses and skip a colour. At 300, two fast presses count as one. Put it back to 20. |
-| Delete `TIMER1->TAILR = HEARTBEAT_LOAD;` from `GPIOF_Handler` | The new colour sometimes flashes and goes straight off: the old countdown was about to end. |
-| Set `HEARTBEAT_MS` to 100, working out `HEARTBEAT_LOAD` by hand first ([32-bit formula](#_32-bit-mode-no-prescaler)) | Five blinks a second. Compare your number with `TIMER1->TAILR` in the Watch window. |
-| Start SysTick with its registers instead of `SysTick_Config` (code below) | The same 1 ms clock. Only the priority differs: SysTick stays at 0 ([Interrupt priorities](#interrupt-priorities)). |
-| Add a third timer: Timer2A, 1 s, its handler adding one to `volatile uint32_t seconds` | `seconds` keeps up with `ms / 1000`: three timers, each keeping its own time. |
-| Make Timer1A 16-bit (`CFG` = `0x4`) with a 250 ms heartbeat, choosing `TAPR` and `TAILR` ([prescaler](#_16-bit-mode-with-prescaler)) | Ten blinks take about 5 s. Answer below. |
+### Example 2: GPTM and calculations
 
-SysTick from its registers ([STCTRL](#systick-control-and-status-register-stctrl), [STLOAD](#systick-reload-value-register-stload)):
+The blue LED toggles every 250 ms, driven by Timer1A in **16-bit mode with the prescaler**. First you work out the two numbers the timer needs, then you write the program.
 
-```c
-SysTick->LOAD = SystemCoreClock / 1000 - 1;    // 50,000 clocks: 1 ms
-SysTick->VAL  = 0;                             // Start the count from LOAD
-SysTick->CTRL = 0x07;                          // CLKSOURCE, TICKINT, ENABLE
-```
+#### Step 1: Work out `TAPR` and `TAILR`
 
-The 16-bit answer: `TAPR` = 199 divides 50 MHz down to 250 kHz, so 250 ms is 62,500 ticks and `TAILR` = 62,499. A 500 ms heartbeat can't be done in 16-bit mode: the most it counts is $65\,536 \times 256$ clocks, about 0.335 s.
+The [16-bit formula](#_16-bit-mode-with-prescaler) is:
+
+$$
+T = \frac{(\text{TAILR} + 1) \times (\text{TAPR} + 1)}{f_{\text{clock}}}
+$$
+
+1. **Is a prescaler needed?** Without one, 16 bits count at most 65,536 clocks: $65{,}536 / 50\,\text{MHz} \approx 1.31\,\text{ms}$. Far less than 250 ms, so yes.
+2. **Pick the prescaler.** Divide by 200, so `TAPR` = 199. The timer now ticks at $50\,\text{MHz} / 200 = 250\,\text{kHz}$, one tick every 4 µs.
+3. **Count the ticks.** $250\,\text{ms} / 4\,\mu\text{s} = 62{,}500$ ticks. That fits in 16 bits (at most 65,536), so `TAILR` = 62,500 − 1 = **62,499**.
+4. **Check:** $\dfrac{62{,}500 \times 200}{50{,}000{,}000} = 0.25\,\text{s}$.
+
+In **32-bit mode** there's no prescaler, and the same idea is one line: $\text{TAILR} = T \times f_{\text{clock}} - 1$. For 1 s that's 49,999,999.
+
+#### Step 2: Add the handler
+
+Start a new `main.c` with:
+
+::: code-group
+<<< @/snippets/preview/exp7/ex2.c#handler{c} [Shifts in place]
+<<< @/snippets/preview/exp7/ex2-defines.c#handler{c} [With #defines]
 :::
 
-::: details The complete program
-<<< @/snippets/preview/exp7/main.c#full{c}
+- The handler runs every time Timer1A reaches 0.
+- It clears the time-out flag **first**. Without that line the handler runs again and again, and the board freezes.
+
+#### Step 3: Write `main`
+
+Add `main` at the end:
+
+::: code-group
+<<< @/snippets/preview/exp7/ex2.c#main{c} [Shifts in place]
+<<< @/snippets/preview/exp7/ex2-defines.c#main{c} [With #defines]
 :::
+
+- The timer lines follow the [GPTM configuration steps](#gptm-configuration-steps-periodic-mode): stop, 16-bit, periodic, prescaler, load, clear, enable the interrupt (in the timer **and** in the NVIC), start.
+- `TAPR` and `TAILR` are the two numbers from Step 1.
+
+Build, flash, and run: the blue LED blinks twice a second (250 ms on, 250 ms off).
+
+**Then try:**
+
+- Make it toggle every **100 ms**. Keep `TAPR` = 199 and work out `TAILR` yourself. (Answer: 25,000 ticks, so 24,999.)
+- Make it toggle every **1 s** in 32-bit mode: `CFG` = `0x0`, delete the `TAPR` line, and use the `TAILR` from Step 1.
+
+::::: details The complete program
+::: code-group
+<<< @/snippets/preview/exp7/ex2.c#full{c} [Shifts in place]
+<<< @/snippets/preview/exp7/ex2-defines.c#full{c} [With #defines]
+:::
+:::::
+
+<Checklist id="example2" title="Example 2 checklist">
+
+- Does the blue LED toggle every 250 ms (ten toggles in about 2.5 s)?
+- Can you get `TAPR` = 199 and `TAILR` = 62,499 from the formula yourself?
+- Did the 100 ms and 1 s changes work, with numbers you worked out?
+- Can you say why 500 ms can't be done in 16-bit mode? (The most it counts is $65{,}536 \times 256$ clocks, about 0.335 s.)
+
+</Checklist>
 
 ::: details Common problems
 | Symptom | Cause and fix |
 | --- | --- |
-| LED doesn't blink | `TAEN`, `IMR`, or `NVIC_EnableIRQ(TIMER1A_IRQn)` is missing, or the handler isn't named exactly `TIMER1A_Handler`. |
-| LED stays on and the board freezes | `TIMER1->ICR = TATO` is missing from the handler, so it runs again and again. |
 | `ms` doesn't change | `SysTick_Config` is missing, or the handler isn't named exactly `SysTick_Handler`. |
-| The colour also changes on release | `IBE` or `IEV` is set, so the rising edge interrupts too: SW1 must interrupt on its falling edge only. |
-| A press sometimes skips a colour | `GPIOF_Handler` doesn't mask SW1 (`IM &= ~SW1`), so the bounces interrupt too. Or `DEBOUNCE_MS` is too short for your switch: try 30. |
-| SW1 works once, then never again | SysTick doesn't unmask SW1: `SysTick_Config` is missing, or the `IM \|= SW1` line is. |
-| Program stops in `HardFault_Handler` at start | SysTick was started before Port F's clock: its handler reads SW1, so set up Port F first. |
-| Two colours lit at once (purple, yellow, ...) | The LED is being toggled with `^=` somewhere. Write the whole colour through `show()`. |
-| A press changes the colour, but it only appears later | The press doesn't set `led_on` and call `show()`. |
-| Program stops in `HardFault_Handler` | A Timer1 register was written before its clock was ready: keep the `PRTIMER` wait. |
+| A press sometimes skips a colour | `GPIOF_Handler` doesn't mask SW1 in `IM`, so the bounces interrupt too. |
+| The colour also changes on release | `IBE` or `IEV` is set, so the rising edge interrupts too. |
+| SW1 works once, then never again | `SysTick_Handler` doesn't unmask SW1 (`IM \|=`), or SysTick isn't running. |
+| Program stops in `HardFault_Handler` at start | SysTick was started before Port F's clock: set up Port F first. Or a Timer1 register was written before its clock was ready: keep the `PRTIMER` wait. |
+| LED doesn't blink in Example 2 | `TAEN`, `IMR`, or `NVIC_EnableIRQ(TIMER1A_IRQn)` is missing, or the handler isn't named exactly `TIMER1A_Handler`. |
+| LED stays on and the board freezes | The handler doesn't clear `ICR`, so it runs again and again. |
+| Blinks much faster than expected | `CFG` is 32-bit (`0x0`), so `TAPR` is ignored. |
 :::
 
-## Task
-
-Build a **reaction-time game**. Press **SW1** to start a round: the LED goes off, and after a random wait of 1 to 3 seconds it turns green. Press **SW2** as fast as you can: the LED turns **blue** for a success, and your reaction time in milliseconds is stored, along with the best one so far. Pressing SW2 before green is a **false start**: the LED turns red and the round is lost.
-
-The game is a **state machine**: it is always in one state, and each event moves it along an arrow. Buttons move it, and so does a **timer**:
-
-![State diagram of the reaction game. Idle: SW1 starts a random wait and goes to Waiting. Waiting, LED off: when Timer1A runs out the LED turns green and the game goes to Go; SW2 before that is a false start: red, back to Idle. Go, green: SW2 stores the reaction time, turns the LED blue for a success, and goes back to Idle. Presses not shown are ignored.](/images/exp7/reaction-game.svg)
-
-A press with no arrow from the current state is ignored: SW2 in Idle, and SW1 once a round has started.
-
-### The starter program
-
-Start from this program. It compiles and runs, but does nothing yet: the pins, the 1 ms clock and the debouncing are done, and the game is yours to write.
-
-<<< @/snippets/preview/exp7/task.c{c}
-
-::: details How the provided part works
-The debounce is the Activity's, for each button on its own. With two buttons, `GPIOF_Handler` could interrupt `SysTick_Handler` halfway through changing `IM` (see [Interrupt priorities](#interrupt-priorities)). So instead of masking, each button has a **`ready`** flag. A falling edge counts only while its button is ready: `GPIOF_Handler` calls `on_press()` once, with the button, and clears its flag. The bounces still interrupt, but they're ignored. Every millisecond, `SysTick_Handler` keeps the `ms` clock and calls `check_release()` for each button: once a pressed button has been up for `DEBOUNCE_MS`, it's ready again. `show(led)` lights exactly the colours in `led`, or none for 0. Don't change these.
+::: details More to try (optional)
+| Try this | What you'll see |
+| --- | --- |
+| Add Timer2A (`RCGCTIMER` bit 2, `TIMER2A_IRQn`, `TIMER2A_Handler`) toggling the red LED every 1 s | Two timers, each keeping its own time. Red and blue mix when both are on. |
+| Start SysTick with its registers instead of `SysTick_Config`: `LOAD = SystemCoreClock / 1000 - 1`, `VAL = 0`, `CTRL = 0x07` | The same 1 ms clock ([STCTRL](#systick-control-and-status-register-stctrl)). |
 :::
-
-:::: details What to write: the five TODOs
-Each TODO is highlighted in the starter, exactly where its code goes. Write them in this order: **1, 5, 4, 2**, then **3**. That way you can test halfway: after TODO 2, SW1 already makes the LED turn green after a random wait.
-
-::: details TODO 1: the states (in `enum State`)
-- Add `WAITING` (the random wait, LED off) and `GO` (green).
-
-:::
-
-::: details TODO 5: set up Timer1A (in `main`)
-- Stop it (clear `TAEN`), make it 32-bit (`CFG_32BIT`) and one-shot (`TAMR_ONESHOT`), and clear `ICR`.
-- Enable the time-out interrupt in **both** places: `IMR` in the timer, and `NVIC_EnableIRQ(TIMER1A_IRQn)`. Miss either one and `TIMER1A_Handler` never runs: the LED never turns green.
-- Don't set `TAILR` or `TAEN` here: each round loads its own wait and starts the timer, in TODO 2.
-- It's the Activity's Step 3, except one-shot and not started. A one-shot timer stops by itself when it runs out.
-
-:::
-
-::: details TODO 4: the wait is over (the body of `TIMER1A_Handler`)
-- Clear the time-out flag first, as in every timer handler: `TIMER1->ICR = TATO`.
-- Then, **only if the state is still `WAITING`**: show green, store `ms` in `go_ms`, and go to `GO`. A false start at the very moment the wait ran out may already have ended the round, and the handler still runs once.
-
-:::
-
-::: details TODO 2: start a round (`on_press()`, `case IDLE`)
-- Only on **SW1**: check `button == SW1`. Without the check, SW2 in Idle starts a round too.
-- Turn the LED off, load `TAILR` with the random wait, set `TAEN`, and go to `WAITING`.
-- The wait is `1000 + ms % 2000` milliseconds, but `TAILR` counts clock cycles. Work out the expression with the [32-bit formula](#_32-bit-mode-no-prescaler): how many cycles is one millisecond at `SystemCoreClock`, and don't forget the `- 1`.
-- The wait is random because nobody presses SW1 at the same millisecond twice.
-
-:::
-
-**Test now:** SW1 should turn the LED off, then green 1 to 3 seconds later.
-
-::: details TODO 3: end a round (`on_press()`, add `case WAITING` and `case GO`)
-- Both react only to **SW2**: check the button, as in TODO 2.
-- `WAITING`, a false start: stop the timer (clear `TAEN`) and clear its flag (`TIMER1->ICR = TATO`), show red, add one to `false_starts`, and go back to `IDLE`.
-- `GO`, the reaction: `reaction = ms - go_ms`. If `best` is 0 (the first round) or `reaction` is smaller, make it the new `best`. Show blue for a success, and go back to `IDLE`.
-:::
-::::
-
-Build and flash, and add `state`, `reaction`, `best`, and `false_starts` to the Watch window.
-
-<Checklist id="task" title="Task checklist">
-
-- Did you work out the `TAILR` expression for the random wait yourself?
-- A round: SW1 turns the LED off, it turns green 1 to 3 s later, and SW2 turns it blue with your time in `reaction` (typically 200 to 400 ms)?
-- Over five rounds, does `best` change only when you beat it?
-- A false start (SW2 before green): red, `false_starts` up by one, and green never comes?
-- Are SW2 in Idle and SW1 during a round ignored?
-
-</Checklist>
