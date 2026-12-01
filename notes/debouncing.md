@@ -2,50 +2,143 @@
 title: "Debouncing with SysTick"
 short: "Debouncing with SysTick"
 order: 1
-description: "Make every button press count exactly once: act on the press, mask the button, and let a 1 ms SysTick unmask it after the release has settled. Works for held buttons and for several buttons at once."
+description: "Make every button press count exactly once: act on the press, mask the button, and let a 1 ms SysTick unmask it once the release has settled. One button, then several."
 outline: deep
 ---
 
 # Debouncing with SysTick
 
-A push button doesn't close cleanly. For the first few milliseconds its contacts bounce, and one press makes several edges. With an interrupt on the falling edge, one press can run the handler two or three times: a counter skips, a toggle cancels itself out. This note shows a way to debounce that counts every press exactly once, reacts instantly, survives a held button, and works for any number of buttons.
+A push button doesn't close cleanly. For the first few milliseconds its contacts bounce, and one press makes several edges. With an interrupt on the falling edge, one press can run the handler two or three times: a counter skips, a toggle cancels itself out. This note shows a debounce that counts every press exactly once, reacts at once, ignores a held button, and works for any number of buttons.
 
 ## The idea
 
-1. **Act on the first edge.** The GPIO handler does the button's job immediately, so there's no delay between the press and the response.
+1. **Act on the first edge.** The GPIO handler does the button's job immediately: no delay between the press and the response.
 2. **Then stop listening to that button.** The handler masks the button in `IM`. Its bounces still happen, but they can't interrupt any more.
-3. **Listen again only once it's been released and quiet.** SysTick runs every millisecond. For each masked button, it counts how long the button has been **up**. Any moment it reads **down** (held, or a bounce) resets the count. After 20 ms up in a row, SysTick clears the flags the release left in `ICR` and unmasks the button.
+3. **Listen again once it's released and quiet.** SysTick runs every millisecond. While the button is masked, SysTick counts how long it has been **up**; any moment it reads **down** (held, or a bounce) starts the count again. After 20 ms up in a row, SysTick clears the flags the release bounces left in `ICR` and unmasks the button.
 
-Follow one press: the first falling edge runs the handler and the action happens. The press bounces and the hold are ignored, because the button is masked. The release bounces keep resetting the count. 20 ms after the last bounce, the button is listened to again.
+Follow one press: the first falling edge runs the handler, and the action happens. The press bounces and the hold are ignored, because the button is masked. The release bounces keep restarting the count. 20 ms after the last one, the button is listened to again. A button held for a minute stays masked for a minute, and its release never counts as a press.
 
-**A held button** stays masked for as long as it's held: it reads down, so the up count never starts. Holding never repeats the action, and the release never counts as a press. Since SysTick is already watching the held button, it can also time the hold and report a **long press**.
+## Mask the interrupt, or use a ready flag?
 
-## The program
+There are two ways to ignore the bounces:
 
-SW1 toggles the red LED, SW2 toggles the blue one, and holding either for a second turns both off. Every button has its own counters, so the two never get in each other's way.
+| | Mask the button in `IM` | A `ready` flag per button |
+| --- | --- | --- |
+| The bounces | Never reach the CPU | Each one still runs the handler, which ignores it |
+| The handler runs | Once per press | Several times per press |
+| Shared between the two handlers | `IM`, a register both change | One flag per button |
+| Several buttons | Needs SysTick and GPIO at the same priority (Example 2) | Works at any priorities |
 
-<<< @/snippets/notes/debounce.c#full{c}
+**Use masking.** The handler runs exactly once per press, so whatever it does happens once, with nothing to filter. The only care it needs is with several buttons, and that's one line (Example 2). A ready flag is the fallback when the two handlers can't share a priority: the extra handler runs it costs are only a few microseconds per press.
 
-- **`pin[]`** holds each button's bit, so the handlers loop over the buttons instead of repeating code. A third button is one more entry and `BUTTONS = 3`.
-- **`GPIOF_Handler`** checks `MIS` for each button, because two can be pending at once. For each one that fired, it clears the flag, masks it, resets its counters, and calls `on_press()`.
-- **`SysTick_Handler`** skips buttons that aren't masked. For a masked one, down resets `up_ms` and counts the hold in `down_ms`; up counts `up_ms`, and at `SETTLE_MS` the button is unmasked.
-- **`on_long_press()`** runs once per hold, exactly when `down_ms` reaches `LONG_MS`, and not again until the button has been released and pressed again.
+## Example 1: One button
 
-## Several buttons: the priority line
+SW1 steps the LED through red, green and blue. Every press is exactly one step, never on release, however long you hold.
 
-The last line of the setup matters:
+### The variables
+
+<<< @/snippets/notes/debounce-one.c#vars{c}
+
+`up_ms` is SysTick's count of how long SW1 has been up. All three are `volatile`, because handlers change them.
+
+### The press
+
+<<< @/snippets/notes/debounce-one.c#gpio{c}
+
+The handler clears SW1's flag, masks SW1 with `IM &= ~(1 << 4)`, starts `up_ms` from 0, and only then does the job. From here until SysTick unmasks it, SW1 can't interrupt.
+
+### The release
+
+<<< @/snippets/notes/debounce-one.c#systick{c}
+
+- While SW1 is unmasked there's nothing to do, so SysTick returns at once.
+- While it's masked, a down reading (SW1 held, or a bounce) sets `up_ms` back to 0. An up reading adds one.
+- At 20, the release has settled: `ICR` clears the flags its bounces left behind, so they can't fire the moment SW1 is unmasked, and `IM |= (1 << 4)` listens again.
+
+### `main`
+
+<<< @/snippets/notes/debounce-one.c#main{c}
+
+Port F is set up as in [Experiment 6](/experiments/exp6-gpio-interrupts): SW1 an input with its pull-up, interrupting on the falling edge. SysTick starts **after** Port F, because its handler reads SW1.
+
+With one button, the two handlers never collide: while SysTick is changing `IM`, SW1 is masked, so `GPIOF_Handler` can't run.
+
+::: details The complete program
+<<< @/snippets/notes/debounce-one.c#full{c}
+:::
+
+## Example 2: Several buttons
+
+The same idea for SW1 and SW2: SW1 steps the colour forward, SW2 back. Each button has its own count and is masked on its own, so pressing one never blocks the other.
+
+### What changes
+
+<<< @/snippets/notes/debounce-many.c#vars{c}
+
+The button bits go in an array, `pin[]`, and `up_ms` becomes one count per button. A third button is one more entry in `pin[]` and `BUTTONS = 3`.
+
+<<< @/snippets/notes/debounce-many.c#action{c}
+
+The button's job moves into `on_press(b)`, called with the button's number.
+
+<<< @/snippets/notes/debounce-many.c#gpio{c}
+
+The handler checks `MIS` for **each** button, because two can be pending at once, and masks only the ones that fired.
+
+<<< @/snippets/notes/debounce-many.c#systick{c}
+
+Example 1's SysTick handler, once per button.
+
+### The priority line
+
+`main` is Example 1's with PF0 unlocked for SW2, plus one line after `SysTick_Config`:
 
 ```c
-NVIC_SetPriority(SysTick_IRQn, 0);              // Same priority as GPIOF
+NVIC_SetPriority(SysTick_IRQn, 0);              // Same as GPIOF: neither can interrupt the other
 ```
 
-`SysTick_Config` gives SysTick the lowest priority, 7, and GPIOF starts at 0, the highest. With those defaults, `GPIOF_Handler` can interrupt `SysTick_Handler` halfway through a line like `GPIOF->IM |= pin[b];`. That line is three steps (read `IM`, change one bit, write `IM` back). If SW2's press lands between the read and the write, `GPIOF_Handler` masks SW2, and then SysTick writes back the old `IM`, with SW2 still unmasked. SW2's bounces get through, and a press counts twice.
+`SysTick_Config` gives SysTick the lowest priority, 7; GPIOF stays at 0, the highest. With those, `GPIOF_Handler` can interrupt `SysTick_Handler` in the middle of `GPIOF->IM |= pin[b];`, which is three steps: read `IM`, set a bit, write `IM` back. If SW2 is pressed between SysTick's read and its write, `GPIOF_Handler` masks SW2, and SysTick then writes back the old `IM`, with SW2 unmasked again. SW2's bounces get through, and its press counts twice.
 
-Interrupts at the **same** priority never interrupt each other, so giving SysTick priority 0 makes every change to `IM` complete before the other handler can start. It also means `on_press()` and `on_long_press()` can both write `GPIOF->DATA` safely. See [Interrupts done right](/notes/interrupts) for the rules.
+Interrupts at the **same** priority never interrupt each other, so with SysTick at 0, every change to `IM` finishes before the other handler starts. The same line makes it safe for both handlers to write `GPIOF->DATA`. The rules are in [Interrupts done right](/notes/interrupts).
 
-::: details Other ways to fix the same problem
-- **A critical section:** keep SysTick at 7, and in `SysTick_Handler` wrap the two `IM` lines in `__disable_irq();` and `__enable_irq();`. Nothing can interrupt in between.
-- **A `ready` flag per button** instead of masking: `GPIOF_Handler` acts on a falling edge only while the button's flag is set, then clears it; SysTick sets it again 20 ms after the release. The bounces still interrupt, but they're ignored. The only shared variable is one flag per button, so there's nothing to interrupt halfway through.
+::: details The complete program
+<<< @/snippets/notes/debounce-many.c#full{c}
+:::
+
+::: details The same with ready flags
+If SysTick has to stay at the lowest priority, swap masking for one flag per button. Nothing is shared but the flags, and each flag is only cleared by `GPIOF_Handler` and only set by SysTick:
+
+```c
+volatile uint32_t ready[BUTTONS] = { 1, 1 };
+
+void GPIOF_Handler(void)
+{
+	for (int b = 0; b < BUTTONS; b++)
+		if (GPIOF->MIS & pin[b])
+		{
+			GPIOF->ICR = pin[b];                    // Bounces still interrupt: clear and...
+			if (ready[b])                           // ...act only on the first edge
+			{
+				ready[b] = 0;
+				up_ms[b] = 0;
+				on_press(b);
+			}
+		}
+}
+
+void SysTick_Handler(void)
+{
+	for (int b = 0; b < BUTTONS; b++)
+	{
+		if (ready[b])
+			continue;
+		if ((GPIOF->DATA & pin[b]) == 0)
+			up_ms[b] = 0;
+		else if (++up_ms[b] == 20)
+			ready[b] = 1;                           // Settled: the next edge is a press
+	}
+}
+```
 :::
 
 ## What not to do
@@ -54,10 +147,12 @@ Interrupts at the **same** priority never interrupt each other, so giving SysTic
 The common version, `if (ms - last_press >= 150) { act; last_press = ms; }`, times from the last **press**. Hold the button for more than 150 ms and let go: the release bounces include falling edges, the last press was long ago, and the action happens again on release. Waiting for a settled release closes that hole.
 :::
 
-::: details "After an edge, wait until the pin has been quiet, then read it"
-This reads the pin a few milliseconds after the **last** edge. After a release, the last edge is a release bounce, and if the pin is read just as a bounce pulls it low, the release looks like a press. Acting on the first falling edge, and then ignoring the button until it's been up for a while, never has to guess.
+::: details "After an edge, wait until the pin is quiet, then read it"
+This reads the pin a few milliseconds after the **last** edge. After a release, the last edge is a release bounce, and if the pin is read just as a bounce pulls it low, the release looks like a press. Acting on the first falling edge, and then ignoring the button until it has been up for a while, never has to guess.
 :::
 
 ::: details Delay loops in the handler
-A delay inside `GPIOF_Handler` blocks everything of the same or lower priority, including SysTick, for the whole delay. With a SysTick-based `delay_ms()`, it never returns at all, because SysTick can't run inside a higher-priority handler.
+A delay inside `GPIOF_Handler` blocks everything of the same or lower priority, including SysTick, for the whole delay. A SysTick-based `delay_ms()` there never returns at all, because SysTick can't run inside a higher-priority handler.
 :::
+
+To also react to a button being **held**, see [Long presses](/notes/long-press).
