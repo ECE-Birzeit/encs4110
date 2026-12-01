@@ -278,7 +278,8 @@ def reaction_game(path):
                   key=((SW1C, 'SW1: start'), (SW2C, 'SW2: react'), (TIMC, 'Timer1A time-out')))
 
 
-vending_machine('public/images/exp6/vending-machine.svg')
-reaction_game('public/images/exp7/reaction-game.svg')
-lcd_wiring('public/images/exp8/lcd-wiring.svg')
-pot_wiring('public/images/exp9/pot-wiring.svg')
+if __name__ == '__main__':   # Importable: scripts/draw-training.py reuses the helpers above
+    vending_machine('public/images/exp6/vending-machine.svg')
+    reaction_game('public/images/exp7/reaction-game.svg')
+    lcd_wiring('public/images/exp8/lcd-wiring.svg')
+    pot_wiring('public/images/exp9/pot-wiring.svg')

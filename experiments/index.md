@@ -40,17 +40,20 @@ Short notes on techniques that come up in several experiments.
 
 ## Training Assignments
 
-Games and small projects that combine several experiments, for practice in your free time. Each has the rules, an open starter program (the board is set up, the rest is yours), stretch goals, hints, and a checklist.
+Games and small projects that combine several experiments, for practice in your free time. They're at the level of the final exam: external LEDs, interrupt-driven buttons, timers and the ADC. Each has figures, the task, a starter in the exam's structure, stretch goals, hints, and a checklist.
 
 | Assignment | Level | Uses |
 |------------|-------|------|
-| [Electronic dice](/training/dice) | 1 of 4 | Buttons, non-blocking timing |
-| [Traffic light](/training/traffic-light) | 1 of 4 | A state machine with timed phases |
-| [Reaction-time game](/training/reaction-game) | 2 of 4 | Buttons, a one-shot timer, a state machine |
-| [Tap-tempo metronome](/training/metronome) | 2 of 4 | Timing presses, averaging, a steady beat |
-| [UART command line](/training/command-line) | 2 of 4 | UART both ways, parsing text |
-| [Memory game](/training/simon) | 3 of 4 | Arrays, random numbers, non-blocking timing |
-| [Stopwatch with laps](/training/stopwatch) | 3 of 4 | A timer, the I2C LCD |
+| [Binary counter](/training/counter) | 1 of 4 | External LEDs, button interrupts, debouncing |
+| [Traffic light](/training/traffic-light) | 1 of 4 | A periodic timer, a state machine |
+| [ADC colour picker](/training/colour-picker) | 2 of 4 | The ADC, interrupt-driven, picking a colour |
+| [Electronic dice](/training/dice) | 2 of 4 | A one-shot timer, randomness |
+| [Reaction-time game](/training/reaction-game) | 2 of 4 | A one-shot timer, a state machine |
+| [ADC level meter](/training/level-meter) | 2 of 4 | The ADC, a bar graph, a timer for the peak |
+| [ADC light scanner](/training/scanner) | 3 of 4 | The ADC setting a timer's speed, patterns |
+| [Memory game](/training/simon) | 3 of 4 | Three buttons on two ports, timers, arrays |
+| [UART command line](/training/command-line) | 3 of 4 | UART both ways, parsing text |
+| [Stopwatch with laps](/training/stopwatch) | 4 of 4 | A timer, the I2C LCD |
 
 ## Extra Experiments
 

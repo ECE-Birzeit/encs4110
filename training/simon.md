@@ -1,60 +1,60 @@
 ---
 title: "Memory Game"
 short: "Memory game"
-order: 6
-description: "A training assignment: the board shows a growing sequence of colours, and you repeat it with the two buttons. Arrays, random numbers, non-blocking timing and a state machine."
+order: 8
+description: "A training assignment: the board shows a growing sequence of three colours, and you repeat it with three buttons, one of them external. Arrays, timers, a second GPIO port and a state machine."
 outline: deep
 ---
 
 # Memory Game
 
-The board flashes a sequence of colours, and you repeat it. Every time you get it right, the sequence grows by one. How long a sequence can you remember?
+The board flashes a sequence of colours, and you repeat it. Every round the sequence grows by one. How long a sequence can you remember?
 
 ::: tip What it trains
 **Level:** 3 of 4
 
-- Showing a sequence without delay loops ([Non-blocking timing](/notes/non-blocking-timing))
-- Arrays, random numbers, and a state machine with several states
+- A third button on another port, with its own interrupt handler
+- Showing a sequence with timer interrupts ([Experiment 7](/experiments/exp7-timers))
+- Arrays, random numbers, and a state machine
 :::
 
-## The game
+![Left: a third button between PE0 (J2.3) and GND (J2.1), using PE0's internal pull-up; SW1 is red, SW2 is green, the external button is blue. Right: the board shows a sequence that grows by one colour each round, and you repeat it with the buttons.](/images/training/memory.svg)
 
-Two colours, one per button: **red is SW1**, **blue is SW2**.
+## Task
 
-1. Press either button to start. The board shows the sequence: each colour lit for 400 ms, with 200 ms dark between colours. The first round is one colour long.
-2. Then it's your turn: press the buttons in the same order.
-3. **All right:** the LED flashes green twice, one random colour is added to the end, and the next round shows the longer sequence.
-4. **A wrong press:** the LED flashes red three times, and the game starts again from one colour.
-5. Keep the longest sequence you repeated in `best`.
+Connect a push button between **PE0** and **GND**, as in the figure. Three buttons, three colours: **SW1 red**, **SW2 green**, **PE0 blue**.
+
+- Press any button to start. The board shows the sequence on the RGB LED: each colour 400 ms, then 200 ms dark.
+- Then it's your turn: press the buttons in the same order. Each press lights its colour briefly.
+- **All right:** two green flashes, one random colour is added, and the next round shows the longer sequence.
+- **A wrong press:** three red flashes, and the game starts again from one colour. Keep your longest sequence in `best`.
+- Presses are ignored while the board is showing the sequence. All three buttons are interrupt-driven and debounced.
 
 ## Starter code
 
-Start from this program. It compiles and runs, but does nothing yet. The provided part sets up the board: the LEDs and `set_leds()`, the two buttons, already debounced, calling **`on_press(button)`** once per press (0 is SW1, 1 is SW2), and **`ms`**, a millisecond clock. Everything under **Yours** is up to you: the comments say what each part is for, not how to write it. Add variables, states and functions as you need them.
+The structure of the past final exams: one function per job, empty for you to fill in. All the work happens in the handlers; the main loop stays empty.
 
 <<< @/snippets/training/simon.c#yours{c}
 
-::: details The whole starter program
-<<< @/snippets/training/simon.c#full{c}
-:::
-
 ## Stretch goals
 
-- **Faster:** every 5 rounds, the colours are shown 50 ms shorter.
-- **Three colours:** green is SW1 and SW2 pressed together.
+- **Faster:** every 5 rounds, each colour is shown 50 ms shorter.
 - **Time limit:** more than 3 s between presses loses.
-- **Sound:** a buzzer on a [PWM](/extras/pwm) pin, a different tone per colour.
+- **Score:** show the round on four external LEDs in binary.
+- **Sound:** a buzzer on a [PWM](/extras/pwm) pin plays a different tone per colour.
 
 ::: details Hints
-- States such as showing, player's turn, won, lost. While showing, presses are ignored.
-- Random colours: `ms % 2` at the moment a colour is added. `ms` is 0 at reset, so add the first colour after the player's first press.
-- Showing the sequence is a list of on and off steps, each with its own length: step through it with the elapsed-time check.
+- PE0 is set up like SW1, on Port E: input, pull-up, falling-edge interrupt, `GPIOE_Handler`, `NVIC_EnableIRQ(GPIOE_IRQn)`. No unlocking needed.
+- Debounce all three as in [Debouncing with SysTick](/notes/debouncing), Example 2, with a third entry for PE0 (its own port, so check `GPIOE`'s registers for it).
+- Random colours: a running timer value at the moment of a press, modulo 3.
+- Showing the sequence is a list of steps (colour on, gap, colour on, ...): a one-shot timer, reloaded at each step, walks through it.
 :::
 
 <Checklist id="training-simon" title="Checklist">
 
 - Does each round show the previous sequence plus exactly one new colour?
+- Do all three buttons work, with the right colours?
 - Does a correct round flash green, and a wrong press flash red and restart?
-- Are presses ignored while the board is showing the sequence?
-- Does `best` keep your longest sequence?
+- Are presses ignored while the sequence is being shown?
 
 </Checklist>

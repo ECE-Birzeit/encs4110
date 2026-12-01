@@ -1,109 +1,54 @@
 // #region full
 #include "TM4C123.h"
 
-// ============================================================================
-// Provided: the board. You shouldn't need to change anything in this part.
-// ============================================================================
-
-#define RED    (1 << 1)                     // PF1
-#define BLUE   (1 << 2)                     // PF2
-#define GREEN  (1 << 3)                     // PF3
-
-volatile uint32_t ms;                       // Milliseconds since reset: read it, don't write it
-
-void on_press(int button);                  // Yours, below: called once per press, 0 = SW1, 1 = SW2
-
-// Light exactly these LEDs and no others: set_leds(GREEN), set_leds(RED | GREEN), set_leds(0)
-void set_leds(uint32_t leds)
-{
-	GPIOF->DATA = (GPIOF->DATA & ~0x0E) | (leds & 0x0E);
-}
-
-// Buttons, debounced as in the Lab Note "Debouncing with SysTick", Example 2
-const uint32_t pin[2] = { (1 << 4), (1 << 0) };     // SW1 = PF4, SW2 = PF0
-volatile uint32_t up_ms[2];
-
-void GPIOF_Handler(void)
-{
-	for (int b = 0; b < 2; b++)
-		if (GPIOF->MIS & pin[b])
-		{
-			GPIOF->ICR = pin[b];
-			GPIOF->IM &= ~pin[b];           // Ignore this button's bounces until SysTick unmasks it
-			up_ms[b] = 0;
-			on_press(b);
-		}
-}
-
-void SysTick_Handler(void)                  // Every 1 ms
-{
-	ms++;
-	for (int b = 0; b < 2; b++)
-	{
-		if (GPIOF->IM & pin[b])
-			continue;
-		if ((GPIOF->DATA & pin[b]) == 0)
-			up_ms[b] = 0;
-		else if (++up_ms[b] == 20)          // Released and quiet for 20 ms: listen again
-		{
-			GPIOF->ICR = pin[b];
-			GPIOF->IM |= pin[b];
-		}
-	}
-}
-
-void board_init(void)
-{
-	SYSCTL->RCGCGPIO |= (1 << 5);                   // Port F
-	while ((SYSCTL->PRGPIO & (1 << 5)) == 0);
-	GPIOF->LOCK = 0x4C4F434B;                       // Unlock PF0 (SW2)
-	GPIOF->CR  |= (1 << 0);
-	GPIOF->LOCK = 0;
-
-	GPIOF->DIR |= 0x0E;                             // LEDs out
-	GPIOF->DIR &= ~((1 << 4) | (1 << 0));           // Buttons in, with pull-ups
-	GPIOF->PUR |= (1 << 4) | (1 << 0);
-	GPIOF->DEN |= 0x0E | (1 << 4) | (1 << 0);
-
-	GPIOF->IS  &= ~((1 << 4) | (1 << 0));           // Falling edge: a press
-	GPIOF->IBE &= ~((1 << 4) | (1 << 0));
-	GPIOF->IEV &= ~((1 << 4) | (1 << 0));
-	GPIOF->ICR  = (1 << 4) | (1 << 0);
-	GPIOF->IM  |= (1 << 4) | (1 << 0);
-	NVIC_EnableIRQ(GPIOF_IRQn);
-
-	SysTick_Config(SystemCoreClock / 1000);         // The 1 ms clock
-	NVIC_SetPriority(SysTick_IRQn, 0);              // Same priority as the buttons
-}
-
+// #region yours
 // ============================================================================
 // Yours
 // ============================================================================
-// #region yours
-// The last roll: 1 to 6
-volatile uint32_t result;
+volatile uint32_t result;                   // The last roll: 1 to 6
 
-// What should happen while the dice is rolling, and when it stops?
-// Keep track of it here: rolling or not, when it started, how fast it's changing...
-
-
-void on_press(int button)
+void PORTS_Config(void)
 {
-	// SW1: roll. SW2: show the last result again.
-	(void)button;
+	// Port F: the onboard RGB LED (PF1-PF3) and the buttons you use
+	// Four LEDs on PD0-PD3 or PC4-PC7 (on Port C, change only bits 4-7)
+}
+
+void Interrupt_Config(void)
+{
+	// SW1 and SW2: falling-edge interrupts, in Port F and in the NVIC
+}
+
+void Timer_Config(void)
+{
+	// Timer0A: one-shot, with its interrupt. Each time-out is one colour step of the roll.
+}
+
+void GPIOF_Handler(void)
+{
+	// SW1: start a roll (unless one is running). And debounce.
+}
+
+void TIMER0A_Handler(void)
+{
+	TIMER0->ICR = (1 << 0);
+
+	// Next colour. Each step a bit longer than the last: reload the timer and start it again,
+	// or stop and show the result on the four LEDs.
+}
+
+void SysTick_Handler(void)
+{
+	// A 1 ms tick: the debouncing (see the Lab Note "Debouncing with SysTick")
 }
 
 int main(void)
 {
-	board_init();
+	PORTS_Config();
+	Interrupt_Config();
+	Timer_Config();
 
-	while (1)
+	while (1)                                       // All the work happens in the handlers
 	{
-		uint32_t now = ms;
-
-		// The animation and the blinks happen here, timed with `now`, never with delay loops.
-		// See the Lab Note "Non-blocking timing".
-		(void)now;
 	}
 }
 // #endregion yours

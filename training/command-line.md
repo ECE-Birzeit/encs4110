@@ -1,74 +1,61 @@
 ---
 title: "UART Command Line"
 short: "UART command line"
-order: 5
+order: 9
 description: "A training assignment: control the board by typing commands in PuTTY, such as red on or blink blue 250, and get answers back. UART, strings and parsing."
 outline: deep
 ---
 
 # UART Command Line
 
-Type commands on your PC and the board obeys: turn LEDs on and off, make them blink at a given speed, ask what the buttons are doing. A tiny command line, like the ones in routers and 3D printers.
+Type commands on your PC and the board obeys: LEDs on and off, blinking at a given speed, a status report. A tiny command line, like the ones in routers and 3D printers.
 
 ::: tip What it trains
-**Level:** 2 of 4 (after Experiment 10)
+**Level:** 3 of 4 (after Experiment 10)
 
 - UART in both directions ([Experiment 10](/experiments/exp10-uart))
-- Strings: comparing words and reading numbers out of text
-- Doing things over time while still listening ([Non-blocking timing](/notes/non-blocking-timing))
+- Comparing words and reading numbers out of text
+- A timer doing work while the program waits for input
 :::
 
-## What it does
+![Commands typed in PuTTY go to the board over UART, and the board answers each one: red on, OK; blink blue 250, OK, and blue starts blinking; status, the state of every LED and the button counts; purple on, Unknown colour.](/images/training/command-line.svg)
 
-Open PuTTY on the board's COM port at 115200 baud. The board prints a `>` prompt, and each line you type is a command:
+## Task
 
-```text
-> help
-Commands: red|green|blue on|off, blink <colour> <ms>, stop, status
-> red on
-OK
-> blink blue 250
-OK
-> status
-red on, green off, blue blinking 250 ms, presses SW1 3 SW2 0
-> purple on
-Unknown colour
-```
+Open PuTTY on the board's COM port at 115200 baud. Each line typed is a command; the board answers every one.
 
-1. **`red on`**, **`green off`**, ...: switch one LED.
-2. **`blink <colour> <ms>`**: blink that LED with that half-period, while still listening to commands.
-3. **`stop`**: stop blinking.
-4. **`status`**: report each LED and how many times each button was pressed.
-5. Anything else gets a short error message, never a crash.
+- **`red on`**, **`green off`**, ...: switch one onboard LED.
+- **`blink <colour> <ms>`**: blink that LED, on and off every `<ms>` milliseconds. The board keeps answering other commands while it blinks.
+- **`stop`**: stop blinking.
+- **`status`**: one line with each LED's state and how many times each button has been pressed.
+- Anything else gets a short error message, never a crash.
 
 ## Starter code
 
-Start from this program. It compiles and runs, but does nothing yet. The provided part sets up the board: the LEDs and `set_leds()`, the two buttons, already debounced, calling **`on_press(button)`** once per press (0 is SW1, 1 is SW2), and **`ms`**, a millisecond clock. It also has UART0 ready (`uart_puts()`, `uart_putc()`, `uart_putnum()`, `uart_ready()`, `uart_getc()`), `starts_with()` for comparing words, and a main loop that collects each line you type and calls `handle_command()` with it. Everything under **Yours** is up to you: the comments say what each part is for, not how to write it. Add variables, states and functions as you need them.
+UART0 and a few helpers are provided: `uart_puts()`, `uart_putc()`, `uart_getc()`, and `starts_with()` for comparing words. The main loop already collects each line you type and calls `handle_command()` with it.
 
 <<< @/snippets/training/command-line.c#yours{c}
 
-::: details The whole starter program
+::: details The whole starter program, with the provided part
 <<< @/snippets/training/command-line.c#full{c}
 :::
 
 ## Stretch goals
 
-- **Button events:** the board prints `SW1 pressed` by itself when a button is pressed, without breaking what you're typing.
-- **Brightness:** `bright red 30` sets a PWM level ([PWM](/extras/pwm)).
-- **History:** `!!` repeats the last command.
+- **Button events:** the board prints `SW1 pressed` by itself, from the main loop (a handler sets a flag).
+- **External LEDs:** `leds 1010` shows a pattern on four LEDs on PD0–PD3.
 - **Backspace** works while typing.
 
 ::: details Hints
-- The starter already collects a line and calls `handle_command()` with it.
-- `starts_with(line, "red ")` tells you the first word. A number is read digit by digit: `n = n * 10 + (c - '0')`.
-- Blinking happens in the main loop, timed with `ms`: the command only sets what to blink and how fast.
-- Printing waits for the UART, so print from `main`, not from `on_press()`: let the handler set a flag.
+- `starts_with(line, "blink ")` checks the first word; the rest of the line starts 6 characters later. A number is read digit by digit: `n = n * 10 + (c - '0')`.
+- Blinking belongs to the timer: the command only sets which LED and the period (`TAILR`); `TIMER0A_Handler` toggles it.
+- Printing waits for the UART, so print from `handle_command()` (the main loop), never from a handler.
 :::
 
 <Checklist id="training-command-line" title="Checklist">
 
 - Do `red on` and `red off` switch the red LED, with `OK` back?
-- Does `blink blue 250` blink blue while you keep typing other commands?
+- Does `blink blue 250` blink blue while other commands still work?
 - Does `status` report the LEDs and the button counts?
 - Does a wrong command get an error message?
 
