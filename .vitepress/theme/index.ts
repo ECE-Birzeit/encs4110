@@ -11,7 +11,6 @@ import Screenshot from './components/Screenshot.vue'
 import PinoutPanel from './components/PinoutPanel.vue'
 import Checklist from './components/Checklist.vue'
 import { useCodeTabSync } from './codeTabs'
-import { useOpenOnHash } from './openOnHash'
 
 export default {
   extends: DefaultTheme,
@@ -24,7 +23,6 @@ export default {
   },
   setup() {
     useCodeTabSync()
-    useOpenOnHash()
   },
   enhanceApp({ app }) {
     app.component('Screenshot', Screenshot)

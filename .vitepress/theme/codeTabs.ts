@@ -1,25 +1,32 @@
-// Keeps code-group tabs in step: picking a tab ("Bit shifts", "Named bits")
-// in one group picks the same-named tab in every group on the page, and the choice
-// is remembered for the next page. VitePress itself only switches the group clicked.
+// Keeps the code tabs in step: every example has a plain file (main.c, lcd.h, ...) and a
+// version with named bits (main_defines.c, main_equ.s, ...). Picking one kind in any block
+// picks the same kind in every block on the page, and the choice is remembered for the next
+// page. VitePress itself only switches the block clicked.
 import { inBrowser, onContentUpdated } from 'vitepress'
 
-const KEY = 'encs4110-code-tab'
+const KEY = 'encs4110-code-kind'
+type Kind = 'plain' | 'named'
 
-function select(group: Element, title: string): boolean {
+const kindOf = (title: string): Kind => (/_(defines|equ)\./.test(title) ? 'named' : 'plain')
+
+// Only groups that pair a plain file with its named version take part
+function isPair(group: Element) {
   const labels = Array.from(group.querySelectorAll(':scope > .tabs > label'))
-  const i = labels.findIndex((l) => l.textContent?.trim() === title)
-  if (i < 0) return false
-  const inputs = group.querySelectorAll<HTMLInputElement>(':scope > .tabs > input')
-  const blocks = group.querySelector(':scope > .blocks')
-  if (!inputs[i] || !blocks || !blocks.children[i]) return false
-  inputs[i].checked = true
-  Array.from(blocks.children).forEach((b, j) => b.classList.toggle('active', j === i))
-  return true
+  return labels.length === 2 && kindOf(labels[0].textContent || '') === 'plain' && kindOf(labels[1].textContent || '') === 'named'
 }
 
-function applyAll(title: string, except?: Element) {
+function select(group: Element, kind: Kind) {
+  const i = kind === 'plain' ? 0 : 1
+  const inputs = group.querySelectorAll<HTMLInputElement>(':scope > .tabs > input')
+  const blocks = group.querySelector(':scope > .blocks')
+  if (!inputs[i] || !blocks || !blocks.children[i]) return
+  inputs[i].checked = true
+  Array.from(blocks.children).forEach((b, j) => b.classList.toggle('active', j === i))
+}
+
+function applyAll(kind: Kind, except?: Element) {
   document.querySelectorAll('.vp-code-group').forEach((g) => {
-    if (g !== except) select(g, title)
+    if (g !== except && isPair(g)) select(g, kind)
   })
 }
 
@@ -29,7 +36,7 @@ export function useCodeTabSync() {
   onContentUpdated(() => {
     let saved: string | null = null
     try { saved = localStorage.getItem(KEY) } catch {}
-    if (saved) applyAll(saved)
+    if (saved === 'plain' || saved === 'named') applyAll(saved)
   })
 
   window.addEventListener('click', (e) => {
@@ -37,13 +44,14 @@ export function useCodeTabSync() {
     if (!e.isTrusted || !el.matches('.vp-code-group input')) return
     const group = el.closest('.vp-code-group')
     const title = group?.querySelector(`label[for="${el.id}"]`)?.textContent?.trim()
-    if (!group || !title) return
+    if (!group || !title || !isPair(group)) return
+    const kind = kindOf(title)
 
-    // Other groups above this one change height: keep the clicked one where it is
+    // Blocks above this one change height: keep the clicked one where it is
     const top = group.getBoundingClientRect().top
-    applyAll(title, group)
+    applyAll(kind, group)
     window.scrollBy(0, group.getBoundingClientRect().top - top)
 
-    try { localStorage.setItem(KEY, title) } catch {}
+    try { localStorage.setItem(KEY, kind) } catch {}
   })
 }

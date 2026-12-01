@@ -1,12 +1,12 @@
 #include "TM4C123.h"
 
-#define RCGC_GPIOF      (1U << 5)       // RCGCGPIO bit for Port F
-#define GREEN_LED       (1U << 3)       // PF3
+#define RCGC_GPIOF      (1 << 5)        // RCGCGPIO bit for Port F
+#define GREEN_LED       (1 << 3)        // PF3
 
 // SysTick
-#define STCTRL_ENABLE   (1U << 0)       // CTRL: counter on
-#define STCTRL_INTEN    (1U << 1)       // CTRL: interrupt when it reaches 0
-#define STCTRL_CLK_SRC  (1U << 2)       // CTRL: count the system clock
+#define STCTRL_ENABLE   (1 << 0)        // CTRL: counter on
+#define STCTRL_INTEN    (1 << 1)        // CTRL: interrupt when it reaches 0
+#define STCTRL_CLK_SRC  (1 << 2)        // CTRL: count the system clock
 #define TICKS_100MS     5000000         // 100 ms at 50 MHz
 
 volatile uint32_t systick_counter = 0;  // Milliseconds, in steps of 100
