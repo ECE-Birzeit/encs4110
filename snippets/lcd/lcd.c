@@ -1,22 +1,13 @@
 #include "lcd.h"
 
-#define RCGC_GPIOB      (1U << 1)       // RCGCGPIO bit for Port B
-#define LCD_PINS        (RS | RW | EN | DATA_MASK)
-
-// SysTick, used here as a busy-wait timer
-#define STCTRL_ENABLE   (1U << 0)       // CTRL: counter on
-#define STCTRL_CLK_SRC  (1U << 2)       // CTRL: count the system clock
-#define STCTRL_COUNT    (1U << 16)      // CTRL: reached 0 since the last read
-#define CYCLES_PER_US   (SystemCoreClock / 1000000U)
-
 //====================[ SysTick Delay Functions ]====================
 void delay_us(int us)
 {
 	SysTick->CTRL = 0;
-	SysTick->LOAD = CYCLES_PER_US * us - 1;
+	SysTick->LOAD = (SystemCoreClock / 1000000) * us - 1;   // 50 clocks per microsecond
 	SysTick->VAL  = 0;
-	SysTick->CTRL = STCTRL_CLK_SRC | STCTRL_ENABLE;         // On, no interrupt
-	while ((SysTick->CTRL & STCTRL_COUNT) == 0);            // Wait until it reaches 0
+	SysTick->CTRL = (1U << 2) | (1U << 0);                  // CLK_SRC, ENABLE: on, no interrupt
+	while ((SysTick->CTRL & (1U << 16)) == 0);              // COUNT: wait until it reaches 0
 	SysTick->CTRL = 0;
 }
 
@@ -30,27 +21,27 @@ void delay_ms(int ms)
 void LCD_EnablePulse(void)
 {
 	delay_us(1);
-	GPIOB->DATA |= EN;
+	GPIOB->DATA |= (1U << 2);                       // EN (PB2) high
 	delay_us(1);
-	GPIOB->DATA &= ~EN;                             // Falling edge: the LCD latches the nibble
+	GPIOB->DATA &= ~(1U << 2);                      // EN low: the LCD latches the nibble
 	delay_us(1);
 }
 
 void LCD_SendNibble(unsigned char nibble)
 {
-	GPIOB->DATA = (GPIOB->DATA & ~DATA_MASK) | ((nibble << 4) & DATA_MASK);    // On PB4-PB7
+	GPIOB->DATA = (GPIOB->DATA & ~0xF0) | ((nibble << 4) & 0xF0);   // Nibble on PB4-PB7
 	LCD_EnablePulse();
 }
 
 //====================[ LCD Initialization ]====================
 void LCD_Init(void)
 {
-	SYSCTL->RCGCGPIO |= RCGC_GPIOB;                 // Clock to Port B
-	while ((SYSCTL->PRGPIO & RCGC_GPIOB) == 0);     // Wait until it's ready
+	SYSCTL->RCGCGPIO |= (1U << 1);                  // Clock to Port B
+	while ((SYSCTL->PRGPIO & (1U << 1)) == 0);      // Wait until it's ready
 
-	GPIOB->DIR  |= LCD_PINS;                        // RS, RW, EN and D4-D7 out
-	GPIOB->DEN  |= LCD_PINS;
-	GPIOB->DATA &= ~LCD_PINS;                       // All low
+	GPIOB->DIR  |= 0xF7;                            // PB0-PB2 (RS, RW, EN) and PB4-PB7 (D4-D7) out
+	GPIOB->DEN  |= 0xF7;
+	GPIOB->DATA &= ~0xF7;                           // All low (RW = 0: write)
 
 	delay_ms(50);                                   // Let the LCD power up
 
@@ -65,17 +56,17 @@ void LCD_Init(void)
 	delay_us(150);
 
 	// Now in 4-bit mode: full commands
-	LCD_Command(LCD_FUNCTION_4BIT_2LINE);
-	LCD_Command(LCD_DISPLAY_ON);
-	LCD_Command(LCD_ENTRY_INCREMENT);
-	LCD_Command(LCD_CLEAR);
+	LCD_Command(0x28);                              // 4-bit interface, 2 lines, 5x8 dots
+	LCD_Command(0x0C);                              // Display on, cursor off
+	LCD_Command(0x06);                              // Cursor moves right after each character
+	LCD_Command(0x01);                              // Clear, cursor home
 	delay_ms(2);
 }
 
 //====================[ LCD Command/Data API ]====================
 void LCD_Command(unsigned char command)
 {
-	GPIOB->DATA &= ~RS;                             // RS = 0: a command
+	GPIOB->DATA &= ~(1U << 0);                      // RS (PB0) = 0: a command
 	delay_us(1);
 	LCD_SendNibble(command >> 4);                   // Upper nibble
 	LCD_SendNibble(command & 0x0F);                 // Lower nibble
@@ -84,7 +75,7 @@ void LCD_Command(unsigned char command)
 
 void LCD_Data(unsigned char data)
 {
-	GPIOB->DATA |= RS;                              // RS = 1: a character
+	GPIOB->DATA |= (1U << 0);                       // RS (PB0) = 1: a character
 	delay_us(1);
 	LCD_SendNibble(data >> 4);
 	LCD_SendNibble(data & 0x0F);
@@ -93,13 +84,13 @@ void LCD_Data(unsigned char data)
 
 void LCD_Clear(void)
 {
-	LCD_Command(LCD_CLEAR);
+	LCD_Command(0x01);                              // Clear, cursor home
 	delay_ms(2);
 }
 
 void LCD_SetCursor(unsigned char row, unsigned char col)
 {
-	LCD_Command((row == 0 ? LCD_LINE1 : LCD_LINE2) + col);
+	LCD_Command((row == 0 ? 0x80 : 0xC0) + col);    // DDRAM address: line 1 at 0x80, line 2 at 0xC0
 	delay_ms(1);
 }
 

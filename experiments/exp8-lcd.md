@@ -255,10 +255,26 @@ The contrast potentiometer (typically 10 kΩ) allows adjustment of the display v
 
 The following code demonstrates a complete LCD driver in 4-bit mode with initialization, command/data transmission, and text display functions.
 
-::: code-group
+::: tip Two ways to write the same code
+Each code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, like `GPIOF->IM |= (1U << 4);`, with a comment saying what it is. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier: the tab you pick is used for every block on the page.
+:::
+
+The program is three files. **`main.c`** is the same in both styles:
+
 <<< @/snippets/lcd/main.c
-<<< @/snippets/lcd/lcd.h
-<<< @/snippets/lcd/lcd.c
+
+**`lcd.h`**:
+
+::: code-group
+<<< @/snippets/lcd/lcd.h{c} [Shifts in place]
+<<< @/snippets/lcd/lcd-defines.h{c} [With #defines]
+:::
+
+**`lcd.c`**:
+
+::: code-group
+<<< @/snippets/lcd/lcd.c{c} [Shifts in place]
+<<< @/snippets/lcd/lcd-defines.c{c} [With #defines]
 :::
 
 ### Code Explanation
@@ -270,7 +286,7 @@ The `LCD_Init()` function implements the complete 4-bit initialization:
 2. Waits 50 ms for LCD power-on stabilization
 3. Sends `0x03` (upper nibble) three times with delays (8-bit mode reset)
 4. Sends `0x02` (upper nibble) to switch to 4-bit mode
-5. Sends configuration commands, each named in `lcd.h`: `LCD_FUNCTION_4BIT_2LINE` (`0x28`), `LCD_DISPLAY_ON` (`0x0C`), `LCD_ENTRY_INCREMENT` (`0x06`), `LCD_CLEAR` (`0x01`)
+5. Sends configuration commands: `0x28` (4-bit, 2 lines), `0x0C` (display on), `0x06` (entry mode), `0x01` (clear). The With #defines tab names them in `lcd.h`.
 
 **Nibble Transmission**
 
@@ -287,7 +303,7 @@ The `LCD_SendNibble()` function:
 
 The `LCD_SetCursor(row, col)` function calculates the DDRAM address:
 ```c
-address = (row == 0 ? LCD_LINE1 : LCD_LINE2) + col;    // 0x80 or 0xC0, plus the column
+address = (row == 0 ? 0x80 : 0xC0) + col;    // Line 1 starts at 0x80, line 2 at 0xC0
 ```
 Then sends the address as a command.
 

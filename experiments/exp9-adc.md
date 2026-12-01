@@ -110,6 +110,8 @@ The TM4C123 ADC modules are configured via registers. Refer to the datasheet for
 
 Enables/disables clock for ADC modules. Bits correspond to modules (1 = enable, 0 = disable).
 
+::: details Bit fields
+
 **RCGCADC Register — ADC Run Mode Clock Gating Control**
 
 | Bits | Field |
@@ -119,9 +121,14 @@ Enables/disables clock for ADC modules. Bits correspond to modules (1 = enable, 
 | 1 | ADC1 |
 | 0 | ADC0 |
 
+:::
+
+
 #### ADCACTSS — ADC Active Sample Sequencer
 
 Enables/disables sample sequencers. Bits correspond to sequencers (1 = enable, 0 = disable). BUSY indicates ADC status (1 = busy, 0 = idle).
+
+::: details Bit fields
 
 **ADCACTSS Register — ADC Active Sample Sequencer**
 
@@ -135,9 +142,14 @@ Enables/disables sample sequencers. Bits correspond to sequencers (1 = enable, 0
 | 1 | SS1 |
 | 0 | SS0 |
 
+:::
+
+
 #### ADCSSMUXn — ADC Sample Sequence Input Multiplexer Select
 
 Selects input channels for each sample in a sequencer. Each 4-bit field (MUX0-MUX7) specifies the channel (0-11 for AIN0-AIN11).
+
+::: details Bit fields
 
 **ADCSSMUXn Register — ADC Sample Sequence Input Multiplexer Select**
 
@@ -152,9 +164,14 @@ Selects input channels for each sample in a sequencer. Each 4-bit field (MUX0-MU
 | 7–4 | MUX1 |
 | 3–0 | MUX0 |
 
+:::
+
+
 #### ADCSSCTLn — ADC Sample Sequence Control
 
 Configures each sample in a sequence. The END bit must be set for the final sample. This 32-bit register handles up to eight samples.
+
+::: details Bit fields
 
 **ADCSSCTLn Register — ADC Sample Sequence Control**
 
@@ -201,9 +218,14 @@ Configures each sample in a sequence. The END bit must be set for the final samp
 - Dx: Differential select (1 = differential input, 0 = single-ended)
 - x: Sample index (0-7)
 
+:::
+
+
 #### ADCEMUX — ADC Event Multiplexer Select
 
 Selects trigger source for each sample sequencer. Each 4-bit field (EM0-EM3) specifies the trigger source.
+
+::: details Bit fields
 
 **ADCEMUX Register — ADC Event Multiplexer Select**
 
@@ -237,9 +259,14 @@ Selects trigger source for each sample sequencer. Each 4-bit field (EM0-EM3) spe
 **Timer-triggered sampling (EM = 0x5):**
 this hooks a GPTM directly to the ADC without any CPU involvement at sample time. Configure the timer (as in Experiment 7) in periodic mode, then set its `TnOTE` bit (bit 5 of `TIMERx->CTL` for Timer A, bit 13 for Timer B — the same `CTL` register from Experiment 7’s GPTM section) so that each timeout pulses the ADC trigger instead of (or in addition to) generating a CPU interrupt. Set the corresponding sequencer’s `ADCEMUX` field to `0x5`, and the ADC samples automatically every time the timer expires — this is what Task 1 asks you to wire up.
 
+:::
+
+
 #### ADCPSSI — ADC Processor Sample Sequence Initiate
 
 Initiates sampling for the specified sample sequencer when triggered by the processor.
+
+::: details Bit fields
 
 **ADCPSSI Register — ADC Processor Sample Sequence Initiate**
 
@@ -263,9 +290,14 @@ Initiates sampling for the specified sample sequencer when triggered by the proc
 
 **Note**: The SSx bits are write-only and automatically clear after initiating the conversion. For synchronized sampling across modules, set GSYNC in one module to trigger all modules with SYNCWAIT enabled.
 
+:::
+
+
 #### ADCSSFIFOn — ADC Sample Sequence FIFO
 
 Holds the conversion results for the specified sample sequencer. Each read retrieves the next sample from the FIFO.
+
+::: details Bit fields
 
 **ADCSSFIFOn Register — ADC Sample Sequence FIFO**
 
@@ -282,9 +314,14 @@ Holds the conversion results for the specified sample sequencer. Each read retri
 
 You can read from the ADCSSFIFOn register to retrieve conversion results. Each read operation removes the oldest sample from the FIFO. Ensure that the FIFO is not empty before reading to avoid invalid data. You can check the FIFO status using the ADCSSSTAT register (refer to the datasheet for details).
 
+:::
+
+
 #### ADCRIS — ADC Raw Interrupt Status
 
 Holds the raw interrupt status for each sample sequencer.
+
+::: details Bit fields
 
 **ADCRIS Register — ADC Raw Interrupt Status**
 
@@ -304,9 +341,14 @@ Holds the raw interrupt status for each sample sequencer.
 - INRDC: Digital Comparator Raw Interrupt Status
 - reserved: Unused bits
 
+:::
+
+
 #### ADCIM — ADC Interrupt Mask
 
 Masks/unmasks interrupts for each sample sequencer.
+
+::: details Bit fields
 
 **ADCIM Register — ADC Interrupt Mask**
 
@@ -330,9 +372,14 @@ Masks/unmasks interrupts for each sample sequencer.
 - x: Sample sequencer index (0-3)
 - reserved: Unused bits
 
+:::
+
+
 #### ADCISC — ADC Interrupt Status and Clear
 
 Holds and clears the interrupt status for each sample sequencer.
+
+::: details Bit fields
 
 **ADCISC Register — ADC Interrupt Status and Clear**
 
@@ -355,6 +402,9 @@ Holds and clears the interrupt status for each sample sequencer.
 - DCINSSx: Digital Comparator Interrupt Clear for Sample Sequencer x (write 1 to clear comparator interrupt)
 - reserved: Unused bits
 
+:::
+
+
 ### GPIO Registers
 
 To configure GPIO pins for ADC input, you will need to set the appropriate GPIO registers. Below are the key registers involved in configuring GPIO pins for analog input:
@@ -362,6 +412,8 @@ To configure GPIO pins for ADC input, you will need to set the appropriate GPIO 
 #### GPIODEN — GPIO Digital Enable
 
 Enables/disables digital functionality for GPIO pins. To use a pin as an analog input, its corresponding bit in this register must be cleared (0 = disable digital function).
+
+::: details Bit fields
 
 **GPIODEN Register (Port x) — Digital Enable**
 
@@ -387,9 +439,14 @@ Enables/disables digital functionality for GPIO pins. To use a pin as an analog 
 
 Note: To configure a pin for analog input, clear its corresponding bit in the GPIODEN register.
 
+:::
+
+
 #### GPIOAFSEL — GPIO Alternate Function Select
 
 Selects alternate functions for GPIO pins. To use a pin for ADC input, its corresponding bit in this register must be set (1 = alternate function enabled).
+
+::: details Bit fields
 
 **GPIOAFSEL Register (Port x) — Alternate Function Select**
 
@@ -415,9 +472,14 @@ Selects alternate functions for GPIO pins. To use a pin for ADC input, its corre
 
 Note: To configure a pin for ADC input, set its corresponding bit in the GPIOAFSEL register.
 
+:::
+
+
 #### GPIOAMSEL — GPIO Analog Mode Select
 
 Enables/disables analog functionality for GPIO pins. To use a pin as an analog input, its corresponding bit in this register must be set (1 = enable analog function).
+
+::: details Bit fields
 
 **GPIOAMSEL Register (Port x) — Analog Mode Select**
 
@@ -442,6 +504,9 @@ Enables/disables analog functionality for GPIO pins. To use a pin as an analog i
 - n: Pin number (0-7)
 
 Note: To configure a pin for ADC input, set its corresponding bit in the GPIOAMSEL register.
+
+:::
+
 
 ### Configuration Steps
 
@@ -490,11 +555,18 @@ This section demonstrates how to configure and use the ADC module on the TM4C123
 
 ![The potentiometer on the LaunchPad: one outer pin to 3.3V (J1 pin 1), the middle pin (wiper) to PE3, which is AIN0 (J3 pin 9), and the other outer pin to GND (J3 pin 2)](/images/exp9/pot-wiring.svg)
 
+::: tip Two ways to write the same code
+Each code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, like `GPIOF->IM |= (1U << 4);`, with a comment saying what it is. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier: the tab you pick is used for every block on the page.
+:::
+
 ### Example 1: Single ADC Channel Reading (Polling Method)
 
 In this example, you will configure the ADC to read a single analog input channel (AIN0) using sample sequencer 3 (SS3) and turn on an LED if the voltage exceeds a certain threshold.
 
-<<< @/snippets/adc/example1.c
+::: code-group
+<<< @/snippets/adc/example1.c{c} [Shifts in place]
+<<< @/snippets/adc/example1-defines.c{c} [With #defines]
+:::
 
 ### Example 2: Reading Internal Temperature Sensor
 
@@ -504,11 +576,14 @@ In this example, you will configure the ADC to read the internal temperature sen
 2. **Add variables to the Watch window:** select the variable name in the code, right-click, and choose "Add to Watch", or enter the variable name in the Watch window manually.
 3. **Run the program:** Use the "Run" button (F5) to execute the program. The Watch window will update with the current values of the monitored variables.
 
-<<< @/snippets/adc/example2.c
+::: code-group
+<<< @/snippets/adc/example2.c{c} [Shifts in place]
+<<< @/snippets/adc/example2-defines.c{c} [With #defines]
+:::
 
 ### Code Explanation
 
-**Names:** every register bit has a `#define`: `RCGC_ADC0`, `AIN0_PIN` for PE3, `SS3` for sample sequencer 3's bit in `ACTSS`, `PSSI`, `RIS`, `IM` and `ISC`, and `SSCTL_END0`, `SSCTL_IE0` and `SSCTL_TS0` for the `SSCTL3` bits.
+**Bits:** `(1U << 3)` is used two ways: for PE3 (AIN0) in the Port E registers, and for sample sequencer 3 in `ACTSS`, `PSSI`, `RIS`, `IM` and `ISC`. In `SSCTL3`, bits 1, 2 and 3 are `END0`, `IE0` and `TS0`. The With #defines tab names each of them (`AIN0_PIN`, `SS3`, `SSCTL_END0`, ...).
 
 **GPIO/ADC Setup:** Example 1 enables the `RCGCGPIO` and `RCGCADC` clocks, waits on `PRGPIO` and `PRADC` until they're ready, then puts PE3 into analog mode (`AFSEL`, `DEN`, `AMSEL`, `DIR`). Example 2 reads the internal temperature sensor, not a pin, so it needs only the ADC clock.
 
