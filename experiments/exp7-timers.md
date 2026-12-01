@@ -25,6 +25,23 @@ This experiment introduces precise timing control using the TM4C123’s SysTick 
 
 ## Background
 
+::: tip What you need for the lab
+Read this first. The full background below is reference: open it when you need a register's details.
+
+- **A timer counts down** from a load value to 0. At 0 it sets a flag, interrupts (if enabled), and reloads. The handler **must clear the flag**, or it runs again and again.
+- **SysTick** is a 24-bit timer in the core. `LOAD` = ticks − 1, `VAL = 0`, `CTRL = 0x07` (system clock, interrupt, on). Its handler is `SysTick_Handler`. The shortcut `SysTick_Config(SystemCoreClock / 1000)` gives a 1 ms tick. Longest period at 50 MHz: about 0.335 s.
+- **GPTM** (Timer0 to Timer5) is either one 32-bit timer or a 16-bit timer with an 8-bit prescaler:
+
+$$
+T_{32} = \frac{\text{TAILR} + 1}{50\,\text{MHz}} \qquad T_{16} = \frac{(\text{TAILR} + 1)(\text{TAPR} + 1)}{50\,\text{MHz}}
+$$
+
+- **GPTM setup, in order:** clock in `RCGCTIMER` and wait on `PRTIMER`; `CTL` TAEN = 0; `CFG` = `0x0` (32-bit) or `0x4` (16-bit); `TAMR` = `0x2` (periodic); `TAPR` (16-bit only); `TAILR`; `ICR = (1U << 0)`; `IMR |= (1U << 0)`; enable it in the NVIC; `CTL` TAEN = 1.
+- **Interrupt numbers:** Timer0A is 19, Timer1A 21, Timer2A 23. For Timer1A: `NVIC->ISER[0] = (1U << 21)`, or `NVIC_EnableIRQ(TIMER1A_IRQn)`. The handler is `TIMER1A_Handler`, and it starts with `TIMER1->ICR = (1U << 0);`.
+:::
+
+:::: details Full background (reference)
+
 ### Introduction to Timers
 
 Hardware timers are specialized peripherals that count clock cycles and generate events at precise intervals. Unlike software-based delays (which block the CPU and waste power), hardware timers run independently in the background and generate interrupts when they reach a predetermined count.
@@ -171,7 +188,6 @@ The `CTRL` register controls the SysTick timer operation and provides status inf
 
 :::
 
-
 #### SysTick Reload Value Register (STLOAD)
 
 **Register:** `SysTick->LOAD` — SysTick Reload Value (`0xE000E014`)
@@ -191,7 +207,6 @@ The `LOAD` register holds the value that is loaded into the counter when it reac
 
 :::
 
-
 #### SysTick Current Value Register (STCURRENT)
 
 **Register:** `SysTick->VAL` — SysTick Current Value (`0xE000E018`)
@@ -210,7 +225,6 @@ The `VAL` register contains the current value of the SysTick counter.
 **CURRENT Field (Bits 23:0):** Current counter value. Writing any value clears the counter to zero and clears the `COUNTFLAG` in `CTRL`.
 
 :::
-
 
 #### SysTick Timing Calculation
 
@@ -344,7 +358,6 @@ The `CFG` register selects the timer width (16-bit or 32-bit mode).
 
 :::
 
-
 #### GPTMTAMR — Timer A Mode Register
 
 **Register:** `TIMERx->TAMR` — GPTM Timer A Mode (`Base + 0x004`)
@@ -387,7 +400,6 @@ For this experiment, we will only be using One-Shot and Periodic modes. For more
 
 :::
 
-
 #### GPTMTAILR — Timer A Interval Load Register
 
 **Register:** `TIMERx->TAILR` — GPTM Timer A Interval Load (`Base + 0x028`)
@@ -413,7 +425,6 @@ The `TAILR` register sets the start/reload value for Timer A.
 
 :::
 
-
 #### GPTMTAPR — Timer A Prescaler Register
 
 **Register:** `TIMERx->TAPR` — GPTM Timer A Prescaler (`Base + 0x038`)
@@ -437,7 +448,6 @@ The `TAPR` register extends the timer range in 16-bit mode by providing an 8-bit
 - Effective divisor: `TAPSR + 1` in down-count mode (in count-up mode it extends the counter range instead)
 
 :::
-
 
 #### GPTMCTL — Timer Control Register
 
@@ -475,7 +485,6 @@ The `CTL` register enables/disables timers and configures their behavior.
 
 :::
 
-
 #### GPTMIMR — Interrupt Mask Register
 
 **Register:** `TIMERx->IMR` — GPTM Interrupt Mask (`Base + 0x018`)
@@ -508,7 +517,6 @@ The `IMR` register enables or disables (masks/unmasks) timer interrupts.
 
 :::
 
-
 #### GPTMICR — Interrupt Clear Register
 
 **Register:** `TIMERx->ICR` — GPTM Interrupt Clear (`Base + 0x024`)
@@ -536,7 +544,6 @@ Writing ’1’ to a bit in this register clears the corresponding interrupt fla
 | 0 | TATOCINT |
 
 :::
-
 
 #### GPTM Timing Calculations
 
@@ -659,18 +666,12 @@ To configure a GPTM timer in periodic mode:
 
 *GPTM Configuration Register Summary*
 
+::::
+
 ## Examples
 
 ::: info Setting up the project
 This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet, follow the [Tiva LaunchPad Project](/setup/tiva-project) guide first, and make sure its blinking-LED test works.
-:::
-
-**Target device:** TM4C123GH6PM
-
-The following examples demonstrate SysTick and GPTM configuration and usage.
-
-::: tip Two ways to write the same code
-Each code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, like `GPIOF->IM |= (1U << 4);`, with a comment saying what it is. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier: the tab you pick is used for every block on the page.
 :::
 
 ### Example 1: Millisecond Counter with SysTick Timer
@@ -678,8 +679,8 @@ Each code block has two tabs with the same program. **Shifts in place** writes e
 This example configures the SysTick timer to generate interrupts every 100 ms and toggles the green LED (PF3) in the interrupt handler.
 
 ::: code-group
-<<< @/snippets/timers/systick.c{c} [Shifts in place]
-<<< @/snippets/timers/systick-defines.c{c} [With #defines]
+<<< @/snippets/timers/systick.c{c} [Bit shifts]
+<<< @/snippets/timers/systick-defines.c{c} [Named bits]
 :::
 
 **Explanation:**
@@ -694,8 +695,8 @@ This example configures the SysTick timer to generate interrupts every 100 ms an
 This example configures TIMER1 in 16-bit periodic mode with maximum prescaler to achieve the longest possible delay and toggles the blue LED (PF2).
 
 ::: code-group
-<<< @/snippets/timers/timers.c{c} [Shifts in place]
-<<< @/snippets/timers/timers-defines.c{c} [With #defines]
+<<< @/snippets/timers/timers.c{c} [Bit shifts]
+<<< @/snippets/timers/timers-defines.c{c} [Named bits]
 :::
 
 **Explanation:**
@@ -707,7 +708,6 @@ This example configures TIMER1 in 16-bit periodic mode with maximum prescaler to
 - Period: $T = \frac{65536 \times 256}{50{,}000{,}000} \approx 0.335$ seconds.
 - `NVIC->ISER[0] = (1U << 21);` enables the Timer1A interrupt (IRQ 21).
 - `TIMER1A_Handler()` toggles the blue LED and clears the interrupt flag.
-
 
 <Checklist id="examples" title="Examples checklist">
 

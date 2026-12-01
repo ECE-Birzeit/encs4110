@@ -26,6 +26,23 @@ This experiment introduces analog-to-digital conversion using the TM4C123’s du
 
 ## Background
 
+::: tip What you need for the lab
+Read this first. The full background below is reference: open it when you need a register's details.
+
+- **The ADC is 12-bit:** 0 V reads 0 and 3.3 V reads 4095, so one step is $3.3 / 4096 \approx 0.8$ mV.
+- **Pin setup** (PE3 is AIN0): clock to Port E (`RCGCGPIO` bit 4); `AFSEL` = 1, `DEN` = 0, `AMSEL` = 1, `DIR` = 0 for the pin.
+- **Sample sequencer 3** takes one sample at a time. Setup, in order: clock (`RCGCADC` bit 0, wait on `PRADC`); `ACTSS` bit 3 = 0 (off); `EMUX` bits 15:12 = trigger (0 = software, `0xF` = always); `SSMUX3` = channel number; `SSCTL3` = END0 (bit 1) and IE0 (bit 2); `ACTSS` bit 3 = 1 (on).
+- **Polling:** `PSSI = (1U << 3)` starts a conversion; wait until `RIS` bit 3 is 1; read `SSFIFO3`; clear with `ISC = (1U << 3)`.
+- **Interrupts:** `IM |= (1U << 3)` and `NVIC_EnableIRQ(ADC0SS3_IRQn)`. In `ADC0SS3_Handler`, read `SSFIFO3`, then clear `ISC`.
+- **Temperature sensor:** set TS0 (bit 3) in `SSCTL3` instead of choosing a pin. Then
+
+$$
+\text{TEMP} = 147.5 - \frac{75 \times 3.3 \times \text{ADCCODE}}{4096}\ ^\circ\text{C}
+$$
+:::
+
+:::: details Full background (reference)
+
 ### Introduction to Analog-to-Digital Conversion
 
 Analog-to-Digital Converters (ADCs) are essential components in embedded systems, enabling microcontrollers to interface with the analog world by converting continuous analog signals (such as voltage from sensors) into discrete digital values for processing. They are widely used in applications like temperature sensing, light intensity measurement, and audio signal processing.
@@ -122,7 +139,6 @@ Enables/disables clock for ADC modules. Bits correspond to modules (1 = enable, 
 
 :::
 
-
 #### ADCACTSS — ADC Active Sample Sequencer
 
 Enables/disables sample sequencers. Bits correspond to sequencers (1 = enable, 0 = disable). BUSY indicates ADC status (1 = busy, 0 = idle).
@@ -142,7 +158,6 @@ Enables/disables sample sequencers. Bits correspond to sequencers (1 = enable, 0
 | 0 | SS0 |
 
 :::
-
 
 #### ADCSSMUXn — ADC Sample Sequence Input Multiplexer Select
 
@@ -164,7 +179,6 @@ Selects input channels for each sample in a sequencer. Each 4-bit field (MUX0-MU
 | 3–0 | MUX0 |
 
 :::
-
 
 #### ADCSSCTLn — ADC Sample Sequence Control
 
@@ -219,7 +233,6 @@ Configures each sample in a sequence. The END bit must be set for the final samp
 
 :::
 
-
 #### ADCEMUX — ADC Event Multiplexer Select
 
 Selects trigger source for each sample sequencer. Each 4-bit field (EM0-EM3) specifies the trigger source.
@@ -260,7 +273,6 @@ this hooks a GPTM directly to the ADC without any CPU involvement at sample time
 
 :::
 
-
 #### ADCPSSI — ADC Processor Sample Sequence Initiate
 
 Initiates sampling for the specified sample sequencer when triggered by the processor.
@@ -291,7 +303,6 @@ Initiates sampling for the specified sample sequencer when triggered by the proc
 
 :::
 
-
 #### ADCSSFIFOn — ADC Sample Sequence FIFO
 
 Holds the conversion results for the specified sample sequencer. Each read retrieves the next sample from the FIFO.
@@ -314,7 +325,6 @@ Holds the conversion results for the specified sample sequencer. Each read retri
 You can read from the ADCSSFIFOn register to retrieve conversion results. Each read operation removes the oldest sample from the FIFO. Ensure that the FIFO is not empty before reading to avoid invalid data. You can check the FIFO status using the ADCSSSTAT register (refer to the datasheet for details).
 
 :::
-
 
 #### ADCRIS — ADC Raw Interrupt Status
 
@@ -341,7 +351,6 @@ Holds the raw interrupt status for each sample sequencer.
 - reserved: Unused bits
 
 :::
-
 
 #### ADCIM — ADC Interrupt Mask
 
@@ -373,7 +382,6 @@ Masks/unmasks interrupts for each sample sequencer.
 
 :::
 
-
 #### ADCISC — ADC Interrupt Status and Clear
 
 Holds and clears the interrupt status for each sample sequencer.
@@ -402,7 +410,6 @@ Holds and clears the interrupt status for each sample sequencer.
 - reserved: Unused bits
 
 :::
-
 
 ### GPIO Registers
 
@@ -440,7 +447,6 @@ Note: To configure a pin for analog input, clear its corresponding bit in the GP
 
 :::
 
-
 #### GPIOAFSEL — GPIO Alternate Function Select
 
 Selects alternate functions for GPIO pins. To use a pin for ADC input, its corresponding bit in this register must be set (1 = alternate function enabled).
@@ -473,7 +479,6 @@ Note: To configure a pin for ADC input, set its corresponding bit in the GPIOAFS
 
 :::
 
-
 #### GPIOAMSEL — GPIO Analog Mode Select
 
 Enables/disables analog functionality for GPIO pins. To use a pin as an analog input, its corresponding bit in this register must be set (1 = enable analog function).
@@ -505,7 +510,6 @@ Enables/disables analog functionality for GPIO pins. To use a pin as an analog i
 Note: To configure a pin for ADC input, set its corresponding bit in the GPIOAMSEL register.
 
 :::
-
 
 ### Configuration Steps
 
@@ -542,29 +546,25 @@ If interrupts are required:
 3.  In the ISR, read the conversion result from the `ADCSSFIFO` register.
 4.  Clear the interrupt flag by writing to the appropriate bit in the `ADCISC` register.
 
+::::
+
 ## Examples
 
 ::: info Setting up the project
 This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet, follow the [Tiva LaunchPad Project](/setup/tiva-project) guide first, and make sure its blinking-LED test works.
 :::
 
-**Target device:** TM4C123GH6PM
-
 This section demonstrates how to configure and use the ADC module on the TM4C123 microcontroller using both polling and interrupt-driven sampling methods. A potentiometer is used as a controllable analog input source by wiring its terminals to 3.3 V and ground, with the adjustable rotor connected to an ADC input such as AIN0 (PE3). Rotating the potentiometer varies the rotor voltage between 0 V and 3.3 V, allowing you to generate different analog levels and observe the corresponding ADC conversion results.
 
 ![The potentiometer on the LaunchPad: one outer pin to 3.3V (J1 pin 1), the middle pin (wiper) to PE3, which is AIN0 (J3 pin 9), and the other outer pin to GND (J3 pin 2)](/images/exp9/pot-wiring.svg)
-
-::: tip Two ways to write the same code
-Each code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, like `GPIOF->IM |= (1U << 4);`, with a comment saying what it is. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier: the tab you pick is used for every block on the page.
-:::
 
 ### Example 1: Single ADC Channel Reading (Polling Method)
 
 In this example, you will configure the ADC to read a single analog input channel (AIN0) using sample sequencer 3 (SS3) and turn on an LED if the voltage exceeds a certain threshold.
 
 ::: code-group
-<<< @/snippets/adc/example1.c{c} [Shifts in place]
-<<< @/snippets/adc/example1-defines.c{c} [With #defines]
+<<< @/snippets/adc/example1.c{c} [Bit shifts]
+<<< @/snippets/adc/example1-defines.c{c} [Named bits]
 :::
 
 ### Example 2: Reading Internal Temperature Sensor
@@ -576,13 +576,13 @@ In this example, you will configure the ADC to read the internal temperature sen
 3. **Run the program:** Use the "Run" button (F5) to execute the program. The Watch window will update with the current values of the monitored variables.
 
 ::: code-group
-<<< @/snippets/adc/example2.c{c} [Shifts in place]
-<<< @/snippets/adc/example2-defines.c{c} [With #defines]
+<<< @/snippets/adc/example2.c{c} [Bit shifts]
+<<< @/snippets/adc/example2-defines.c{c} [Named bits]
 :::
 
 ### Code Explanation
 
-**Bits:** `(1U << 3)` is used two ways: for PE3 (AIN0) in the Port E registers, and for sample sequencer 3 in `ACTSS`, `PSSI`, `RIS`, `IM` and `ISC`. In `SSCTL3`, bits 1, 2 and 3 are `END0`, `IE0` and `TS0`. The With #defines tab names each of them (`AIN0_PIN`, `SS3`, `SSCTL_END0`, ...).
+**Bits:** `(1U << 3)` is used two ways: for PE3 (AIN0) in the Port E registers, and for sample sequencer 3 in `ACTSS`, `PSSI`, `RIS`, `IM` and `ISC`. In `SSCTL3`, bits 1, 2 and 3 are `END0`, `IE0` and `TS0`. The Named bits tab names each of them (`AIN0_PIN`, `SS3`, `SSCTL_END0`, ...).
 
 **GPIO/ADC Setup:** Example 1 enables the `RCGCGPIO` and `RCGCADC` clocks, waits on `PRGPIO` and `PRADC` until they're ready, then puts PE3 into analog mode (`AFSEL`, `DEN`, `AMSEL`, `DIR`). Example 2 reads the internal temperature sensor, not a pin, so it needs only the ADC clock.
 
@@ -591,7 +591,6 @@ In this example, you will configure the ADC to read the internal temperature sen
 **Example 1 — Polling:** The main loop writes `ADCPSSI` to start a conversion, spins on `ADCRIS` until the raw-status bit for SS3 is set, reads the result from `ADCSSFIFO3`, and clears the flag via `ADCISC`, all under software control with no interrupt involved.
 
 **Example 2 — Interrupt-Driven:** `ADC0->IM` unmasks the SS3 interrupt and `NVIC_EnableIRQ(ADC0SS3_IRQn)` enables it in the NVIC. Because `EMUX` is set to continuous mode, the ADC keeps sampling on its own and `ADC0SS3_Handler()` fires after every conversion: it reads `SSFIFO3`, converts the result to a temperature, and clears the interrupt flag via `ADCISC`. The main loop does nothing but wait.
-
 
 <Checklist id="examples" title="Examples checklist">
 

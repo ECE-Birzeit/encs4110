@@ -26,6 +26,24 @@ This experiment introduces serial communication using the TM4C123’s UART modul
 
 ## Background
 
+::: tip What you need for the lab
+Read this first. The full background below is reference: open it when you need a register's details.
+
+- **A UART frame** is a start bit (0), 8 data bits (least significant first), and a stop bit (1): **8N1**. Both sides must use the same baud rate.
+- **UART0** is on PA0 (RX) and PA1 (TX), wired to the LaunchPad's USB link: it shows up as a COM port on the PC, with no extra wiring.
+- **Baud rate divisors** at 50 MHz:
+
+$$
+\text{BRD} = \frac{50{,}000{,}000}{16 \times \text{baud}}, \quad \text{IBRD} = \text{integer part}, \quad \text{FBRD} = \text{fraction} \times 64 + 0.5
+$$
+
+  For 115200: BRD = 27.127, so `IBRD` = 27 and `FBRD` = 8.
+- **Setup, in order:** clocks (`RCGCUART` bit 0, `RCGCGPIO` bit 0); PA0 and PA1: `AFSEL` = 1, `PCTL` field = 1 (UART), `DEN` = 1; `UARTCTL = 0` (off); `IBRD`, `FBRD`; `LCRH = 0x70` (8 bits, FIFOs on); `CC = 0`; `CTL` = UARTEN, TXE, RXE (bits 0, 8, 9).
+- **Sending:** wait while `FR` bit 5 (TXFF, transmit FIFO full) is 1, then write `DR`. **Receiving:** wait while `FR` bit 4 (RXFE, receive FIFO empty) is 1, then read `DR`.
+:::
+
+:::: details Full background (reference)
+
 ### Introduction to Serial Communication
 
 Serial communication is a method of transmitting data one bit at a time over a single communication line, as opposed to parallel communication which sends multiple bits simultaneously. It is widely used in embedded systems due to its simplicity, low pin count, and ability to communicate over long distances.
@@ -183,7 +201,6 @@ Enables clock for UART modules. Each bit corresponds to a UART module (1 = enabl
 
 :::
 
-
 #### UARTCTL — UART Control
 
 Configures UART operation including enable, transmit enable, and receive enable.
@@ -220,7 +237,6 @@ Configures UART operation including enable, transmit enable, and receive enable.
 
 :::
 
-
 #### UARTIBRD — UART Integer Baud-Rate Divisor
 
 Contains the integer part of the baud rate divisor.
@@ -239,7 +255,6 @@ Contains the integer part of the baud rate divisor.
 - **DIVINT**: Integer baud rate divisor (0-65535)
 
 :::
-
 
 #### UARTFBRD — UART Fractional Baud-Rate Divisor
 
@@ -260,7 +275,6 @@ Contains the fractional part of the baud rate divisor.
 - **DIVFRAC**: Fractional baud rate divisor (0-63)
 
 :::
-
 
 #### UARTLCRH — UART Line Control
 
@@ -302,7 +316,6 @@ Result: `UARTLCRH = 0x70` (0b01110000) — WLEN (bits 6-5) contributes 0x60, FEN
 
 :::
 
-
 #### UARTCC — UART Clock Configuration
 
 Selects the clock source for UART baud rate generation.
@@ -326,7 +339,6 @@ Selects the clock source for UART baud rate generation.
   - 0x5 = PIOSC (16 MHz internal oscillator)
 
 :::
-
 
 #### UARTFR — UART Flag Register
 
@@ -363,7 +375,6 @@ Contains status flags for transmit/receive operations.
 
 :::
 
-
 #### UARTDR — UART Data Register
 
 Contains the data to transmit or received data. Reading removes data from RX FIFO; writing adds to TX FIFO.
@@ -392,14 +403,13 @@ Contains the data to transmit or received data. Reading removes data from RX FIF
 
 :::
 
+::::
 
 ## Configuration Steps
 
 ::: info Setting up the project
 This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet, follow the [Tiva LaunchPad Project](/setup/tiva-project) guide first, and make sure its blinking-LED test works.
 :::
-
-**Target device:** TM4C123GH6PM
 
 Configuring UART0 on the TM4C123 microcontroller involves two stages.
 
@@ -420,31 +430,22 @@ Configuring UART0 on the TM4C123 microcontroller involves two stages.
 
 ## Example: UART Echo Server
 
-The code is split into three files:
-- `uart.h`: Function prototypes and the string length
-- `uart.c`: Implementation of UART initialization, read, and write functions
-- `main.c`: Echo server application
-
-::: tip Two ways to write the same code
-Each code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, like `GPIOF->IM |= (1U << 4);`, with a comment saying what it is. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier: the tab you pick is used for every block on the page.
-:::
-
-**`main.c`** is the same in both styles:
+**`main.c`**, the echo server (the same in both tabs):
 
 <<< @/snippets/uart/main.c
 
 **`uart.h`**:
 
 ::: code-group
-<<< @/snippets/uart/uart.h{c} [Shifts in place]
-<<< @/snippets/uart/uart-defines.h{c} [With #defines]
+<<< @/snippets/uart/uart.h{c} [Bit shifts]
+<<< @/snippets/uart/uart-defines.h{c} [Named bits]
 :::
 
 **`uart.c`**:
 
 ::: code-group
-<<< @/snippets/uart/uart.c{c} [Shifts in place]
-<<< @/snippets/uart/uart-defines.c{c} [With #defines]
+<<< @/snippets/uart/uart.c{c} [Bit shifts]
+<<< @/snippets/uart/uart-defines.c{c} [Named bits]
 :::
 
 `UART0_Init` initializes the UART0 module. It writes the divisors 27 and 8 to `IBRD` and `FBRD` for 115200 baud, `(0x3U << 5) | (1U << 4)` (`0x70`: 8 data bits, FIFOs on) to `LCRH`, and `(1U << 0) | (1U << 8) | (1U << 9)` (UARTEN, TXE, RXE) to `CTL` to switch it on. `UART0_WriteChar` and `UART0_ReadChar` transmit and receive single characters, and `UART0_WriteString`/`UART0_ReadString` build on them to handle whole lines. The main loop prints a greeting, then echoes back every line it receives, prefixed with `Received: `. To communicate with the microcontroller, use a terminal program on your PC such as [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) to send and receive data over the serial port. Make sure the baud rate and other parameters match the configuration in your code. The following image shows how to set up the serial connection in PuTTY:

@@ -24,6 +24,21 @@ This experiment introduces the TM4C123 microcontroller architecture and digital 
 
 ## Background
 
+::: tip What you need for the lab
+Read this first. The full background below is reference: open it when you need a register's details.
+
+- **Registers are memory addresses.** Each port has a base address (Port F: `0x40025000`), and each register sits at a fixed offset from it. You read and write them with `LDR` and `STR`.
+- **Port F on the LaunchPad:** red LED PF1, blue PF2, green PF3 (write 1 to turn on). SW1 is PF4 and SW2 is PF0 (they read 0 when pressed).
+- **Setup, in order:**
+  1. Clock on: set bit 5 (Port F) in `RCGCGPIO` (`0x400FE608`), then wait a few cycles.
+  2. Direction: set the LED bits in `GPIODIR` (`0x40025400`), 1 = output.
+  3. Digital on: set the same bits in `GPIODEN` (`0x4002551C`).
+- **Writing the pins:** `GPIODATA` uses address masking: base + (mask << 2) changes only the pins in the mask. PF1 alone is `0x40025000 + (0x02 << 2) = 0x40025008`. PF1 to PF3 is `0x40025038`.
+- **Delays** in this experiment are a loop counting a register down to 0. 1,000,000 loops is about 60 ms at 50 MHz.
+:::
+
+:::: details Full background (reference)
+
 ### TM4C123 Microcontroller Architecture
 
 The TM4C123GH6PM microcontroller is built around the ARM Cortex-M4F processor core, implementing the ARMv7-M architecture. It integrates the CPU core, memory, peripherals, and I/O interfaces on a single chip — a complete system-on-chip (SoC) solution for embedded applications.
@@ -224,7 +239,6 @@ Once the clock is enabled, a short delay or status polling ensures the periphera
 
 :::
 
-
 #### Step 2 — Unlock Protected Pins
 
 **Registers:** `GPIO_LOCK` (`0x40025520`), `GPIO_CR` (`0x40025524`)
@@ -255,7 +269,6 @@ LDR     R1, =0x40025520     ; GPIO_LOCK
 In this experiment, PF0 is not used, so unlocking is optional. After unlocking, configuration registers such as direction and digital enable can be safely modified.
 
 :::
-
 
 #### Step 3 — Configure Pin Direction
 
@@ -293,7 +306,6 @@ Unmodified bits remain unchanged, allowing input pins (such as PF0 or PF4) to re
 
 :::
 
-
 #### Step 4 — Enable Digital Functionality
 
 **Register:** `GPIODEN` (`0x4002551C`) — Digital Enable Register (Port F)
@@ -329,7 +341,6 @@ LDR     R1, =0x4002551C     ; GPIODEN register (Port F)
 Failing to enable `GPIODEN` leaves the pins electrically inactive even if their direction is set.
 
 :::
-
 
 #### Step 5 — Write to the Data Register
 
@@ -378,19 +389,12 @@ By writing different bit combinations, various LED colors can be generated:
 
 :::
 
+::::
 
 ## Examples
 
 ::: info Setting up the project
 This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet, follow the [Tiva LaunchPad Project](/setup/tiva-project) guide first, and make sure its blinking-LED test works.
-:::
-
-**Target device:** TM4C123GH6PM
-
-The following examples illustrate the complete process of initializing Port F and controlling the on-board LEDs using Assembly language.
-
-::: tip Two ways to write the same code
-Each code block has two tabs with the same program. **Shifts in place** writes each address and bit where it's used, like `ORR R0, R0, #(1 << 5)`, with a comment saying what it is. **With EQU names** names it first, `PORTF EQU (1 << 5)`, then writes `ORR R0, R0, #PORTF`. Use whichever you find easier: the tab you pick is used for every block on the page.
 :::
 
 ### Example 1: Simple LED Blink
@@ -403,8 +407,8 @@ Address Masking for PF1:
 ```
 
 ::: code-group
-<<< @/snippets/gpio/example1.asm{asm} [Shifts in place]
-<<< @/snippets/gpio/example1-defines.asm{asm} [With EQU names]
+<<< @/snippets/gpio/example1.asm{asm} [Bit shifts]
+<<< @/snippets/gpio/example1-defines.asm{asm} [Named bits (EQU)]
 :::
 
 ### Example 2: Cycle Through RGB Colors
@@ -417,10 +421,9 @@ Address Masking for PF1, PF2, PF3:
 ```
 
 ::: code-group
-<<< @/snippets/gpio/example2.asm{asm} [Shifts in place]
-<<< @/snippets/gpio/example2-defines.asm{asm} [With EQU names]
+<<< @/snippets/gpio/example2.asm{asm} [Bit shifts]
+<<< @/snippets/gpio/example2-defines.asm{asm} [Named bits (EQU)]
 :::
-
 
 <Checklist id="examples" title="Examples checklist">
 
