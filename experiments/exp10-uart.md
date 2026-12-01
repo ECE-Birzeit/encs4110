@@ -42,30 +42,11 @@ $$
 - **Sending:** wait while `FR` bit 5 (TXFF, transmit FIFO full) is 1, then write `DR`. **Receiving:** wait while `FR` bit 4 (RXFE, receive FIFO empty) is 1, then read `DR`.
 :::
 
-## Configuration Steps
+## Example: UART Echo Server
 
 ::: info Setting up the project
 This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet, follow the [Tiva LaunchPad Project](/setup/tiva-project) guide first, and make sure its blinking-LED test works.
 :::
-
-Configuring UART0 on the TM4C123 microcontroller involves two stages.
-
-### GPIO Pin Configuration
-1. Enable the clock for the UART0 module and GPIO Port A by setting the appropriate bits in the `RCGCUART` and `RCGCGPIO` registers.
-2. Enable the alternate function on PA0 (RX) and PA1 (TX) using the `GPIOAFSEL` register.
-3. Configure the UART function encoding in the `GPIOPCTL` register (encoding = 1 for UART).
-4. Enable the digital function for PA0 and PA1 by setting bits in the `GPIODEN` register.
-
-### UART Module Setup
-1. Disable the UART by clearing all bits in the `UARTCTL` register to prevent undefined behavior during configuration.
-2. Calculate the baud rate divisor values (for 115200 baud at 50 MHz: `IBRD = 27`, `FBRD = 8`).
-3. Write the integer baud rate divisor to the `UARTIBRD` register.
-4. Write the fractional baud rate divisor to the `UARTFBRD` register.
-5. Configure the line control register (`UARTLCRH`) for 8 data bits, no parity, one stop bit, and FIFO enable (value = `0x70`). Writing to this register latches the baud rate configuration.
-6. Select the clock source by writing to the `UARTCC` register (0 = system clock).
-7. Enable the UART, transmitter, and receiver by setting the UARTEN, TXE, and RXE bits in the `UARTCTL` register.
-
-## Example: UART Echo Server
 
 ::: code-group
 <<< @/snippets/uart/main.c{c} [main.c]

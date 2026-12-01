@@ -1,9 +1,10 @@
-// Extra experiments: pages in extras/ that aren't in the lab manual (PWM, I2C LCD, QEI).
-// encs4110 only (lab.mts is shared by every lab site, so this stays out of it).
+// Sidebar groups built from a folder of pages, placed just above Downloads. encs4110 only
+// (lab.mts is shared by every lab site, so this stays out of it).
 //
-//   extras/slug.md   front matter `short:` is the sidebar name, `order:` its place in the group
+//   extras/slug.md   Extra Experiments: PWM, I2C LCD, QEI (not in the lab manual)
+//   notes/slug.md    Lab Notes: techniques that cut across experiments
 //
-// extrasGroup() adds them to the sidebar as one group, just above Downloads.
+// Front matter `short:` is the sidebar name and `order:` the place in the group.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DefaultTheme } from 'vitepress'
@@ -16,8 +17,8 @@ function field(text: string, key: string): string | undefined {
   return m?.[1].trim().replace(/^(["'])(.*)\1$/, '$2')
 }
 
-export function extrasGroup(srcDir: string, items: Item[]): Item[] {
-  const dir = join(srcDir, 'extras')
+export function folderGroup(srcDir: string, items: Item[], folder: string, title: string): Item[] {
+  const dir = join(srcDir, folder)
   if (!existsSync(dir)) return items
   const pages = readdirSync(dir)
     .filter((f) => /^[a-z0-9-]+\.md$/.test(f) && f !== 'index.md')
@@ -26,13 +27,13 @@ export function extrasGroup(srcDir: string, items: Item[]): Item[] {
       return {
         order: Number(field(text, 'order') ?? 99),
         text: field(text, 'short') || field(text, 'title') || f,
-        link: `/extras/${f.replace(/\.md$/, '')}`,
+        link: `/${folder}/${f.replace(/\.md$/, '')}`,
       }
     })
     .sort((a, b) => a.order - b.order)
     .map(({ text, link }) => ({ text, link }))
   if (!pages.length) return items
-  const group: Item = { text: 'Extra Experiments', collapsed: false, items: pages }
+  const group: Item = { text: title, collapsed: false, items: pages }
   const at = items.findIndex((i) => i.text === 'Downloads')
   const out = items.slice()
   out.splice(at === -1 ? out.length : at, 0, group)

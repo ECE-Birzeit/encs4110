@@ -8,7 +8,7 @@ import { withPwa } from '@vite-pwa/vitepress'
 import { linkPreviews } from "./og.mts"
 import { all, redirects, experimentEdges, sidebar } from "./lab.mts"
 import { registerDiagrams, datasheetRefs } from "./registers.mts"
-import { extrasGroup } from "./extras.mts"
+import { folderGroup } from "./extras.mts"
 import { asmRegions } from "./asm-regions.mts"
 
 const srcDir = fileURLToPath(new URL("..", import.meta.url))
@@ -103,7 +103,7 @@ export default withPwa(defineConfig({
     ],
   },
 
-  srcExclude: ["README.md", "snippets/**"],
+  srcExclude: ["README.md", "snippets/**", "extras/theory/**"],
   cleanUrls: true,
   lastUpdated: true,
 
@@ -172,8 +172,8 @@ export default withPwa(defineConfig({
     ],
 
     // Built from the pages (see lab.mts): adding an experiment or a setup page is the only step
-    // Extra experiments (extras.mts) go in their own group above Downloads
-    sidebar: extrasGroup(srcDir, sidebar(srcDir, {
+    // Extra experiments and Lab Notes (extras.mts) go in their own groups above Downloads
+    sidebar: folderGroup(srcDir, folderGroup(srcDir, sidebar(srcDir, {
       downloads: [
           { text: "Keil MDK (uVision5)", link: "https://www.keil.com/demo/eval/arm.htm" },
           { text: "Keil TM4C Device Pack", link: "https://keilpack.azureedge.net/pack/Keil.TM4C_DFP.1.1.0.pack" },
@@ -197,7 +197,7 @@ export default withPwa(defineConfig({
           { text: "armasm User Guide (directives)", link: "https://developer.arm.com/documentation/dui0473/latest/" },
           { text: "HD44780 LCD Datasheet", link: "https://www.sparkfun.com/datasheets/LCD/HD44780.pdf" },
       ],
-    })),
+    }), 'extras', 'Extra Experiments'), 'notes', 'Lab Notes'),
 
     outline: { level: [2, 3] },
 
