@@ -60,6 +60,64 @@ In this example, you will configure the ADC to read a single analog input channe
 <<< @/snippets/adc/example1_defines.c{c} [main_defines.c]
 :::
 
+::: details Code explanation
+**Step 1: Clocks**
+
+```c
+SYSCTL->RCGCGPIO |= (1 << 4) | (1 << 5);
+SYSCTL->RCGCADC  |= (1 << 0);
+while ((SYSCTL->PRGPIO & 0x30) != 0x30);
+while ((SYSCTL->PRADC & (1 << 0)) == 0);
+```
+
+Port E (bit 4) holds the input pin and Port F (bit 5) the LED. Their bits together are `0x30`, so one `while` waits for both. ADC0's clock is bit 0 of `RCGCADC`, and `PRADC` says when it's ready.
+
+**Step 2: Make PE3 an analog input**
+
+```c
+GPIOE->AFSEL |= (1 << 3);
+GPIOE->DEN   &= ~(1 << 3);
+GPIOE->AMSEL |= (1 << 3);
+GPIOE->DIR   &= ~(1 << 3);
+```
+
+`AFSEL` hands PE3 to a peripheral instead of plain GPIO. `DEN` cleared turns off its digital input, and `AMSEL` set connects it to the ADC. PE3 is AIN0.
+
+**Step 3: Set up sample sequencer 3**
+
+```c
+ADC0->ACTSS  &= ~(1 << 3);
+ADC0->EMUX   &= ~0xF000;
+ADC0->SSMUX3  = 0;
+ADC0->SSCTL3  = (1 << 1) | (1 << 2);
+ADC0->ACTSS  |= (1 << 3);
+```
+
+Sequencer 3 takes one sample at a time. It's turned off (`ACTSS` bit 3) while it's set up. Bits 15:12 of `EMUX` cleared mean the software starts each conversion. `SSMUX3 = 0` picks channel 0 (AIN0). In `SSCTL3`, bit 1 (`END0`) makes this the only sample and bit 2 (`IE0`) sets the done flag after it. Then it's turned back on.
+
+**Step 4: Take a reading**
+
+```c
+ADC0->PSSI = (1 << 3);
+while ((ADC0->RIS & (1 << 3)) == 0);
+adc_value = ADC0->SSFIFO3;
+ADC0->ISC = (1 << 3);
+```
+
+Writing bit 3 of `PSSI` starts a conversion, and the `while` waits until bit 3 of `RIS` says it's done. `SSFIFO3` holds the result, 0 to 4095. Writing bit 3 of `ISC` clears the done flag for the next reading.
+
+**Step 5: Compare it with half scale**
+
+```c
+if (adc_value >= 2048)
+    GPIOF->DATA |= (1 << 3);
+else
+    GPIOF->DATA &= ~(1 << 3);
+```
+
+2048 is half of 4096, about 1.65 V. Above it the green LED turns on, below it off.
+:::
+
 ### Example 2: Reading Internal Temperature Sensor
 
 In this example, you will configure the ADC to read the internal temperature sensor using sample sequencer 3 (SS3) and display the temperature value on the debugger using the Watch window.
@@ -73,17 +131,45 @@ In this example, you will configure the ADC to read the internal temperature sen
 <<< @/snippets/adc/example2_defines.c{c} [main_defines.c]
 :::
 
-### Code Explanation
+::: details Code explanation
+**Step 1: Set up the ADC for the temperature sensor**
 
-**Bits:** `(1 << 3)` is used two ways: for PE3 (AIN0) in the Port E registers, and for sample sequencer 3 in `ACTSS`, `PSSI`, `RIS`, `IM` and `ISC`. In `SSCTL3`, bits 1, 2 and 3 are `END0`, `IE0` and `TS0`. The `_defines` version names each of them (`AIN0_PIN`, `SS3`, `SSCTL_END0`, ...).
+```c
+SYSCTL->RCGCADC |= (1 << 0);
+while ((SYSCTL->PRADC & (1 << 0)) == 0);
 
-**GPIO/ADC Setup:** Example 1 enables the `RCGCGPIO` and `RCGCADC` clocks, waits on `PRGPIO` and `PRADC` until they're ready, then puts PE3 into analog mode (`AFSEL`, `DEN`, `AMSEL`, `DIR`). Example 2 reads the internal temperature sensor, not a pin, so it needs only the ADC clock.
+ADC0->ACTSS  &= ~(1 << 3);
+ADC0->EMUX   |= 0xF000;
+ADC0->SSMUX3  = 0;
+ADC0->SSCTL3  = (1 << 1) | (1 << 2) | (1 << 3);
+```
 
-**Sequencer Configuration:** `ADC0->ACTSS` disables SS3 while it's being configured, `ADC0->EMUX` selects the trigger source (software in Example 1, continuous in Example 2), `ADC0->SSMUX3 = 0` selects input channel AIN0, and `ADC0->SSCTL3` marks the sample as the end of the sequence (and, in Example 2, also sets `TS0`, which samples the internal temperature sensor instead of the channel, and `IE0` for its interrupt).
+The sensor is inside the chip, so only the ADC needs a clock: no pin. `EMUX |= 0xF000` puts `0xF` in sequencer 3's trigger field: it samples again as soon as one sample ends. `SSCTL3` adds bit 3 (`TS0`) to Example 1's two bits, which samples the temperature sensor instead of a channel.
 
-**Example 1 — Polling:** The main loop writes `ADCPSSI` to start a conversion, spins on `ADCRIS` until the raw-status bit for SS3 is set, reads the result from `ADCSSFIFO3`, and clears the flag via `ADCISC`, all under software control with no interrupt involved.
+**Step 2: Turn on the interrupt, and start**
 
-**Example 2 — Interrupt-Driven:** `ADC0->IM` unmasks the SS3 interrupt and `NVIC_EnableIRQ(ADC0SS3_IRQn)` enables it in the NVIC. Because `EMUX` is set to continuous mode, the ADC keeps sampling on its own and `ADC0SS3_Handler()` fires after every conversion: it reads `SSFIFO3`, converts the result to a temperature, and clears the interrupt flag via `ADCISC`. The main loop does nothing but wait.
+```c
+ADC0->IM |= (1 << 3);
+NVIC_EnableIRQ(ADC0SS3_IRQn);
+
+ADC0->ACTSS |= (1 << 3);
+```
+
+Bit 3 of `IM` lets sequencer 3 interrupt, and `NVIC_EnableIRQ(ADC0SS3_IRQn)` lets it reach the CPU. Turning the sequencer on starts the sampling. The main loop is empty.
+
+**Step 3: The handler**
+
+```c
+void ADC0SS3_Handler(void)
+{
+    adc_value = ADC0->SSFIFO3 & 0xFFF;
+    temp = 147.5f - (75 * 3.3f * adc_value) / 4096;
+    ADC0->ISC = (1 << 3);
+}
+```
+
+It runs after every conversion. `& 0xFFF` keeps the 12-bit result, the datasheet formula turns it into degrees Celsius, and writing bit 3 of `ISC` clears the flag. Watch `temp` in the Watch window.
+:::
 
 <Checklist id="examples" title="Examples checklist">
 

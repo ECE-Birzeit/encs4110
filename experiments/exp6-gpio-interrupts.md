@@ -50,11 +50,41 @@ This example continuously polls the state of SW1 (PF4) and turns on the red LED 
 <<< @/snippets/gpio/polling_defines.c{c} [main_defines.c]
 :::
 
-**Explanation:**
-- The `while` loop after the clock enable waits on `PRGPIO` until Port F is ready.
-- `GPIOF->PUR |= (1 << 4);` enables the internal pull-up resistor on PF4 (SW1).
-- The `while (1)` loop reads the switch over and over: `(GPIOF->DATA & (1 << 4)) == 0` means pressed (the pull-up makes it active low).
-- The LED is controlled directly in the main loop without interrupts.
+::: details Code explanation
+**Step 1: Turn on Port F's clock**
+
+```c
+SYSCTL->RCGCGPIO |= (1 << 5);
+while ((SYSCTL->PRGPIO & (1 << 5)) == 0);
+```
+
+`|= (1 << 5)` sets bit 5 of `RCGCGPIO` and leaves the other ports alone. The `while` loop then waits until bit 5 of `PRGPIO` reads 1: Port F is ready to use.
+
+**Step 2: Set up the LED and the switch**
+
+```c
+GPIOF->PUR |= (1 << 4);
+GPIOF->DIR |= (1 << 1);
+GPIOF->DIR &= ~(1 << 4);
+GPIOF->DEN |= (1 << 1) | (1 << 4);
+```
+
+`PUR |= (1 << 4)` turns on SW1's pull-up, so PF4 reads 1 when SW1 is up and 0 when it's pressed. In `DIR`, `|= (1 << 1)` makes PF1 an output and `&= ~(1 << 4)` makes PF4 an input. `DEN` turns on both pins' digital function.
+
+**Step 3: Check the switch over and over**
+
+```c
+while (1)
+{
+    if ((GPIOF->DATA & (1 << 4)) == 0)
+        GPIOF->DATA |= (1 << 1);
+    else
+        GPIOF->DATA &= ~(1 << 1);
+}
+```
+
+`GPIOF->DATA & (1 << 4)` keeps only PF4's bit. `== 0` means SW1 is pressed, so the LED goes on; otherwise it goes off. The CPU does nothing but this check: that's **polling**.
+:::
 
 ### Example 2: Interrupt-Driven Switch Input
 
@@ -65,16 +95,75 @@ This example configures SW1 and SW2 to generate interrupts on button presses and
 <<< @/snippets/gpio/interrupt_defines.c{c} [main_defines.c]
 :::
 
-**Explanation:**
-- `GPIOF->LOCK = 0x4C4F434B;` ("LOCK" in ASCII) unlocks Port F for PF0 configuration.
-- `GPIOF->CR |= (1 << 0);` allows changes to PF0.
-- `GPIOF->IS &= ~((1 << 4) | (1 << 0));` configures edge-sensitive interrupts on PF4 (SW1) and PF0 (SW2).
-- `GPIOF->IEV &= ~((1 << 4) | (1 << 0));` selects falling-edge trigger (button press).
-- `GPIOF->ICR = (1 << 4) | (1 << 0);` clears any prior interrupt flags before enabling. `ICR` is write-1-to-clear, so it's written, not ORed.
-- `GPIOF->IM |= (1 << 4) | (1 << 0);` unmasks (enables) interrupts for SW1 and SW2.
-- `NVIC->ISER[0] = (1 << 30);` sets bit 30 of `ISER0`: Port F is interrupt 30. `NVIC_EnableIRQ(GPIOF_IRQn)` does the same.
-- The ISR checks `GPIOF->MIS` to identify which switch caused the interrupt.
-- Each interrupt flag must be cleared with `GPIOF->ICR` to prevent re-triggering.
+::: details Code explanation
+**Step 1: Clock, and unlock PF0**
+
+```c
+SYSCTL->RCGCGPIO |= (1 << 5);
+while ((SYSCTL->PRGPIO & (1 << 5)) == 0);
+
+GPIOF->LOCK = 0x4C4F434B;
+GPIOF->CR  |= (1 << 0);
+GPIOF->LOCK = 0;
+```
+
+The clock lines are Example 1's. PF0 (SW2) is locked at reset. Writing the key `0x4C4F434B` ("LOCK" in ASCII) to `LOCK` opens `CR`, `CR |= (1 << 0)` lets PF0 be changed, and writing `0` locks it again.
+
+**Step 2: Set up the LED and both switches**
+
+```c
+GPIOF->DIR |= (1 << 3);
+GPIOF->DIR &= ~((1 << 4) | (1 << 0));
+GPIOF->DEN |= (1 << 3) | (1 << 4) | (1 << 0);
+GPIOF->PUR |= (1 << 4) | (1 << 0);
+```
+
+PF3 (green) becomes an output. `~((1 << 4) | (1 << 0))` clears two bits at once, so PF4 and PF0 become inputs. Both switches get pull-ups: they read 0 when pressed.
+
+**Step 3: Choose which edge interrupts**
+
+```c
+GPIOF->IS  &= ~((1 << 4) | (1 << 0));
+GPIOF->IBE &= ~((1 << 4) | (1 << 0));
+GPIOF->IEV &= ~((1 << 4) | (1 << 0));
+GPIOF->ICR  = (1 << 4) | (1 << 0);
+GPIOF->IM  |= (1 << 4) | (1 << 0);
+```
+
+`IS = 0` makes the pins edge-sensitive, `IBE = 0` picks one edge, and `IEV = 0` makes it the falling edge: the press. `ICR` clears any old flag. It's written with `=`, not `|=`: writing 1 clears a flag and 0 does nothing. Last, `IM` unmasks the two pins.
+
+**Step 4: Enable Port F in the NVIC**
+
+```c
+NVIC->ISER[0] = (1 << 30);
+
+while (1)
+{
+}
+```
+
+Port F is interrupt 30, so bit 30 of `ISER[0]` lets it reach the CPU. `NVIC_EnableIRQ(GPIOF_IRQn)` does the same. The main loop is empty: all the work happens in the handler.
+
+**Step 5: The handler**
+
+```c
+void GPIOF_Handler(void)
+{
+    if (GPIOF->MIS & (1 << 4))
+    {
+        GPIOF->DATA |= (1 << 3);
+        GPIOF->ICR = (1 << 4);
+    }
+    if (GPIOF->MIS & (1 << 0))
+    {
+        GPIOF->DATA &= ~(1 << 3);
+        GPIOF->ICR = (1 << 0);
+    }
+}
+```
+
+The name must be exactly `GPIOF_Handler`. `MIS` says which pin caused the interrupt, and both are checked, because both can be waiting at once. SW1 turns green on, SW2 turns it off. Each `ICR` write clears that pin's flag: without it, the handler runs again as soon as it returns.
+:::
 
 <Checklist id="examples" title="Examples checklist">
 

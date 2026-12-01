@@ -67,24 +67,108 @@ Configuring UART0 on the TM4C123 microcontroller involves two stages.
 
 ## Example: UART Echo Server
 
-Use one set of files: `main.c`, `uart.h` and `uart.c`, or the three `_defines` versions, which use named bits and include each other.
-
 ::: code-group
 <<< @/snippets/uart/main.c{c} [main.c]
-<<< @/snippets/uart/main_defines.c{c} [main_defines.c]
-:::
-
-::: code-group
 <<< @/snippets/uart/uart.h{c} [uart.h]
-<<< @/snippets/uart/uart_defines.h{c} [uart_defines.h]
-:::
-
-::: code-group
 <<< @/snippets/uart/uart.c{c} [uart.c]
-<<< @/snippets/uart/uart_defines.c{c} [uart_defines.c]
 :::
 
-`UART0_Init` initializes the UART0 module. It writes the divisors 27 and 8 to `IBRD` and `FBRD` for 115200 baud, `(0x3 << 5) | (1 << 4)` (`0x70`: 8 data bits, FIFOs on) to `LCRH`, and `(1 << 0) | (1 << 8) | (1 << 9)` (UARTEN, TXE, RXE) to `CTL` to switch it on. `UART0_WriteChar` and `UART0_ReadChar` transmit and receive single characters, and `UART0_WriteString`/`UART0_ReadString` build on them to handle whole lines. The main loop prints a greeting, then echoes back every line it receives, prefixed with `Received: `. To communicate with the microcontroller, use a terminal program on your PC such as [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) to send and receive data over the serial port. Make sure the baud rate and other parameters match the configuration in your code. The following image shows how to set up the serial connection in PuTTY:
+::: details Code explanation
+**Step 1: What the program does (`main.c`)**
+
+```c
+char buff[MAX_STR_LEN];
+
+UART0_Init();
+UART0_WriteString("Hello World!\r\n");
+
+while (1)
+{
+    UART0_ReadString(buff, MAX_STR_LEN);
+
+    UART0_WriteString("Received: ");
+    UART0_WriteString(buff);
+    UART0_WriteString("\r\n");
+}
+```
+
+After `UART0_Init()`, the board sends a greeting. Then it waits for a line, and sends it back after `Received: `. `\r\n` moves the terminal's cursor to the start of a new line.
+
+**Step 2: Clocks and pins**
+
+```c
+SYSCTL->RCGCUART |= (1 << 0);
+SYSCTL->RCGCGPIO |= (1 << 0);
+while ((SYSCTL->PRUART & (1 << 0)) == 0);
+while ((SYSCTL->PRGPIO & (1 << 0)) == 0);
+
+GPIOA->AFSEL |= (1 << 0) | (1 << 1);
+GPIOA->PCTL   = (GPIOA->PCTL & ~0xFF) | 0x11;
+GPIOA->DEN   |= (1 << 0) | (1 << 1);
+```
+
+UART0 and Port A each need their clock (bit 0 of `RCGCUART` and of `RCGCGPIO`). `AFSEL` hands PA0 and PA1 to a peripheral, and `PCTL` picks which one: each pin has a 4-bit field, and 1 means UART0. `& ~0xFF` clears the two fields first, then `| 0x11` sets them.
+
+**Step 3: Set up UART0**
+
+```c
+UART0->CTL  = 0;
+UART0->IBRD = 27;
+UART0->FBRD = 8;
+UART0->LCRH = (0x3 << 5) | (1 << 4);
+UART0->CC   = 0;
+UART0->CTL  = (1 << 0) | (1 << 8) | (1 << 9);
+```
+
+The UART is off (`CTL = 0`) while it's set up. `IBRD = 27` and `FBRD = 8` give 115200 baud at 50 MHz: $50{,}000{,}000 / (16 \times 115{,}200) = 27.13$, and $0.13 \times 64 + 0.5 \approx 8$. `LCRH = 0x70` means 8 data bits (`0x3 << 5`) with the FIFOs on (`1 << 4`). `CC = 0` uses the system clock. Bits 0, 8 and 9 of `CTL` turn on the UART, the transmitter and the receiver.
+
+**Step 4: Sending and receiving a character**
+
+```c
+void UART0_WriteChar(char c)
+{
+    while (UART0->FR & (1 << 5));
+    UART0->DR = c;
+}
+
+void UART0_WriteString(char *str)
+{
+    while (*str)
+        UART0_WriteChar(*str++);
+}
+
+char UART0_ReadChar(void)
+{
+    while (UART0->FR & (1 << 4));
+    return (char)(UART0->DR & 0xFF);
+}
+```
+
+Before sending, the `while` waits as long as bit 5 of `FR` (`TXFF`) says the transmit FIFO is full; writing `DR` sends the character. `UART0_WriteString()` sends characters until the `'\0'`. Before reading, the `while` waits as long as bit 4 of `FR` (`RXFE`) says nothing has arrived; `& 0xFF` keeps the character and drops the error bits.
+
+**Step 5: Reading a line**
+
+```c
+void UART0_ReadString(char *buffer, int maxLen)
+{
+    int i = 0;
+    char c;
+
+    while (i < maxLen - 1)
+    {
+        c = UART0_ReadChar();
+        if (c == '\r' || c == '\n')
+            break;
+        buffer[i++] = c;
+    }
+    buffer[i] = '\0';
+}
+```
+
+Characters are stored until Enter (`'\r'` or `'\n'`) or until the buffer is one short of full. The `'\0'` at the end makes it a C string that `UART0_WriteString()` can send back.
+:::
+
+To communicate with the microcontroller, use a terminal program on your PC such as [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) to send and receive data over the serial port. Make sure the baud rate and other parameters match the configuration in your code. The following image shows how to set up the serial connection in PuTTY:
 
 ![PuTTY serial configuration](/putty.png)
 

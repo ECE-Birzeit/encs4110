@@ -54,56 +54,155 @@ The figure above shows the complete wiring diagram for connecting the 16×2 LCD 
 
 The contrast potentiometer (typically 10 kΩ) allows adjustment of the display visibility - rotating it changes the voltage on V0 pin between 0V and VDD.
 
-The following code is a complete LCD driver in 4-bit mode. Use one set of files: `main.c`, `lcd.h` and `lcd.c`, or the three `_defines` versions, which use named bits and include each other.
+The following code is a complete LCD driver in 4-bit mode.
 
 ::: code-group
 <<< @/snippets/lcd/main.c{c} [main.c]
-<<< @/snippets/lcd/main_defines.c{c} [main_defines.c]
-:::
-
-::: code-group
 <<< @/snippets/lcd/lcd.h{c} [lcd.h]
-<<< @/snippets/lcd/lcd_defines.h{c} [lcd_defines.h]
-:::
-
-::: code-group
 <<< @/snippets/lcd/lcd.c{c} [lcd.c]
-<<< @/snippets/lcd/lcd_defines.c{c} [lcd_defines.c]
 :::
 
-### Code Explanation
+::: details Code explanation
+**Step 1: What the program does (`main.c`)**
 
-**Initialization Sequence**
-
-The `LCD_Init()` function implements the complete 4-bit initialization:
-1. Enables the PORTB clock, then polls `SYSCTL->PRGPIO` bit 1 until it reads back as ready before touching `GPIOB` (the peripheral-ready alternative to the fixed-`NOP` delay used in [Experiment 5](./exp5-gpio-output)), and configures the pins as outputs. The driver also configures PB1 (`RW`) as an output and drives it low in software, the code-level equivalent of wiring RW to ground, so no physical wire from PB1 to the LCD's RW pin is required.
-2. Waits 50 ms for LCD power-on stabilization
-3. Sends `0x03` (upper nibble) three times with delays (8-bit mode reset)
-4. Sends `0x02` (upper nibble) to switch to 4-bit mode
-5. Sends configuration commands: `0x28` (4-bit, 2 lines), `0x0C` (display on), `0x06` (entry mode), `0x01` (clear). The `_defines` version names them in `lcd.h`.
-
-**Nibble Transmission**
-
-The `LCD_SendNibble()` function:
-- Masks out current data bits (PB4-PB7)
-- Places the 4-bit nibble on PB4-PB7 (shifted left by 4)
-- Generates enable pulse: delay → E high → delay → E low → delay
-
-**Command vs. Data**
-- `LCD_Command()`: Sets RS=0, sends upper nibble, sends lower nibble
-- `LCD_Data()`: Sets RS=1, sends upper nibble, sends lower nibble
-
-**Cursor Positioning**
-
-The `LCD_SetCursor(row, col)` function calculates the DDRAM address:
 ```c
-address = (row == 0 ? 0x80 : 0xC0) + col;    // Line 1 starts at 0x80, line 2 at 0xC0
+LCD_Init();
+LCD_Clear();
+LCD_SetCursor(0, 0);
+LCD_Print("ENCS4110 Lab");
 ```
-Then sends the address as a command.
 
-**String Printing**
+`LCD_Init()` sets up Port B and the LCD. Then the program clears the screen, moves the cursor to line 1, column 0, and prints a string. Every function is in `lcd.c`.
 
-The `LCD_Print(str)` function iterates through the string and sends each character using `LCD_Data()`.
+**Step 2: Delays with SysTick**
+
+```c
+void delay_us(int us)
+{
+    SysTick->CTRL = 0;
+    SysTick->LOAD = (SystemCoreClock / 1000000) * us - 1;
+    SysTick->VAL  = 0;
+    SysTick->CTRL = (1 << 2) | (1 << 0);
+    while ((SysTick->CTRL & (1 << 16)) == 0);
+    SysTick->CTRL = 0;
+}
+
+void delay_ms(int ms)
+{
+    while (ms--)
+        delay_us(1000);
+}
+```
+
+`delay_us()` uses SysTick as a stopwatch: `LOAD` gets 50 clocks per microsecond, bits 2 and 0 of `CTRL` start it with no interrupt, and the `while` waits until bit 16 (`COUNT`) says it reached 0. `delay_ms()` calls it 1000 times per millisecond.
+
+**Step 3: Set up Port B**
+
+```c
+void LCD_Init(void)
+{
+    SYSCTL->RCGCGPIO |= (1 << 1);
+    while ((SYSCTL->PRGPIO & (1 << 1)) == 0);
+
+    GPIOB->DIR  |= 0xF7;
+    GPIOB->DEN  |= 0xF7;
+    GPIOB->DATA &= ~0xF7;
+
+    delay_ms(50);
+```
+
+`0xF7` is `1111 0111`: PB0 to PB2 (RS, RW, EN) and PB4 to PB7 (D4 to D7). PB3 isn't used. All seven become outputs and start low, which keeps RW at 0 (write). The LCD needs about 50 ms after power-up before it listens.
+
+**Step 4: Switch the LCD to 4-bit mode**
+
+```c
+LCD_SendNibble(0x03);
+delay_ms(5);
+LCD_SendNibble(0x03);
+delay_us(150);
+LCD_SendNibble(0x03);
+delay_us(150);
+LCD_SendNibble(0x02);
+delay_us(150);
+```
+
+The LCD starts in 8-bit mode and only sees D4 to D7, so these are single nibbles. Three `0x3` nibbles reset it from any state, and `0x2` switches it to 4-bit mode.
+
+**Step 5: The display settings**
+
+```c
+LCD_Command(0x28);
+LCD_Command(0x0C);
+LCD_Command(0x06);
+LCD_Command(0x01);
+delay_ms(2);
+```
+
+From now on every command is a full byte, sent as two nibbles: `0x28` is 4 bits and 2 lines, `0x0C` display on with no cursor, `0x06` moves the cursor right after each character, and `0x01` clears the screen.
+
+**Step 6: Putting a nibble on the pins**
+
+```c
+void LCD_EnablePulse(void)
+{
+    delay_us(1);
+    GPIOB->DATA |= (1 << 2);
+    delay_us(1);
+    GPIOB->DATA &= ~(1 << 2);
+    delay_us(1);
+}
+
+void LCD_SendNibble(unsigned char nibble)
+{
+    GPIOB->DATA = (GPIOB->DATA & ~0xF0) | ((nibble << 4) & 0xF0);
+    LCD_EnablePulse();
+}
+```
+
+`LCD_SendNibble()` clears PB4 to PB7 with `& ~0xF0`, then puts the nibble there with `<< 4`, leaving RS and the other pins as they were. `LCD_EnablePulse()` raises EN and lowers it again: the LCD reads D4 to D7 on that falling edge.
+
+**Step 7: Commands and characters**
+
+```c
+void LCD_Command(unsigned char command)
+{
+    GPIOB->DATA &= ~(1 << 0);
+    delay_us(1);
+    LCD_SendNibble(command >> 4);
+    LCD_SendNibble(command & 0x0F);
+    delay_ms(2);
+}
+
+void LCD_Data(unsigned char data)
+{
+    GPIOB->DATA |= (1 << 0);
+    delay_us(1);
+    LCD_SendNibble(data >> 4);
+    LCD_SendNibble(data & 0x0F);
+    delay_ms(1);
+}
+```
+
+The only difference is RS: `&= ~(1 << 0)` makes it 0 for a command, `|= (1 << 0)` makes it 1 for a character. Each byte goes as its upper nibble (`>> 4`) and then its lower nibble (`& 0x0F`). The delays give the LCD time to finish.
+
+**Step 8: Cursor and text**
+
+```c
+void LCD_SetCursor(unsigned char row, unsigned char col)
+{
+    LCD_Command((row == 0 ? 0x80 : 0xC0) + col);
+    delay_ms(1);
+}
+
+void LCD_Print(char *str)
+{
+    while (*str)
+        LCD_Data(*str++);
+}
+```
+
+A cursor position is a command: `0x80 + col` on line 1 and `0xC0 + col` on line 2. `LCD_Print()` sends one character at a time until it reaches the `'\0'` that ends the string.
+:::
 
 <Checklist id="examples" title="Example checklist">
 

@@ -55,12 +55,45 @@ This example configures the SysTick timer to generate interrupts every 100 ms an
 <<< @/snippets/timers/systick_defines.c{c} [main_defines.c]
 :::
 
-**Explanation:**
-- `SysTick->LOAD = 5000000 - 1;` sets the reload value for 100 ms at 50 MHz.
-- `SysTick->VAL = 0;` clears the current counter value.
-- `SysTick->CTRL = (1 << 2) | (1 << 1) | (1 << 0);` (`0x07`: CLK_SRC, INTEN, ENABLE) enables the timer with the processor clock and its interrupt.
-- `SysTick_Handler()` is called every 100 ms and toggles the LED.
-- `systick_counter` accumulates elapsed time in milliseconds (+100 per interrupt), which can be used for longer timing.
+::: details Code explanation
+**Step 1: The counter and the LED**
+
+```c
+volatile uint32_t systick_counter = 0;
+
+int main(void)
+{
+    SYSCTL->RCGCGPIO |= (1 << 5);
+    while ((SYSCTL->PRGPIO & (1 << 5)) == 0);
+
+    GPIOF->DIR |= (1 << 3);
+    GPIOF->DEN |= (1 << 3);
+```
+
+`systick_counter` is `volatile` because the handler changes it: the compiler must read it from memory every time. Port F's clock is turned on, and PF3 (green) becomes a digital output.
+
+**Step 2: Start SysTick**
+
+```c
+SysTick->LOAD = 5000000 - 1;
+SysTick->VAL  = 0;
+SysTick->CTRL = (1 << 2) | (1 << 1) | (1 << 0);
+```
+
+SysTick counts down from `LOAD` to 0, so `5000000 - 1` gives 5,000,000 clocks: 100 ms at 50 MHz. `VAL = 0` clears the current count, so the first period is a full one. In `CTRL`, bit 2 picks the system clock, bit 1 turns on the interrupt, and bit 0 starts the counter: together `0x07`.
+
+**Step 3: The handler**
+
+```c
+void SysTick_Handler(void)
+{
+    systick_counter += 100;
+    GPIOF->DATA ^= (1 << 3);
+}
+```
+
+It runs by itself every 100 ms. SysTick has no flag to clear: the core clears it when the handler starts. `+= 100` keeps the time in milliseconds, and `^=` toggles PF3, so the LED changes every 100 ms.
+:::
 
 ### Example 2: Maximum 16-bit Delay with GPTM
 
@@ -71,15 +104,65 @@ This example configures TIMER1 in 16-bit periodic mode with maximum prescaler to
 <<< @/snippets/timers/timers_defines.c{c} [main_defines.c]
 :::
 
-**Explanation:**
-- `SYSCTL->RCGCTIMER |= (1 << 1);` enables the clock to Timer1, and the `PRTIMER` wait holds until it's ready.
-- `TIMER1->CFG = 0x4;` selects 16-bit mode.
-- `TIMER1->TAMR = 0x2;` configures periodic mode (count down).
-- `TIMER1->TAPR = 0xFF;` sets the prescaler to its maximum (255, divisor = 256).
-- `TIMER1->TAILR = 0xFFFF;` writes 65535, the 16-bit maximum.
-- Period: $T = \frac{65536 \times 256}{50{,}000{,}000} \approx 0.335$ seconds.
-- `NVIC->ISER[0] = (1 << 21);` enables the Timer1A interrupt (IRQ 21).
-- `TIMER1A_Handler()` toggles the blue LED and clears the interrupt flag.
+::: details Code explanation
+**Step 1: Clocks and the LED**
+
+```c
+SYSCTL->RCGCGPIO  |= (1 << 5);
+SYSCTL->RCGCTIMER |= (1 << 1);
+while ((SYSCTL->PRGPIO  & (1 << 5)) == 0);
+while ((SYSCTL->PRTIMER & (1 << 1)) == 0);
+
+GPIOF->DIR |= (1 << 2);
+GPIOF->DEN |= (1 << 2);
+```
+
+Port F and Timer1 each need their clock: bit 5 of `RCGCGPIO` and bit 1 of `RCGCTIMER`. The two `while` loops wait until both are ready. PF2 (blue) becomes a digital output.
+
+**Step 2: Set up Timer1A**
+
+```c
+TIMER1->CTL  &= ~(1 << 0);
+TIMER1->CFG   = 0x4;
+TIMER1->TAMR  = 0x2;
+TIMER1->TAPR  = 0xFF;
+TIMER1->TAILR = 0xFFFF;
+```
+
+`CTL &= ~(1 << 0)` clears `TAEN`, stopping the timer while it's set up. `CFG = 0x4` picks 16-bit mode, and `TAMR = 0x2` makes it periodic, counting down. `TAPR = 0xFF` divides the clock by 256 and `TAILR = 0xFFFF` counts 65,536 of those ticks:
+
+$$
+T = \frac{65{,}536 \times 256}{50{,}000{,}000} \approx 0.335\ \text{s}
+$$
+
+That's the longest a 16-bit timer can count.
+
+**Step 3: Turn on its interrupt, and start**
+
+```c
+TIMER1->ICR   = (1 << 0);
+TIMER1->IMR  |= (1 << 0);
+NVIC->ISER[0] = (1 << 21);
+TIMER1->CTL  |= (1 << 0);
+```
+
+`ICR` clears an old time-out flag, and bit 0 of `IMR` (`TATOIM`) turns on the time-out interrupt. Timer1A is interrupt 21, so bit 21 of `ISER[0]` lets it reach the CPU. Setting `TAEN` starts the count.
+
+**Step 4: The handler**
+
+```c
+void TIMER1A_Handler(void)
+{
+    if (TIMER1->MIS & (1 << 0))
+    {
+        GPIOF->DATA ^= (1 << 2);
+        TIMER1->ICR = (1 << 0);
+    }
+}
+```
+
+`MIS` bit 0 says the timer ran out. The handler toggles PF2 and clears the flag in `ICR`, so the blue LED changes every 0.335 s.
+:::
 
 <Checklist id="examples" title="Examples checklist">
 

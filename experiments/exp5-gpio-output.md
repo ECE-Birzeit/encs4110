@@ -57,6 +57,75 @@ Address Masking for PF1:
 <<< @/snippets/gpio/example1_defines.asm{asm} [main_equ.s]
 :::
 
+::: details Code explanation
+**Step 1: Turn on Port F's clock**
+
+```asm
+LDR     R1, =0x400FE608
+LDR     R0, [R1]
+ORR     R0, R0, #(1 << 5)
+STR     R0, [R1]
+NOP
+NOP
+```
+
+`RCGCGPIO` (`0x400FE608`) has one bit per port, and a port's registers can't be used until its bit is 1. The three lines are a read-modify-write: `LDR R0, [R1]` reads the register, `ORR` sets bit 5 (Port F) without touching the other ports, and `STR` writes it back. The two `NOP`s give the clock a few cycles to start.
+
+**Step 2: Make PF1 a digital output**
+
+```asm
+LDR     R1, =0x40025400
+LDR     R0, [R1]
+ORR     R0, R0, #(1 << 1)
+STR     R0, [R1]
+
+LDR     R1, =0x4002551C
+LDR     R0, [R1]
+ORR     R0, R0, #(1 << 1)
+STR     R0, [R1]
+```
+
+The same read-modify-write, twice: bit 1 in `GPIODIR` makes PF1 an output, and bit 1 in `GPIODEN` turns on its digital function.
+
+**Step 3: Turn the LED on, then wait**
+
+```asm
+        LDR     R1, =0x40025008
+loop
+        MOV     R0, #(1 << 1)
+        STR     R0, [R1]
+        LDR     R0, =1000000
+        BL      DELAY
+```
+
+`R1` holds the masked `DATA` address `0x40025008`, which is `0x40025000 + (0x02 << 2)`: a write there changes PF1 only. `MOV R0, #(1 << 1)` and `STR` drive PF1 high. `BL DELAY` calls the delay with the count in `R0`, and saves the way back in `LR`.
+
+**Step 4: Turn it off, wait, and repeat**
+
+```asm
+MOV     R0, #0
+STR     R0, [R1]
+LDR     R0, =1000000
+BL      DELAY
+
+B       loop
+```
+
+Writing `0` drives PF1 low. After the same delay, `B loop` jumps back to Step 3, forever.
+
+**Step 5: The delay**
+
+```asm
+DELAY   PROC
+        SUBS    R0, R0, #1
+        BNE     DELAY
+        BX      LR
+        ENDP
+```
+
+`SUBS` subtracts 1 from `R0` and sets the flags, and `BNE` loops until `R0` reaches 0. `BX LR` returns to the caller. One pass is about 3 clock cycles, so 1,000,000 passes take about 60 ms at 50 MHz.
+:::
+
 ### Example 2: Cycle Through RGB Colors
 
 This example extends the previous one by cycling through RGB LED colors (Red, Blue, Green) using a software delay.
@@ -69,6 +138,71 @@ Address Masking for PF1, PF2, PF3:
 ::: code-group
 <<< @/snippets/gpio/example2.asm{asm} [main.s]
 <<< @/snippets/gpio/example2_defines.asm{asm} [main_equ.s]
+:::
+
+::: details Code explanation
+**Step 1: Set up Port F, then point `R1` at the three LEDs**
+
+```asm
+__main  PROC
+        BL      PF_Init
+        LDR     R1, =0x40025038
+```
+
+`BL PF_Init` calls the setup procedure (Step 4). `R1` gets the masked address `0x40025038`, which is `0x40025000 + (0x0E << 2)`: the mask `0x0E` covers PF1, PF2 and PF3, so a write there changes the three LED pins and nothing else.
+
+**Step 2: Red, then wait**
+
+```asm
+MOV     R0, #(1 << 1)
+STR     R0, [R1]
+LDR     R0, =10000000
+BL      DELAY
+```
+
+Writing `(1 << 1)` turns PF1 on and PF2 and PF3 off in a single write, because all three pins are in the mask. 10,000,000 delay passes are about 0.6 s.
+
+**Step 3: Blue, green, and round again**
+
+```asm
+MOV     R0, #(1 << 2)
+STR     R0, [R1]
+LDR     R0, =10000000
+BL      DELAY
+
+MOV     R0, #(1 << 3)
+STR     R0, [R1]
+LDR     R0, =10000000
+BL      DELAY
+B       loop
+```
+
+The same with `(1 << 2)` for blue and `(1 << 3)` for green. `B loop` goes back to red. `DELAY` is the same procedure as in Example 1.
+
+**Step 4: `PF_Init`, the Port F setup**
+
+```asm
+PF_Init PROC
+        LDR     R1, =0x400FE608
+        LDR     R0, [R1]
+        ORR     R0, R0, #(1 << 5)
+        STR     R0, [R1]
+        NOP
+        NOP
+        LDR     R1, =0x40025400
+        LDR     R0, [R1]
+        ORR     R0, R0, #0x0E
+        STR     R0, [R1]
+
+        LDR     R1, =0x4002551C
+        LDR     R0, [R1]
+        ORR     R0, R0, #0x0E
+        STR     R0, [R1]
+        BX      LR
+        ENDP
+```
+
+The clock lines are Example 1's. `ORR R0, R0, #0x0E` sets bits 1, 2 and 3 at once, so all three LED pins become digital outputs. `BX LR` returns to `__main`.
 :::
 
 <Checklist id="examples" title="Examples checklist">
