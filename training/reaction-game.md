@@ -30,9 +30,9 @@ How fast can you press a button when a light turns green? Build a game that meas
 
 ## Starter code
 
-The structure of the past final exams: one function per job, empty for you to fill in. All the work happens in the handlers; the main loop stays empty.
+The structure of the past final exams: one function per job, each with a comment on what it's for, empty for you to fill in. All the work happens in the handlers; the main loop stays empty. Add variables, states and functions as you need them.
 
-<<< @/snippets/training/reaction-game.c#yours{c}
+<<< @/snippets/training/reaction-game.c{c}
 
 ## Stretch goals
 

@@ -31,9 +31,9 @@ Connect a potentiometer to PE3 (AIN0), as in [Experiment 9](/experiments/exp9-ad
 
 ## Starter code
 
-The structure of the past final exams: one function per job, empty for you to fill in. All the work happens in the handlers; the main loop stays empty.
+The structure of the past final exams: one function per job, each with a comment on what it's for, empty for you to fill in. All the work happens in the handlers; the main loop stays empty. Add variables, states and functions as you need them.
 
-<<< @/snippets/training/colour-picker.c#yours{c}
+<<< @/snippets/training/colour-picker.c{c}
 
 ## Stretch goals
 

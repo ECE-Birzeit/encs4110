@@ -1,10 +1,5 @@
-// #region full
 #include "TM4C123.h"
 
-// #region yours
-// ============================================================================
-// Yours
-// ============================================================================
 volatile uint32_t reaction;                 // Watch these
 volatile uint32_t best;
 volatile uint32_t false_starts;
@@ -56,5 +51,3 @@ int main(void)
 	{
 	}
 }
-// #endregion yours
-// #endregion full

@@ -1,39 +1,16 @@
-// #region full
 #include "TM4C123.h"
 
-// ============================================================================
-// Provided
-// ============================================================================
-
-// Port F: SW1 (PF4) and SW2 (PF0) as inputs with pull-ups. Port D: PD0-PD3 as outputs.
-// (Using PC4-PC7 instead? Change only bits 4-7 of Port C: PC0-PC3 are the debugger's.)
 void PORTS_Config(void)
 {
-	SYSCTL->RCGCGPIO |= (1 << 5) | (1 << 3);        // Clocks to Port F and Port D
-	while ((SYSCTL->PRGPIO & 0x28) != 0x28);
-
-	GPIOF->LOCK = 0x4C4F434B;                       // Unlock PF0 (SW2)
-	GPIOF->CR  |= (1 << 0);
-	GPIOF->LOCK = 0;
-	GPIOF->DIR &= ~((1 << 4) | (1 << 0));           // SW1, SW2 in
-	GPIOF->PUR |= (1 << 4) | (1 << 0);              // Pull-ups: pressed reads 0
-	GPIOF->DEN |= (1 << 4) | (1 << 0);
-
-	GPIOD->DIR |= 0x0F;                             // PD0-PD3 out: the four LEDs
-	GPIOD->DEN |= 0x0F;
+	// Port F: SW1 (PF4) and SW2 (PF0) as inputs with pull-ups (unlock PF0 first)
+	// Four LEDs on PD0-PD3 (car red, car yellow, car green, walk) (or PC4-PC7: on Port C, change only bits 4-7) as outputs
 }
 
-// Light exactly these LEDs: PD0 car red, PD1 car yellow, PD2 car green, PD3 walk.
-// show((1 << 2)) is car green only; show(0) is all off.
 void show(uint32_t value)
 {
-	GPIOD->DATA = (GPIOD->DATA & ~0x0F) | (value & 0x0F);
+	// Light exactly these LEDs: show(1 << 2) is car green only, show(0) all off, leaving the rest of Port D alone
 }
 
-// #region yours
-// ============================================================================
-// Yours
-// ============================================================================
 // The phases, and how long each lasts: your design
 
 void Timer_Config(void)
@@ -73,5 +50,3 @@ int main(void)
 	{
 	}
 }
-// #endregion yours
-// #endregion full

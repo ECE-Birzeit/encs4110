@@ -1,10 +1,5 @@
-// #region full
 #include "TM4C123.h"
 
-// #region yours
-// ============================================================================
-// Yours
-// ============================================================================
 volatile uint32_t result;                   // The last roll: 1 to 6
 
 void PORTS_Config(void)
@@ -51,5 +46,3 @@ int main(void)
 	{
 	}
 }
-// #endregion yours
-// #endregion full

@@ -2,56 +2,69 @@
 title: "Electronic Dice"
 short: "Electronic dice"
 order: 4
-description: "A training assignment: roll a dice with a button. The RGB LED spins and slows down, then the result appears in binary on four LEDs. One-shot timers and randomness."
+description: "A training assignment: a dice on the LaunchPad. SW1 rolls it: the RGB LED changes colour faster than you can follow and slows down to a stop, then four LEDs show the number, 1 to 6, in binary."
 outline: deep
 ---
 
 # Electronic Dice
 
-Press a button and the RGB LED spins through its colours, slowing down like a rolling dice. When it stops, the four LEDs show the number it landed on.
+A dice you roll with a button. While it rolls, the RGB LED flickers through its colours and slows down, the way a real dice tumbles and settles. When it stops, four LEDs show the number it landed on.
 
 ::: tip What it trains
 **Level:** 2 of 4 (after Experiment 7)
 
-- A **one-shot** timer, reloaded with a new period every time ([Experiment 7](/experiments/exp7-timers))
-- A random number without a random-number generator
+- A **one-shot** timer, reloaded with a longer period each time it runs out ([Experiment 7](/experiments/exp7-timers))
+- A random number from the moment of a button press
+- Binary output on external LEDs
 :::
 
 ![Four LEDs on PD0 to PD3: each pin goes through a 330 ohm resistor to an LED, and every LED goes to GND. PD0 is J3.3, PD1 J3.4, PD2 J3.5, PD3 J3.6, GND J3.2. PC4 to PC7 (J4.4 to J4.7) work the same way.](/images/training/four-leds.svg)
 
-![A roll: after SW1, the RGB LED steps through red, green and blue, each step longer than the last, for about two seconds. Then the four LEDs show the result in binary: 0101 is 5.](/images/training/dice.svg)
+![Top: a roll. SW1 starts it; the RGB LED changes colour, red, green, blue, again and again; the first colour lasts 70 ms and each one lasts 15% longer than the one before, so the changes slow down; after 12 colours, about 2 s, it stops. Bottom: the result, 1 to 6, in binary on the four LEDs: 1 is 0001 up to 6 is 0110.](/images/training/dice.svg)
 
 ## Task
 
 Connect four LEDs to PD0–PD3 (or PC4–PC7).
 
-- **SW1** rolls: the onboard RGB LED steps red, green, blue, red, ..., each step a little longer than the last, for about 2 seconds.
-- When it stops, the RGB LED goes off and the four LEDs show the result, **1 to 6**, in binary.
-- A press of SW1 while the dice is rolling is ignored.
-- The steps are timed by a timer interrupt, not delay loops. The button is interrupt-driven and debounced.
+**Idle.** The RGB LED is off, and the four LEDs show the last result (all off before the first roll).
+
+**SW1 rolls the dice:**
+
+1. The four LEDs go off, and the RGB LED starts changing colour: red, green, blue, red, green, blue, ...
+2. The first colour stays on for **70 ms**. Every colour after that stays on **15% longer** than the one before it: 70 ms, 80 ms, 93 ms, ... So the changes start fast and slow down, like a dice settling.
+3. After **12** colours (about 2 seconds in all; the last one is on for about 326 ms), the roll stops.
+
+**The result.** The RGB LED goes off, and the four LEDs show the number, **1 to 6**, in binary: 1 is 0001, 6 is 0110 (see the second figure). It stays until the next roll.
+
+**Rules:**
+
+- The number must be random: different rolls give different numbers, and every number from 1 to 6 can come up.
+- A press of SW1 during a roll is ignored.
+- The colour changes are timed by a timer interrupt, not delay loops. SW1 is interrupt-driven and debounced.
 
 ## Starter code
 
-The structure of the past final exams: one function per job, empty for you to fill in. All the work happens in the handlers; the main loop stays empty.
+The structure of the past final exams: one function per job, each with a comment on what it's for, empty for you to fill in. All the work happens in the handlers; the main loop stays empty. Add variables, states and functions as you need them.
 
-<<< @/snippets/training/dice.c#yours{c}
+<<< @/snippets/training/dice.c{c}
 
 ## Stretch goals
 
-- **Fair?** Roll 600 times automatically and count each result in an array. Is each close to 100?
+- **Is it fair?** Roll 600 times automatically and count each result in an array. Is each close to 100?
 - **Two dice:** SW2 rolls a second dice; the LEDs show the total, 2 to 12.
-- **Show the face:** blink the result instead, 1 to 6 slow blinks of the green LED.
+- **Show the face:** instead of binary, blink the green LED once per point, slowly enough to count.
 
 ::: details Hints
-- A person can't press the button at the same microsecond twice. Read a free-running timer, or SysTick's `VAL`, at the press, and take it modulo 6, plus 1.
-- One-shot mode stops by itself at the time-out. In its handler, load a longer period, start it again, and count the steps; after the last step, show the result instead.
-- Each step 15% longer than the last, starting at 70 ms, is about 2 s in 12 steps.
+- **The random number.** A person can't press the button at the same microsecond twice. Keep a timer running freely (or read SysTick's `VAL`), and at the press take its value modulo 6, plus 1. Pick the number at the press: the animation is only for show.
+- **The slowing down.** In **one-shot** mode, Timer0A runs out once and stops. Its handler does one step: the next colour, a period 15% longer (`period = period * 115 / 100`), the timer started again, and the step counted. At step 12 it shows the result instead of restarting.
+- **Clock cycles.** The timer counts at 50 MHz, so 70 ms is 3,500,000 cycles; the load value is the number of cycles minus 1.
 :::
 
 <Checklist id="training-dice" title="Checklist">
 
-- Does SW1 spin the RGB LED, slowing down for about 2 s?
-- Does the result show in binary, 1 to 6, different over several rolls?
-- Is SW1 ignored mid-roll, and does each press roll exactly once?
+- Does SW1 start the RGB LED changing colour, fast at first and slowing down for about 2 s?
+- When it stops, does the RGB LED go off and the result show in binary, 1 to 6?
+- Over ten rolls, do you see several different results?
+- Is SW1 ignored during a roll, and does each press roll exactly once?
 
 </Checklist>

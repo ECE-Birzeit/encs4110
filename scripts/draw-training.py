@@ -4,11 +4,11 @@
   counter.svg         the 4-bit count on the LEDs: SW1 up, SW2 down, wrapping
   traffic-light.svg   the phases on a time line, with and without the pedestrian button
   colour-picker.svg   the knob's range split into eight colours
-  dice.svg            a roll: colours slowing down, then the result in binary
+  dice.svg            a roll with its step lengths, and the six results in binary
   level-meter.svg     ADC level to bar graph and RGB colour, with the peak LED
   scanner.svg         the scanner's frames, and speed against the knob
-  memory.svg          the third button on PE0, the button colours, and growing rounds
-  command-line.svg    commands from PuTTY and the board's answers
+  memory.svg          three buttons (PE0-PE2), each with its LED (PD0-PD2), and growing rounds
+  pong.svg            LED Pong: the court, the players, a rally speeding up, the score
   stopwatch.svg       the LCD and what each button does
 
 Run from the repo root:  python3 scripts/draw-training.py
@@ -190,25 +190,35 @@ def colour_picker():
 
 # ---------------------------------------------------------------- dice
 def dice():
-    s = Svg(1000, 290, 'A roll: after SW1, the RGB LED steps through red, green and blue, each step longer than the last, for about two seconds. '
-                       'Then it stops, and the four LEDs show the result in binary: 0101 is 5.')
-    x = 60
+    s = Svg(1000, 420, 'Top: a roll. SW1 starts it; the RGB LED changes colour, red, green, blue, again and again; the first colour lasts 70 ms '
+                       'and each one lasts 15% longer than the one before, so the changes slow down; after 12 colours, about 2 s, it stops. '
+                       'Bottom: the result, 1 to 6, shown in binary on the four LEDs: 1 is 0001, 2 is 0010, 3 is 0011, 4 is 0100, 5 is 0101, 6 is 0110.')
+    s.text(40, 34, '1. The roll: the RGB LED changes colour, slower and slower', 14, INK, anchor='start', weight='700')
     cols = ['red', 'green', 'blue']
-    widths = [18, 20, 23, 26, 30, 35, 41, 48, 57, 68, 82, 100]
-    arrow(s, 60, 110, 60, 132, SW1C)
-    tag(s, 60, 98, 'SW1', SW1C)
-    for i, w in enumerate(widths):
-        s.rect(x, 140, w - 3, 36, LED[cols[i % 3]], r=4)
+    durs = [70 * 1.15 ** k for k in range(12)]
+    scale = 0.36
+    x0 = 70
+    arrow(s, x0, 62, x0, 84, SW1C)
+    tag(s, x0 + 4, 54, 'SW1 pressed', SW1C, anchor='start')
+    x = x0
+    for i, d in enumerate(durs):
+        w = d * scale
+        s.rect(x, 92, w - 3, 40, LED[cols[i % 3]], r=4)
+        if i in (0, 11):
+            s.text(x + (w - 3) / 2, 146, f'{d:.0f} ms', 11, DIM, mono=True)
         x += w
-    s.add(f"<line x1='60' y1='196' x2='{x}' y2='196' stroke='#8c959f' stroke-width='1.5' marker-end='url(#a)'/>")
-    s.text((60 + x) / 2, 214, 'about 2 s: each colour lasts longer than the last', 12.5, DIM)
-    s.text(60, 70, 'Rolling: the RGB LED', 14, INK, anchor='start', weight='700')
-    rx = x + 70
-    s.text(rx + 50, 70, 'Stopped: the result', 14, INK, weight='700')
-    s.rect(rx - 20, 120, 150, 76, '#f6f8fa', '#d0d7de', r=10)
-    strip(s, rx + 4, 158, '0101', gap=34, r=12)
-    s.text(rx + 55, 214, '0101 = 5', 14, INK, weight='700', mono=True)
-    arrow(s, x + 8, 158, rx - 28, 158, DIM)
+    s.text(x0 + 330, 146, 'each one 15% longer', 11, DIM)
+    s.add(f"<line x1='{x0}' y1='168' x2='{x}' y2='168' stroke='#8c959f' stroke-width='1.5' marker-end='url(#a)'/>")
+    s.text((x0 + x) / 2, 184, '12 colours, each 15% longer than the last: about 2 s in all', 12.5, DIM)
+    s.text(x + 14, 112, 'stop', 13, INK, anchor='start', weight='700')
+    s.text(40, 236, '2. The result: 1 to 6, in binary on the four LEDs (the RGB LED goes off)', 14, INK, anchor='start', weight='700')
+    for n in range(1, 7):
+        bx = 50 + (n - 1) * 156
+        s.rect(bx, 258, 140, 110, '#f6f8fa', '#d0d7de', r=10)
+        strip(s, bx + 19, 298, format(n, '04b'), gap=34, r=11)
+        s.text(bx + 70, 334, format(n, '04b'), 13, INK, mono=True)
+        s.text(bx + 70, 354, f'= {n}', 13, INK, weight='700')
+    s.text(500, 398, 'bit 3 on the left, PD0 (bit 0) on the right', 12, DIM)
     save(s, 'dice.svg')
 
 
@@ -264,61 +274,79 @@ def scanner():
 
 # ---------------------------------------------------------------- memory game
 def memory():
-    s = Svg(1000, 430, 'Left: a third button between PE0 (J2.3) and GND (J2.1), using PE0\'s internal pull-up; SW1 is red, SW2 is green, '
-                       'the external button is blue. Right: the board shows a sequence that grows by one colour each round, '
-                       'red, then red blue, then red blue green, and you repeat it with the buttons.')
-    # wiring: the button
-    launchpad(s, 300, 60, 470, 260, [(130, 'PE0', 'J2.3'), (200, 'GND', 'J2.1')])
-    bx, by = 140, 165
-    s.rect(bx - 36, by - 36, 72, 72, '#3a3f47', r=8)
-    s.add(f"<circle cx='{bx}' cy='{by}' r='20' fill='{LED['blue']}' stroke='#1f2328' stroke-width='2'/>")
-    s.text(bx, by + 56, 'push button', 12, INK, weight='700')
-    s.line([(bx + 36, by - 18), (230, by - 18), (230, 130), (294, 130)], WIRE['data'])
-    s.line([(bx + 36, by + 18), (230, by + 18), (230, 200), (294, 200)], WIRE['gnd'])
-    s.text(260, 290, 'PE0: input, internal pull-up, falling-edge interrupt', 12, DIM)
-    s.text(260, 308, '(GPIOE_Handler). Pressed reads 0, like SW1 and SW2.', 12, DIM)
-    # button to colour
-    s.text(260, 350, 'The three buttons and their colours', 13, INK, weight='700')
-    for i, (name, col) in enumerate((('SW1', 'red'), ('SW2', 'green'), ('PE0', 'blue'))):
-        x = 120 + i * 140
-        led(s, x, 388, col, 12)
-        s.text(x + 22, 388, name, 13, INK, anchor='start', weight='700', mono=True)
-    # rounds
-    s.text(760, 40, 'Each round adds one colour', 14, INK, weight='700')
-    rounds = [['red'], ['red', 'blue'], ['red', 'blue', 'green'], ['red', 'blue', 'green', 'green']]
+    s = Svg(1000, 470, 'Left: three push buttons on PE0, PE1 and PE2 (J2.3, J3.7, J3.8), each to GND, and three LEDs, red, green and blue, '
+                       'on PD0, PD1 and PD2 (J3.3, J3.4, J3.5), each through a 330 ohm resistor to GND. Each button sits next to its LED. '
+                       'Right: the board plays a sequence that grows by one colour each round, and you repeat it with the buttons.')
+    s.text(250, 34, 'The game board: three buttons, each with its LED', 14, INK, weight='700')
+    trio = (('red', 'PD0', 'J3.3', 'PE0', 'J2.3'), ('green', 'PD1', 'J3.4', 'PE1', 'J3.7'), ('blue', 'PD2', 'J3.5', 'PE2', 'J3.8'))
+    for i, (col, lp, lj, bp, bj) in enumerate(trio):
+        x = 100 + i * 150
+        led(s, x, 90, col, 18)
+        s.text(x, 128, f'{lp} ({lj})', 11.5, INK, mono=True)
+        s.text(x, 144, 'through 330 Ω', 10.5, DIM)
+        s.rect(x - 34, 176, 68, 68, '#3a3f47', r=8)
+        s.add(f"<circle cx='{x}' cy='210' r='19' fill='{LED[col]}' stroke='#1f2328' stroke-width='2'/>")
+        s.text(x, 262, f'{bp} ({bj})', 11.5, INK, mono=True)
+        s.text(x, 278, 'to GND', 10.5, DIM)
+    s.text(250, 316, 'Each LED: pin, 330 Ω resistor, LED, GND. A 1 lights it.', 12, DIM)
+    s.text(250, 334, 'Each button: pin, button, GND. Internal pull-up, so a', 12, DIM)
+    s.text(250, 352, 'pressed button reads 0: falling-edge interrupt, GPIOE_Handler.', 12, DIM)
+    s.text(770, 34, 'Each round adds one colour', 14, INK, weight='700')
+    rounds = [['red'], ['red', 'blue'], ['red', 'blue', 'green'], ['red', 'blue', 'green', 'green'],
+              ['red', 'blue', 'green', 'green', 'red']]
     for r, seq in enumerate(rounds):
-        y = 90 + r * 70
-        s.text(590, y, f'round {r + 1}', 12.5, DIM, anchor='start')
+        y = 86 + r * 62
+        s.text(580, y, f'round {r + 1}', 12.5, DIM, anchor='start')
         for k, col in enumerate(seq):
-            led(s, 680 + k * 48, y, col, 14)
+            led(s, 666 + k * 50, y, col, 14)
             if k:
-                arrow(s, 680 + (k - 1) * 48 + 18, y, 680 + k * 48 - 20, y, '#8c959f', 1.6)
-    s.text(760, 380, 'The board shows it, then you repeat it.', 12.5, DIM)
-    s.text(760, 398, 'One wrong press: game over.', 12.5, DIM)
+                arrow(s, 666 + (k - 1) * 50 + 18, y, 666 + k * 50 - 20, y, '#8c959f', 1.6)
+    s.text(770, 410, 'The board plays the sequence on the LEDs,', 12.5, DIM)
+    s.text(770, 428, 'then you repeat it on the buttons.', 12.5, DIM)
+    s.text(770, 446, 'One wrong press: game over.', 12.5, DIM)
     save(s, 'memory.svg')
 
 
-# ---------------------------------------------------------------- UART command line
-def command_line():
-    msgs = [('pc', 'red on'), ('lp', 'OK'), ('pc', 'blink blue 250'), ('lp', 'OK  (blue starts blinking)'),
-            ('pc', 'status'), ('lp', 'red on, green off, blue blinking 250 ms, SW1 3 SW2 0'), ('pc', 'purple on'), ('lp', 'Unknown colour')]
-    s = Svg(1000, 470, 'Commands typed in PuTTY go to the board over UART, and the board answers each one: red on, OK; blink blue 250, OK, '
-                       'and blue starts blinking; status, the state of every LED and the button counts; purple on, Unknown colour.')
-    xl, xr = 210, 790
-    for x, name, sub in ((xl, 'PC: PuTTY', '115200 baud, COM port'), (xr, 'LaunchPad', 'UART0, PA0 and PA1')):
-        s.rect(x - 110, 28, 220, 54, '#f6f8fa', '#57606a', r=10)
-        s.text(x, 48, name, 14, INK, weight='700')
-        s.text(x, 66, sub, 11, DIM)
-        s.add(f"<line x1='{x}' y1='82' x2='{x}' y2='450' stroke='#8c959f' stroke-width='2' stroke-dasharray='5 5'/>")
-    for i, (who, text) in enumerate(msgs):
-        y = 118 + i * 42
-        if who == 'pc':
-            arrow(s, xl + 6, y, xr - 8, y, SW1C)
-            s.text((xl + xr) / 2, y - 12, text + '  (Enter)', 13, SW1C, weight='700', mono=True)
+def pong():
+    s = Svg(1000, 440, 'LED Pong. The four LEDs are the court and the lit LED is the ball, moving one LED per step. SW1 is the left player and '
+                       'returns the ball when it is on the left LED (PD3); SW2 is the right player at PD0. A return speeds the ball up by 10%. '
+                       'Missing it, or pressing when the ball is not on your LED, gives the other player the point, shown on the RGB LED: red '
+                       'for the left player, blue for the right. The knob sets the starting speed. First to 5 wins.')
+    s.text(500, 34, 'The court: four LEDs, one ball', 14, INK, weight='700')
+    xs = [380, 460, 540, 620]
+    for i, x in enumerate(xs):
+        s.rect(x - 32, 70, 64, 64, '#f6f8fa', '#d0d7de', r=10)
+        led(s, x, 102, 'yellow' if i == 1 else 'off', 17)
+        s.text(x, 150, f'PD{3 - i}', 12, DIM, mono=True)
+    arrow(s, xs[1] + 4, 168, xs[2] - 4, 168, TIMC)
+    tag(s, (xs[1] + xs[2]) / 2 + 150, 168, 'ball: one LED per time-out', TIMC, anchor='middle')
+    for x, name, side, col in ((xs[0], 'SW1', 'left', SW1C), (xs[3], 'SW2', 'right', SW2C)):
+        bx = x - 170 if side == 'left' else x + 170
+        s.rect(bx - 60, 72, 120, 60, '#f6f8fa', col, r=10, sw=2)
+        s.text(bx, 92, name, 15, col, weight='800', mono=True)
+        s.text(bx, 114, f'{side} player', 12, INK)
+        if side == 'left':
+            arrow(s, bx + 62, 102, x - 38, 102, col)
         else:
-            arrow(s, xr - 6, y, xl + 8, y, TIMC)
-            s.text((xl + xr) / 2, y - 12, text, 12.5, TIMC, weight='700', mono=True)
-    save(s, 'command-line.svg')
+            arrow(s, bx - 62, 102, x + 38, 102, col)
+    s.text(500, 200, 'Press while the ball is on your LED: it comes back, 10% faster.', 13, INK)
+    s.text(500, 220, 'Too late, or too early: the other player scores.', 13, INK)
+    # speed over a rally
+    s.text(260, 250, 'A rally gets faster', 14, INK, weight='700')
+    for k in range(7):
+        w = 90 * 0.9 ** k
+        x = 60 + sum(90 * 0.9 ** j for j in range(k)) * 1.0 + k * 6
+        s.rect(x, 272, w, 26, '#e7f5ec' if k % 2 else '#fff4c2', '#8c959f', r=4, sw=1)
+        s.text(x + w / 2, 285, f'{w * 4:.0f}' if k in (0, 1, 6) else '', 10.5, DIM, mono=True)
+    s.text(260, 316, 'time per step, ms: the knob sets the first, each return takes 10% off', 12, DIM)
+    # score
+    s.text(760, 250, 'The score on the RGB LED', 14, INK, weight='700')
+    for i, (col, text) in enumerate((('red', 'left player scored'), ('blue', 'right player scored'), ('magenta', "the winner's colour blinks"))):
+        y = 286 + i * 34
+        led(s, 640, y, col, 12)
+        s.text(664, y, text, 12.5, INK, anchor='start')
+    s.text(500, 412, 'First to 5 points wins. The player who lost the point serves with their button.', 12.5, DIM)
+    save(s, 'pong.svg')
 
 
 # ---------------------------------------------------------------- stopwatch
@@ -359,5 +387,5 @@ if __name__ == '__main__':
     level_meter()
     scanner()
     memory()
-    command_line()
+    pong()
     stopwatch()
