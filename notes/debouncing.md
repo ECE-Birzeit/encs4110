@@ -35,19 +35,22 @@ There are two ways to ignore the bounces:
 
 SW1 steps the LED through red, green and blue. Every press is exactly one step, never on release, however long you hold.
 
-### The variables
+<<< @/snippets/notes/debounce-one.c#full{c}
+
+:::: details Code explanation
+**Step 1: The variables**
 
 <<< @/snippets/notes/debounce-one.c#vars{c}
 
 `up_ms` is SysTick's count of how long SW1 has been up. All three are `volatile`, because handlers change them.
 
-### The press
+**Step 2: The press**
 
 <<< @/snippets/notes/debounce-one.c#gpio{c}
 
 The handler clears SW1's flag, masks SW1 with `IM &= ~(1 << 4)`, starts `up_ms` from 0, and only then does the job. From here until SysTick unmasks it, SW1 can't interrupt.
 
-### The release
+**Step 3: The release**
 
 <<< @/snippets/notes/debounce-one.c#systick{c}
 
@@ -55,41 +58,47 @@ The handler clears SW1's flag, masks SW1 with `IM &= ~(1 << 4)`, starts `up_ms` 
 - While it's masked, a down reading (SW1 held, or a bounce) sets `up_ms` back to 0. An up reading adds one.
 - At 20, the release has settled: `ICR` clears the flags its bounces left behind, so they can't fire the moment SW1 is unmasked, and `IM |= (1 << 4)` listens again.
 
-### `main`
+**Step 4: `main`**
 
 <<< @/snippets/notes/debounce-one.c#main{c}
 
 Port F is set up as in [Experiment 6](/experiments/exp6-gpio-interrupts): SW1 an input with its pull-up, interrupting on the falling edge. SysTick starts **after** Port F, because its handler reads SW1.
 
 With one button, the two handlers never collide: while SysTick is changing `IM`, SW1 is masked, so `GPIOF_Handler` can't run.
-
-::: details The complete program
-<<< @/snippets/notes/debounce-one.c#full{c}
-:::
+::::
 
 ## Example 2: Several buttons
 
-The same idea for SW1 and SW2: SW1 steps the colour forward, SW2 back. Each button has its own count and is masked on its own, so pressing one never blocks the other.
+The same idea for SW1 and SW2: SW1 steps the colour forward, SW2 back. Each button has its own count and is masked on its own, so pressing one never blocks the other. One extra line in `main`, `NVIC_SetPriority(SysTick_IRQn, 0)`, keeps the two handlers from colliding (Step 5 explains why).
 
-### What changes
+<<< @/snippets/notes/debounce-many.c#full{c}
+
+:::: details Code explanation
+**Step 1: One entry per button**
 
 <<< @/snippets/notes/debounce-many.c#vars{c}
 
 The button bits go in an array, `pin[]`, and `up_ms` becomes one count per button. A third button is one more entry in `pin[]` and `BUTTONS = 3`.
 
+**Step 2: The action**
+
 <<< @/snippets/notes/debounce-many.c#action{c}
 
 The button's job moves into `on_press(b)`, called with the button's number.
+
+**Step 3: The press**
 
 <<< @/snippets/notes/debounce-many.c#gpio{c}
 
 The handler checks `MIS` for **each** button, because two can be pending at once, and masks only the ones that fired.
 
+**Step 4: The release**
+
 <<< @/snippets/notes/debounce-many.c#systick{c}
 
 Example 1's SysTick handler, once per button.
 
-### The priority line
+**Step 5: The priority line**
 
 `main` is Example 1's with PF0 unlocked for SW2, plus one line after `SysTick_Config`:
 
@@ -100,10 +109,7 @@ NVIC_SetPriority(SysTick_IRQn, 0);              // Same as GPIOF: neither can in
 `SysTick_Config` gives SysTick the lowest priority, 7; GPIOF stays at 0, the highest. With those, `GPIOF_Handler` can interrupt `SysTick_Handler` in the middle of `GPIOF->IM |= pin[b];`, which is three steps: read `IM`, set a bit, write `IM` back. If SW2 is pressed between SysTick's read and its write, `GPIOF_Handler` masks SW2, and SysTick then writes back the old `IM`, with SW2 unmasked again. SW2's bounces get through, and its press counts twice.
 
 Interrupts at the **same** priority never interrupt each other, so with SysTick at 0, every change to `IM` finishes before the other handler starts. The same line makes it safe for both handlers to write `GPIOF->DATA`. The rules are in [Interrupts done right](/notes/interrupts).
-
-::: details The complete program
-<<< @/snippets/notes/debounce-many.c#full{c}
-:::
+::::
 
 ::: details The same with ready flags
 If SysTick has to stay at the lowest priority, swap masking for one flag per button. Nothing is shared but the flags, and each flag is only cleared by `GPIOF_Handler` and only set by SysTick:
