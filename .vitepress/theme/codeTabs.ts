@@ -1,4 +1,4 @@
-// Keeps code-group tabs in step: picking a tab ("Shifts in place", "With #defines")
+// Keeps code-group tabs in step: picking a tab ("Bit shifts", "Named bits")
 // in one group picks the same-named tab in every group on the page, and the choice
 // is remembered for the next page. VitePress itself only switches the group clicked.
 import { inBrowser, onContentUpdated } from 'vitepress'
