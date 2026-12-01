@@ -5,22 +5,12 @@ outline: deep
 lastUpdated: true
 datasheet: "/datasheets/tm4c123gh6pm.pdf#page=704"
 short: "PWM"
-search: false
-prev: false
-next: false
-head:
-  - - meta
-    - name: robots
-      content: noindex
+order: 1
 ---
 
 # PWM with General-Purpose Timers
 
-This experiment uses the General-Purpose Timer Modules (GPTM) from [Experiment 7](/preview/exp7-timers) in a new mode: **PWM mode**, where the timer drives a pin high and low by itself, with no interrupt and no CPU time. You will set a PWM signal's frequency and duty cycle from two registers, route the timer's output to an LED pin, and change the duty cycle at run time to fade the LED. The same technique drives servo motors, sets DC motor speed, and dims lights.
-
-::: warning New experiment: in testing
-This experiment is part of the new lab manual, shared for TAs to test.
-:::
+This experiment uses the General-Purpose Timer Modules (GPTM) from [Experiment 7](/experiments/exp7-timers) in a new mode: **PWM mode**, where the timer drives a pin high and low by itself, with no interrupt and no CPU time. You will set a PWM signal's frequency and duty cycle from two registers, route the timer's output to an LED pin, and change the duty cycle at run time to fade the LED. The same technique drives servo motors, sets DC motor speed, and dims lights.
 
 ::: warning In development
 This experiment is new and isn't in the lab manual yet. If something on this page doesn't match what you see on the board, tell your instructor.
@@ -117,7 +107,7 @@ With 16 bits alone, the longest period at 50 MHz is $65{,}536 / 50{,}000{,}000 \
 
 ### PWM Registers
 
-Only the registers that are new or behave differently in PWM mode are listed here; `CFG`, `TAILR`, and `CTL`'s enable bit work as in [Experiment 7](/preview/exp7-timers#gptm-configuration-registers).
+Only the registers that are new or behave differently in PWM mode are listed here; `CFG`, `TAILR`, and `CTL`'s enable bit work as in [Experiment 7](/experiments/exp7-timers).
 
 #### GPTMTAMR — Timer A Mode Register
 
@@ -278,6 +268,27 @@ The three LEDs happen to sit on timer CCP pins, so every LED can be dimmed in ha
 CCP**0** is always Timer **A** and CCP**1** Timer **B**. Because PWM mode needs the timer split into 16-bit halves (`CFG = 0x4`), Timer1 can drive the blue and green LEDs at the same time, each with its own duty cycle.
 
 
+### Debouncing with SysTick
+
+A button bounces: one press makes several edges in the first few milliseconds. This experiment's Task, and the I2C LCD and QEI experiments, debounce with SysTick ticking every millisecond:
+
+- **One button:** the GPIO handler acts on the first falling edge, then masks the button in `IM`, so the bounces can't interrupt. `SysTick_Handler` counts how long the button has been up (`up_ms`), and once it has been up for 20 ms in a row, it clears the flags the release left in `ICR` and unmasks the button.
+- **Two or more buttons:** each button gets a `ready` flag instead of being masked. `GPIOF_Handler` acts on a falling edge only while its button is ready, then clears the flag; `SysTick_Handler` sets it again 20 ms after the release. Masking would be unsafe here, for the reason below.
+
+#### Interrupt priorities
+
+Which handler can interrupt which comes down to a few rules:
+
+- The TM4C123 has 3 priority bits: **0 is the highest** priority, **7 the lowest**.
+- Peripheral interrupts (GPIO, timers, ...) start at **0**. `SysTick_Config` sets SysTick to **7**, the lowest.
+- A running handler can only be interrupted by a **strictly higher** priority (a smaller number). An interrupt of the same or a lower priority waits until the handler returns. The main program can be interrupted by any of them.
+
+So:
+
+- `GPIOF_Handler` and the timer handlers are all 0: none can cut into another halfway through.
+- They can all cut into `SysTick_Handler`. With two buttons, `GPIOF_Handler` could interrupt `SysTick_Handler` halfway through changing `IM`, and one of the two changes would be lost. That's why two buttons use `ready` flags.
+- Inside any other handler, SysTick can't run, so `ms` stops counting. A loop that waits for `ms` to change, like a `delay_ms()`, never ends there.
+
 ## Activity
 
 Make the blue LED **breathe**: fade in over about a second, then out again, forever. Timer1A generates a 1 kHz PWM signal on PF2 by itself, and a SysTick interrupt every 10 ms moves its duty cycle one percent up or down. You write `main.c` in three parts, top to bottom.
@@ -292,7 +303,7 @@ Nothing needs wiring: the blue LED is on the board. The code assumes the 50 MHz 
 
 Replace the contents of `main.c` with the include and the definitions. Every pin, register bit, and number the program uses gets a name here, so the code below reads as what it does rather than as hex values.
 
-<<< @/snippets/preview/exp8/main.c#defines{c}
+<<< @/snippets/extras/pwm/main.c#defines{c}
 
 - **`PCTL_PF2_MASK`** and **`PCTL_PF2_T1CCP0`** are PF2's 4-bit field in `PCTL` (bits 11:8, from the table in [Routing the Timer to a Pin](#routing-the-timer-to-a-pin)) and the value 7 shifted into it.
 - **`TAMR_PWM`** is the three fields from the [TAMR table](#gptmtamr-—-timer-a-mode-register) combined: `TAAMS = 1`, `TACMR = 0`, `TAMR = 2`.
@@ -303,7 +314,7 @@ Replace the contents of `main.c` with the include and the definitions. Every pin
 
 Add these after the definitions:
 
-<<< @/snippets/preview/exp8/main.c#functions{c}
+<<< @/snippets/extras/pwm/main.c#functions{c}
 
 - **`pwm_set()`** turns a percentage into a match value with the formula from [How GPTM PWM mode works](#how-gptm-pwm-mode-works). The pin is high from `TAILR` down to the match, so a **bigger** duty cycle means a **smaller** match value. The clamp keeps the match strictly inside the period.
 - **`SysTick_Handler()`** runs every 10 ms once `main` starts SysTick. It moves `level` one percent and writes it with `pwm_set()`: 98 steps each way, about 2 seconds per breath. It never touches the timer's configuration, only its match value, which takes effect from the next period.
@@ -313,7 +324,7 @@ Add these after the definitions:
 
 Add `main` at the end of the file:
 
-<<< @/snippets/preview/exp8/main.c#main{c}
+<<< @/snippets/extras/pwm/main.c#main{c}
 
 It does three things, in order:
 
@@ -346,7 +357,7 @@ The 50 Hz answer. In `main`: `TIMER1->TAPR = (PERIOD - 1) >> 16;` and `TIMER1->T
 :::
 
 ::: details The complete program
-<<< @/snippets/preview/exp8/main.c#full{c}
+<<< @/snippets/extras/pwm/main.c#full{c}
 :::
 
 ::: details Common problems
@@ -376,10 +387,10 @@ The three LEDs use three timer outputs, from the table in [Which timer drives ea
 
 Start from this program. It compiles and runs: red and blue glow, but green and the buttons do nothing yet.
 
-<<< @/snippets/preview/exp8/task.c{c}
+<<< @/snippets/extras/pwm/task.c{c}
 
 ::: details How the provided part works
-The pins, red, and blue are set up for you. **Red's Timer0B** is the Activity's Timer1A setup with the Timer B registers, and **blue's Timer1A** is the Activity's. **`pwm_match()`** is the Activity's `pwm_set()` without the write: it clamps the percentage to 1 to 99 and returns the match value, so it works for any timer half. The debounce is Experiment 7's, made for two buttons as described in [Interrupt priorities](/preview/exp7-timers#interrupt-priorities): each button has a **`ready`** flag, `GPIOF_Handler` calls `on_press()` once per press, and `SysTick_Handler`, every millisecond, makes a released button ready again. `on_press()` runs inside `GPIOF_Handler`, which is fine here: setting a colour is only three register writes, with no waiting. Don't change these.
+The pins, red, and blue are set up for you. **Red's Timer0B** is the Activity's Timer1A setup with the Timer B registers, and **blue's Timer1A** is the Activity's. **`pwm_match()`** is the Activity's `pwm_set()` without the write: it clamps the percentage to 1 to 99 and returns the match value, so it works for any timer half. The debounce is the one in [Debouncing with SysTick](#debouncing-with-systick), made for two buttons: each button has a **`ready`** flag, `GPIOF_Handler` calls `on_press()` once per press, and `SysTick_Handler`, every millisecond, makes a released button ready again. `on_press()` runs inside `GPIOF_Handler`, which is fine here: setting a colour is only three register writes, with no waiting. Don't change these.
 :::
 
 :::: details What to write: the five TODOs

@@ -15,7 +15,7 @@ const route = useRoute()
 const { frontmatter, theme } = useData()
 const target = ref<{ id: string } | null>(null)
 const IDS = ['procedure', 'examples', 'example', 'lab-work', 'tasks']
-const isExperiment = computed(() => /\/(experiments|preview)\/exp\d+-/.test(route.path))
+const isExperiment = computed(() => /\/(experiments\/exp\d+-|extras\/[a-z])/.test(route.path))
 const other = computed(() => {
   const fm = frontmatter.value
   if (!isExperiment.value) return null

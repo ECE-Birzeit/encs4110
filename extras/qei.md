@@ -5,22 +5,12 @@ outline: deep
 lastUpdated: true
 datasheet: "/datasheets/tm4c123gh6pm.pdf#page=1305"
 short: "QEI"
-search: false
-prev: false
-next: false
-head:
-  - - meta
-    - name: robots
-      content: noindex
+order: 3
 ---
 
 # Quadrature Encoder Interface (QEI)
 
-This experiment reads a **rotary encoder**, the knob used for volume controls and menus, and the sensor on the shaft of most robot and industrial motors. The TM4C123 has a dedicated peripheral for it, the **Quadrature Encoder Interface (QEI)**, which decodes the encoder's two signals in hardware: it keeps the position, knows which way the shaft last turned, and measures how fast it's turning, all without CPU time. You will wire an HW-040 encoder module to QEI1, read its position and speed, and use it as a dimmer for the PWM output from [Experiment 8](/preview/exp8-pwm).
-
-::: warning New experiment: in testing
-This experiment is part of the new lab manual, shared for TAs to test.
-:::
+This experiment reads a **rotary encoder**, the knob used for volume controls and menus, and the sensor on the shaft of most robot and industrial motors. The TM4C123 has a dedicated peripheral for it, the **Quadrature Encoder Interface (QEI)**, which decodes the encoder's two signals in hardware: it keeps the position, knows which way the shaft last turned, and measures how fast it's turning, all without CPU time. You will wire an HW-040 encoder module to QEI1, read its position and speed, and use it as a dimmer for the PWM output from the [PWM experiment](/extras/pwm).
 
 ::: warning In development
 This experiment is new and isn't in the lab manual yet. If something on this page doesn't match what you see on the board, tell your instructor.
@@ -254,7 +244,7 @@ PC5 and PC6 are on the J4 header. Double-check you're on **PC**5 and **PC**6, no
 
 Replace the contents of `main.c` with the include, the definitions, and the variables you'll watch in the debugger:
 
-<<< @/snippets/preview/exp12/main.c#defines{c}
+<<< @/snippets/extras/qei/main.c#defines{c}
 
 - **`PCTL_PC56_MASK`** covers the fields of PC5 (bits 23:20) and PC6 (bits 27:24) together, and **`PCTL_PC56_QEI`** puts 6 in both.
 - The **`CTL_`** names are the [QEICTL](#qeictl-—-qei-control) bits this program sets. `RESMODE` and `SIGMODE` stay 0, so they need no names.
@@ -264,7 +254,7 @@ Replace the contents of `main.c` with the include, the definitions, and the vari
 
 Add the QEI1 interrupt handler after the definitions:
 
-<<< @/snippets/preview/exp12/main.c#handler{c}
+<<< @/snippets/extras/qei/main.c#handler{c}
 
 - It runs at the end of every 100 ms window, once `main` enables the interrupt. By then the QEI has copied the window's edge count into `SPEED`.
 - It clears the interrupt first, as with the timer handlers in Experiment 7.
@@ -274,7 +264,7 @@ Add the QEI1 interrupt handler after the definitions:
 
 Add `main` at the end of the file:
 
-<<< @/snippets/preview/exp12/main.c#main{c}
+<<< @/snippets/extras/qei/main.c#main{c}
 
 It does four things, in order:
 
@@ -305,7 +295,7 @@ Build, flash, and run, and add `position`, `clicks`, `angle`, and `rpm` to the W
 :::
 
 ::: details The complete program
-<<< @/snippets/preview/exp12/main.c#full{c}
+<<< @/snippets/extras/qei/main.c#full{c}
 :::
 
 ::: details Why does the rpm jump around?
@@ -340,10 +330,10 @@ Make the knob a proper **dimmer** for the blue LED: slow turns make fine changes
 
 Start from this program. It compiles and runs: the LED glows at 25%, but the knob doesn't change it yet.
 
-<<< @/snippets/preview/exp12/task.c{c}
+<<< @/snippets/extras/qei/task.c{c}
 
 ::: details How the provided part works
-The PWM is the [Experiment 8 Activity](/preview/exp8-pwm#activity)'s: Timer1A makes a 1 kHz signal on PF2, and `pwm_set()` sets its duty cycle, without the breathing. QEI1 is set up as in this Activity, with one change: `MAXPOS = 0xFFFFFFFF`, so the position never wraps within reach of a hand, and `QEI1_Handler` keeps `rpm` up to date every 100 ms. `light()` switches the LED: on, PF2 is driven by the PWM; off, `AFSEL` is cleared and PF2 is a plain output, low. The PWM keeps running, so the brightness is kept. `SysTick_Handler` runs every 1 ms and does the knob button's release half of the debounce, as for SW1 in [Experiment 7, Example 1](/preview/exp7-timers#example-1-debouncing-with-systick). Don't change these.
+The PWM is the [PWM experiment's Activity](/extras/pwm#activity): Timer1A makes a 1 kHz signal on PF2, and `pwm_set()` sets its duty cycle, without the breathing. QEI1 is set up as in this Activity, with one change: `MAXPOS = 0xFFFFFFFF`, so the position never wraps within reach of a hand, and `QEI1_Handler` keeps `rpm` up to date every 100 ms. `light()` switches the LED: on, PF2 is driven by the PWM; off, `AFSEL` is cleared and PF2 is a plain output, low. The PWM keeps running, so the brightness is kept. `SysTick_Handler` runs every 1 ms and does the knob button's release half of the debounce, as in [Debouncing with SysTick](/extras/pwm#debouncing-with-systick). Don't change these.
 :::
 
 :::: details What to write: the five TODOs
@@ -371,7 +361,7 @@ Each TODO is highlighted in the starter, exactly where its code goes. Write them
 :::
 
 ::: details TODO 2: the knob's button (in `main`)
-- PC4 is set up like SW1 in Experiment 7, on Port C: input (`DIR` cleared), pull-up (`PUR`), digital (`DEN`), and a falling-edge interrupt: `IS`, `IBE`, and `IEV` cleared, `ICR` cleared, `IM` set, and `NVIC_EnableIRQ(GPIOC_IRQn)`.
+- PC4 is set up like SW1 in Experiment 6, on Port C: input (`DIR` cleared), pull-up (`PUR`), digital (`DEN`), and a falling-edge interrupt: `IS`, `IBE`, and `IEV` cleared, `ICR` cleared, `IM` set, and `NVIC_EnableIRQ(GPIOC_IRQn)`.
 - Port C holds the debugger's JTAG pins: use only `|=` and `&= ~` with `KNOB_SW`, never a plain `=` (see the warning in [The QEI module](#the-qei-module)).
 - Don't set PC4's `AFSEL` bit: that would make it the QEI1 index input.
 - It goes before `SysTick_Config`: `SysTick_Handler` reads PC4.
@@ -379,7 +369,7 @@ Each TODO is highlighted in the starter, exactly where its code goes. Write them
 :::
 
 ::: details TODO 1: switch the light (`GPIOC_Handler`)
-- First the debounce, as in the Experiment 7 Activity's `GPIOF_Handler`: clear the flag in `ICR`, mask `KNOB_SW` in `IM` so the bounces can't interrupt, and set `up_ms` to 0. `SysTick_Handler` unmasks it 20 ms after the release.
+- First the debounce, the one-button kind from [Debouncing with SysTick](/extras/pwm#debouncing-with-systick): clear the flag in `ICR`, mask `KNOB_SW` in `IM` so the bounces can't interrupt, and set `up_ms` to 0. `SysTick_Handler` unmasks it 20 ms after the release.
 - Then flip `on` (`on = !on`) and call `light(on)`.
 - While it's off, TODO 3 still moves `last` on, but TODO 5 doesn't change `level`: turning the knob while off does nothing, even after it's switched back on.
 

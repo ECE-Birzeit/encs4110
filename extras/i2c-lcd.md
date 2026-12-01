@@ -4,23 +4,13 @@ description: "Drive an HD44780 16x2 character LCD over two wires: configure the 
 outline: deep
 lastUpdated: true
 datasheet: "/datasheets/tm4c123gh6pm.pdf#page=997"
-short: "I2C and LCD"
-search: false
-prev: false
-next: false
-head:
-  - - meta
-    - name: robots
-      content: noindex
+short: "I2C LCD"
+order: 2
 ---
 
 # Inter-Integrated Circuit (I2C) and Character LCD
 
 This experiment drives a 16x2 character LCD, the HD44780 kind found on countless devices, over just two signal wires. A small **PCF8574 backpack** soldered to the LCD turns bytes sent over **I2C** into the levels on the LCD's pins, so the LaunchPad needs only SCL, SDA, power, and ground: four jumper wires instead of eleven. You'll learn how I2C works, set up the TM4C123's I2C module as a master, and use an LCD driver built on top of it to show text and a counter. I2C is also how most sensors, real-time clocks, and small displays connect.
-
-::: warning New experiment: in testing
-This experiment is part of the new lab manual, shared for TAs to test.
-:::
 
 ## Objectives
 
@@ -328,7 +318,7 @@ The backlight should light up as soon as the LaunchPad has power, and line 1 sho
 
 Replace the contents of `main.c` with the include and the definitions:
 
-<<< @/snippets/preview/exp11/main.c#defines{c}
+<<< @/snippets/extras/i2c-lcd/main.c#defines{c}
 
 - **`I2C0SCL`** and **`I2C0SDA`** are the pin bits on Port B, named after their I2C function. **`PCTL_PB23_I2C0`** puts 3 in both pins' `PCTL` fields.
 - The **`MCS_`** names come in two groups because [I2CMCS](#i2cmcs-—-i2c-master-control-status) is two registers at one address: `RUN`, `START`, and `STOP` are written; `BUSY` and `ERROR` are read. `MCS_RUN` and `MCS_BUSY` are both bit 0, with different meanings.
@@ -338,7 +328,7 @@ Replace the contents of `main.c` with the include and the definitions:
 
 Add `I2C0_Init()` and `I2C0_Write()` after the definitions:
 
-<<< @/snippets/preview/exp11/main.c#i2c{c}
+<<< @/snippets/extras/i2c-lcd/main.c#i2c{c}
 
 - **`I2C0_Init()`** is the configuration from [The TM4C123 I2C Module](#the-tm4c123-i2c-module). Only **SDA** gets `ODR`: the datasheet says SCL must not be open drain, because the module drives it with its own pull-up. `MTPR = 24` gives 100 kHz at 50 MHz, from the [I2CMTPR formula](#i2cmtpr-—-i2c-master-timer-period).
 - **`I2C0_Write()`** puts the address in bits 7:1 of `MSA` (shifted left by one; bit 0 = 0 means write) and the byte in `MDR`. Writing `STOP | START | RUN` to `MCS` makes the module do the whole [transfer](#one-transfer) by itself.
@@ -348,10 +338,10 @@ Add `I2C0_Init()` and `I2C0_Write()` after the definitions:
 
 Add the LCD functions after the I2C ones:
 
-<<< @/snippets/preview/exp11/main.c#lcd{c}
+<<< @/snippets/extras/i2c-lcd/main.c#lcd{c}
 
 - **A 1 ms clock comes first.** Once `main` starts SysTick with an interrupt every millisecond, `SysTick_Handler` counts in `ms`, and **`millis()`** returns it, like Arduino's. **`delay_ms(n)`** notes `ms` and waits until it has moved on by `n`. The subtraction `ms - start` is unsigned, so it's still right when `ms` wraps around after 49 days. SysTick keeps running for the whole program, free for anything else that needs the time.
-- Never call `delay_ms()`, or any LCD function, from an interrupt handler. `SysTick_Config` gives SysTick the lowest priority, so inside another handler `ms` stops counting, and `delay_ms()` waits forever (see [Interrupt priorities](/preview/exp7-timers#interrupt-priorities) in Experiment 7).
+- Never call `delay_ms()`, or any LCD function, from an interrupt handler. `SysTick_Config` gives SysTick the lowest priority, so inside another handler `ms` stops counting, and `delay_ms()` waits forever (see [Interrupt priorities](/extras/pwm#interrupt-priorities) in the PWM experiment).
 - **`LCD_SendNibble()`** is the only LCD function that knows about I2C. It builds one byte (the nibble in bits 7:4, then `LCD_BL`, `LCD_EN`, and `RS`) and sends it three times: E low, E high, E low. The LCD latches the nibble when E falls. `LCD_BL` is in every byte because the PCF8574 shows the whole last byte on its outputs: a byte without it would switch the backlight off.
 - **`LCD_Command()`**, **`LCD_Data()`**, and **`LCD_Init()`** follow the Background: two nibbles per byte, RS = 0 for commands and 1 for characters, and the [start-up sequence](#starting-the-lcd). There are almost no delays, because one nibble already takes three I2C bytes, about 0.6 ms. Only the power-up and Clear (1.6 ms) still wait.
 - **`LCD_Print()`** takes a `const char *`: it only reads the string, and a string literal such as `"ENCS4110 Lab"` can't be changed.
@@ -361,7 +351,7 @@ Add the LCD functions after the I2C ones:
 
 Add `main` at the end of the file:
 
-<<< @/snippets/preview/exp11/main.c#main{c}
+<<< @/snippets/extras/i2c-lcd/main.c#main{c}
 
 - `SysTick_Config(SystemCoreClock / 1000)` starts the 1 ms clock: a reload of $f_\text{clock}/1000$, with its interrupt enabled. It has to come before the first `delay_ms()`, which is in `LCD_Init()`.
 - Before touching the LCD, `main` sends one byte, `LCD_BL`, to switch the backlight on. If the backpack doesn't ACK, the red LED comes on and the program stops there: that separates an I2C problem from an LCD problem.
@@ -390,7 +380,7 @@ Build, flash, and run.
 :::
 
 ::: details The complete program
-<<< @/snippets/preview/exp11/main.c#full{c}
+<<< @/snippets/extras/i2c-lcd/main.c#full{c}
 :::
 
 ::: details How slow is it?
@@ -413,16 +403,16 @@ One character is two nibbles, six I2C bytes: about **1.2 ms**. A full 16-charact
 
 Build an **up/down counter** on the LCD. Line 1 shows `Counter`, and line 2 the count, starting at 0. **SW1** adds 1. **SW2** takes 1 away, but the count never goes below 0.
 
-The LCD is too slow for an interrupt handler (see [Interrupt priorities](/preview/exp7-timers#interrupt-priorities) in Experiment 7), so the work is split: **the handler** changes the count and sets a flag, `changed`; **`main`** sees the flag and redraws the count.
+The LCD is too slow for an interrupt handler (see [Interrupt priorities](/extras/pwm#interrupt-priorities) in the PWM experiment), so the work is split: **the handler** changes the count and sets a flag, `changed`; **`main`** sees the flag and redraws the count.
 
 ### The starter program
 
 Start from this program. It compiles and runs: it shows `Counter` and `0`, but the buttons don't change anything yet. The LCD stays wired as in the Activity.
 
-<<< @/snippets/preview/exp11/task.c{c}
+<<< @/snippets/extras/i2c-lcd/task.c{c}
 
 ::: details How the provided part works
-The I2C and LCD functions are the Activity's, unchanged. The buttons are set up as in [Experiment 8](/preview/exp8-pwm#task): SW1 on PF4 and SW2 on PF0 (unlocked first), each interrupting on its falling edge. Port F is set up **before** `SysTick_Config`, because `SysTick_Handler` now reads the buttons. The debounce is also Experiment 8's (see [Interrupt priorities](/preview/exp7-timers#interrupt-priorities) in Experiment 7): each button has a `ready` flag, `GPIOF_Handler` calls `on_press()` once per press, and `SysTick_Handler` makes the button ready again 20 ms after its release. `SysTick_Handler` still counts `ms` too, for `delay_ms()`. Why not redraw in the handler? Some LCD functions call `delay_ms()`, which waits for SysTick to count `ms`; SysTick has the lowest priority, so inside `GPIOF_Handler` it can't run, and `delay_ms()` would wait forever. Don't change these.
+The I2C and LCD functions are the Activity's, unchanged. The buttons are set up as in the [PWM experiment's Task](/extras/pwm#task): SW1 on PF4 and SW2 on PF0 (unlocked first), each interrupting on its falling edge. Port F is set up **before** `SysTick_Config`, because `SysTick_Handler` now reads the buttons. The debounce is also the PWM Task's (see [Debouncing with SysTick](/extras/pwm#debouncing-with-systick)): each button has a `ready` flag, `GPIOF_Handler` calls `on_press()` once per press, and `SysTick_Handler` makes the button ready again 20 ms after its release. `SysTick_Handler` still counts `ms` too, for `delay_ms()`. Why not redraw in the handler? Some LCD functions call `delay_ms()`, which waits for SysTick to count `ms`; SysTick has the lowest priority, so inside `GPIOF_Handler` it can't run, and `delay_ms()` would wait forever. Don't change these.
 :::
 
 :::: details What to write: the four TODOs
