@@ -227,6 +227,8 @@ These resistors are controlled by two dedicated registers:
 
 The `GPIOPUR` register enables the internal pull-up resistor for each GPIO pin. When enabled, the pin is weakly pulled to logic ’1’ (3.3V) through a resistor (typically 13-40 k$\Omega$). This prevents floating inputs and is essential for switches connected to ground.
 
+::: details Bit fields
+
 **GPIOPUR Register — Pull-Up Enable**
 
 | Bits | Field |
@@ -249,11 +251,16 @@ The `GPIOPUR` register enables the internal pull-up resistor for each GPIO pin. 
 
 For the LaunchPad switches (SW1 on PF4, SW2 on PF0), pull-ups must be enabled.
 
+:::
+
+
 #### GPIOPDR — Pull-Down Resistor Enable
 
 **Register:** `GPIOPDR` — GPIO Pull-Down Select (Port F: `0x40025514`)
 
 The `GPIOPDR` register enables the internal pull-down resistor for each GPIO pin. When enabled, the pin is weakly pulled to logic ’0’ (0V) through a resistor. This is used for switches connected to power (`VCC`).
+
+::: details Bit fields
 
 **GPIOPDR Register — Pull-Down Enable**
 
@@ -276,6 +283,9 @@ The `GPIOPDR` register enables the internal pull-down resistor for each GPIO pin
 - **1**: Pull-down enabled
 
 **Note:** Pull-up and pull-down resistors should not be enabled simultaneously on the same pin.
+
+:::
+
 
 ### Unlocking Protected GPIO Pins
 
@@ -301,6 +311,8 @@ The `GPIOLOCK` register controls write access to the `GPIOCR` register. Writing 
 
 The `GPIOCR` register controls which pins can be reconfigured. After unlocking with `GPIOLOCK`, set the corresponding bit in `GPIOCR` to allow changes to that pin’s configuration registers.
 
+::: details Bit fields
+
 **GPIOCR Register — Commit Control**
 
 | Bits | Field |
@@ -320,6 +332,9 @@ The `GPIOCR` register controls which pins can be reconfigured. After unlocking w
 
 - **0**: Pin configuration is locked (cannot be modified)
 - **1**: Pin configuration is unlocked (can be modified)
+
+:::
+
 
 #### Unlocking Procedure
 
@@ -346,6 +361,8 @@ To configure a GPIO pin to generate interrupts, several registers must be config
 
 The `GPIOIS` register determines whether interrupts are triggered by signal **edges** (transitions) or **levels** (steady states).
 
+::: details Bit fields
+
 **GPIOIS Register — Interrupt Sense**
 
 | Bits | Field |
@@ -366,11 +383,16 @@ The `GPIOIS` register determines whether interrupts are triggered by signal **ed
 - **0**: Edge-sensitive (detects transitions) — typical for buttons
 - **1**: Level-sensitive (detects steady state)
 
+:::
+
+
 #### GPIOIBE — Interrupt Both Edges Register
 
 **Register:** `GPIOIBE` — GPIO Interrupt Both Edges (Port F: `0x40025408`)
 
 When edge-sensitive mode is selected (bit cleared in `GPIOIS`), this register determines whether interrupts occur on a single edge or both edges.
+
+::: details Bit fields
 
 **GPIOIBE Register — Interrupt Both Edges**
 
@@ -392,11 +414,16 @@ When edge-sensitive mode is selected (bit cleared in `GPIOIS`), this register de
 - **0**: Single edge (rising or falling, defined by `GPIOIEV`)
 - **1**: Both rising and falling edges trigger interrupts
 
+:::
+
+
 #### GPIOIEV — Interrupt Event Register
 
 **Register:** `GPIOIEV` — GPIO Interrupt Event (Port F: `0x4002540C`)
 
 For single-edge interrupts (when the corresponding bit in `GPIOIBE` is 0), this register selects which edge triggers the interrupt.
+
+::: details Bit fields
 
 **GPIOIEV Register — Interrupt Event**
 
@@ -420,11 +447,16 @@ For single-edge interrupts (when the corresponding bit in `GPIOIBE` is 0), this 
 
 For switches with pull-ups (LaunchPad SW1/SW2), falling edge interrupts detect button presses.
 
+:::
+
+
 #### GPIOIM — Interrupt Mask Register
 
 **Register:** `GPIOIM` — GPIO Interrupt Mask (Port F: `0x40025410`)
 
 The `GPIOIM` register enables or disables (masks/unmasks) interrupt generation for each pin. Setting a bit to ’1’ allows that pin to generate interrupts.
+
+::: details Bit fields
 
 **GPIOIM Register — Interrupt Mask**
 
@@ -446,11 +478,16 @@ The `GPIOIM` register enables or disables (masks/unmasks) interrupt generation f
 - **0**: Interrupt disabled (masked) — default
 - **1**: Interrupt enabled (unmasked)
 
+:::
+
+
 #### GPIOMIS — Masked Interrupt Status Register
 
 **Register:** `GPIOMIS` — GPIO Masked Interrupt Status (Port F: `0x40025418`)
 
 This read-only register shows which pins have pending interrupts after masking. The ISR reads this register to determine which pin(s) caused the interrupt.
+
+::: details Bit fields
 
 **GPIOMIS Register — Masked Interrupt Status (Read-Only)**
 
@@ -472,11 +509,16 @@ This read-only register shows which pins have pending interrupts after masking. 
 - **0**: No interrupt pending for this pin
 - **1**: Interrupt pending for this pin
 
+:::
+
+
 #### GPIOICR — Interrupt Clear Register
 
 **Register:** `GPIOICR` — GPIO Interrupt Clear (Port F: `0x4002541C`)
 
 Writing ’1’ to a bit in this register clears the corresponding interrupt flag. This is **critical**: the ISR must clear the flag, or the interrupt will continuously re-trigger.
+
+::: details Bit fields
 
 **GPIOICR Register — Interrupt Clear**
 
@@ -497,6 +539,9 @@ Writing ’1’ to a bit in this register clears the corresponding interrupt fla
 
 - Write **1** to clear the interrupt flag for that pin
 - Write **0** has no effect
+
+:::
+
 
 ### Configuration Workflow
 
@@ -603,33 +648,42 @@ This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet
 
 The following examples demonstrate GPIO input configuration using polling and interrupt-based approaches.
 
+::: tip Two ways to write the same code
+Each code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, like `GPIOF->IM |= (1U << 4);`, with a comment saying what it is. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier: the tab you pick is used for every block on the page.
+:::
+
 ### Example 1: Reading Switch Input Using Polling
 
 This example continuously polls the state of SW1 (PF4) and turns on the red LED (PF1) when the button is pressed.
 
-<<< @/snippets/gpio/polling.c
+::: code-group
+<<< @/snippets/gpio/polling.c{c} [Shifts in place]
+<<< @/snippets/gpio/polling-defines.c{c} [With #defines]
+:::
 
 **Explanation:**
-- Every pin and bit has a name: `RCGC_GPIOF`, `RED_LED` and `SW1`, each an unsigned mask like `(1U << 4)`.
 - The `while` loop after the clock enable waits on `PRGPIO` until Port F is ready.
-- `GPIOF->PUR |= SW1;` enables the internal pull-up resistor on PF4.
-- The `while (1)` loop reads the switch over and over: `(GPIOF->DATA & SW1) == 0` means pressed (the pull-up makes it active low).
+- `GPIOF->PUR |= (1U << 4);` enables the internal pull-up resistor on PF4 (SW1).
+- The `while (1)` loop reads the switch over and over: `(GPIOF->DATA & (1U << 4)) == 0` means pressed (the pull-up makes it active low).
 - The LED is controlled directly in the main loop without interrupts.
 
 ### Example 2: Interrupt-Driven Switch Input
 
 This example configures SW1 and SW2 to generate interrupts on button presses and toggles the green LED in the ISR.
 
-<<< @/snippets/gpio/interrupt.c
+::: code-group
+<<< @/snippets/gpio/interrupt.c{c} [Shifts in place]
+<<< @/snippets/gpio/interrupt-defines.c{c} [With #defines]
+:::
 
 **Explanation:**
-- `GPIOF->LOCK = GPIO_UNLOCK;` (`0x4C4F434B`, "LOCK" in ASCII) unlocks Port F for PF0 configuration.
-- `GPIOF->CR |= SW2;` allows changes to PF0.
-- `GPIOF->IS &= ~SWITCHES;` configures edge-sensitive interrupts, where `SWITCHES` is `SW1 | SW2`.
-- `GPIOF->IEV &= ~SWITCHES;` selects falling-edge trigger (button press).
-- `GPIOF->ICR = SWITCHES;` clears any prior interrupt flags before enabling. `ICR` is write-1-to-clear, so it's written, not ORed.
-- `GPIOF->IM |= SWITCHES;` unmasks (enables) interrupts for SW1 and SW2.
-- `NVIC->ISER[0] = GPIOF_IRQ_BIT;` sets bit 30 of `ISER0`: Port F is interrupt 30. `NVIC_EnableIRQ(GPIOF_IRQn)` does the same.
+- `GPIOF->LOCK = 0x4C4F434B;` ("LOCK" in ASCII) unlocks Port F for PF0 configuration.
+- `GPIOF->CR |= (1U << 0);` allows changes to PF0.
+- `GPIOF->IS &= ~((1U << 4) | (1U << 0));` configures edge-sensitive interrupts on PF4 (SW1) and PF0 (SW2).
+- `GPIOF->IEV &= ~((1U << 4) | (1U << 0));` selects falling-edge trigger (button press).
+- `GPIOF->ICR = (1U << 4) | (1U << 0);` clears any prior interrupt flags before enabling. `ICR` is write-1-to-clear, so it's written, not ORed.
+- `GPIOF->IM |= (1U << 4) | (1U << 0);` unmasks (enables) interrupts for SW1 and SW2.
+- `NVIC->ISER[0] = (1U << 30);` sets bit 30 of `ISER0`: Port F is interrupt 30. `NVIC_EnableIRQ(GPIOF_IRQn)` does the same.
 - The ISR checks `GPIOF->MIS` to identify which switch caused the interrupt.
 - Each interrupt flag must be cleared with `GPIOF->ICR` to prevent re-triggering.
 

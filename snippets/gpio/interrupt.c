@@ -1,36 +1,28 @@
 #include "TM4C123.h"
 
-#define RCGC_GPIOF    (1U << 5)         // RCGCGPIO bit for Port F
-#define GREEN_LED     (1U << 3)         // PF3
-#define SW1           (1U << 4)         // PF4
-#define SW2           (1U << 0)         // PF0 (locked at reset)
-#define SWITCHES      (SW1 | SW2)
-
-#define GPIO_UNLOCK   0x4C4F434B        // "LOCK" in ASCII: written to LOCK to unlock CR
-#define GPIOF_IRQ_BIT (1U << 30)        // Port F is interrupt 30: bit 30 of NVIC ISER0
-
 int main(void)
 {
-	SYSCTL->RCGCGPIO |= RCGC_GPIOF;                 // Clock to Port F
-	while ((SYSCTL->PRGPIO & RCGC_GPIOF) == 0);     // Wait until Port F is ready
+	SYSCTL->RCGCGPIO |= (1U << 5);                  // Clock to Port F
+	while ((SYSCTL->PRGPIO & (1U << 5)) == 0);      // Wait until Port F is ready
 
-	GPIOF->LOCK = GPIO_UNLOCK;                      // Unlock the commit register
-	GPIOF->CR  |= SW2;                              // Make PF0 configurable
+	GPIOF->LOCK = 0x4C4F434B;                       // "LOCK" in ASCII: unlocks the commit register
+	GPIOF->CR  |= (1U << 0);                        // Make PF0 (SW2) configurable
 	GPIOF->LOCK = 0;
 
-	// Pins
-	GPIOF->DIR  = (GPIOF->DIR | GREEN_LED) & ~SWITCHES;    // LED out, switches in
-	GPIOF->DEN |= GREEN_LED | SWITCHES;
-	GPIOF->PUR |= SWITCHES;                         // Pull-ups: pressed reads 0
+	// Pins: green LED (PF3) out, SW1 (PF4) and SW2 (PF0) in
+	GPIOF->DIR |= (1U << 3);
+	GPIOF->DIR &= ~((1U << 4) | (1U << 0));
+	GPIOF->DEN |= (1U << 3) | (1U << 4) | (1U << 0);
+	GPIOF->PUR |= (1U << 4) | (1U << 0);            // Pull-ups on the switches: pressed reads 0
 
-	// Interrupts on the falling edge (the press)
-	GPIOF->IS  &= ~SWITCHES;                        // Edge-sensitive
-	GPIOF->IBE &= ~SWITCHES;                        // One edge only...
-	GPIOF->IEV &= ~SWITCHES;                        // ...the falling one
-	GPIOF->ICR  = SWITCHES;                         // Clear any earlier edge
-	GPIOF->IM  |= SWITCHES;                         // Unmask
+	// Interrupts on the falling edge (the press), for PF4 and PF0
+	GPIOF->IS  &= ~((1U << 4) | (1U << 0));         // Edge-sensitive
+	GPIOF->IBE &= ~((1U << 4) | (1U << 0));         // One edge only...
+	GPIOF->IEV &= ~((1U << 4) | (1U << 0));         // ...the falling one
+	GPIOF->ICR  = (1U << 4) | (1U << 0);            // Clear any earlier edge
+	GPIOF->IM  |= (1U << 4) | (1U << 0);            // Unmask
 
-	NVIC->ISER[0] = GPIOF_IRQ_BIT;                  // Enable interrupt 30 in the NVIC
+	NVIC->ISER[0] = (1U << 30);                     // Port F is interrupt 30: bit 30 of ISER0
 	// NVIC_EnableIRQ(GPIOF_IRQn);                  // The same, with the CMSIS function
 
 	while (1)
@@ -40,14 +32,14 @@ int main(void)
 
 void GPIOF_Handler(void)
 {
-	if (GPIOF->MIS & SW1)                           // SW1 caused it
+	if (GPIOF->MIS & (1U << 4))                     // SW1 (PF4) caused it
 	{
-		GPIOF->DATA |= GREEN_LED;                   // Green on
-		GPIOF->ICR = SW1;                           // Clear SW1's flag
+		GPIOF->DATA |= (1U << 3);                   // Green on
+		GPIOF->ICR = (1U << 4);                     // Clear SW1's flag
 	}
-	if (GPIOF->MIS & SW2)                           // SW2 caused it (checked separately:
+	if (GPIOF->MIS & (1U << 0))                     // SW2 (PF0) caused it (checked separately:
 	{                                               // both flags can be set at once)
-		GPIOF->DATA &= ~GREEN_LED;                  // Green off
-		GPIOF->ICR = SW2;                           // Clear SW2's flag
+		GPIOF->DATA &= ~(1U << 3);                  // Green off
+		GPIOF->ICR = (1U << 0);                     // Clear SW2's flag
 	}
 }

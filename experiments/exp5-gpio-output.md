@@ -196,6 +196,8 @@ The detailed register-level steps (clock enable, unlock, direction, digital enab
 
 Before accessing any GPIO port, its clock must be enabled. The `RCGCGPIO` register controls the clock to all GPIO modules. Each bit corresponds to a single port (A-F). Writing a ’1’ to a bit enables the clock to that port, while ’0’ disables it.
 
+::: details Bit fields
+
 **RCGCGPIO Register (0x400FE608) — GPIO Clock Control**
 
 | Bits | Field |
@@ -220,11 +222,16 @@ LDR     R1, =0x400FE608     ; RCGCGPIO register
 
 Once the clock is enabled, a short delay or status polling ensures the peripheral is ready before further configuration. This delay exists because enabling a peripheral’s clock in `RCGCGPIO` doesn’t take effect instantaneously — the clock-gating logic needs a few cycles to settle before the port’s registers can be safely accessed. A couple of `NOP` instructions (as used in this experiment’s examples) are enough to bridge that gap; the exact count isn’t critical as long as some delay follows the clock-enable write. A more robust alternative — used later in this manual (see Experiment 8’s LCD driver) — is to poll a peripheral-ready register (`SYSCTL->PRGPIO`) instead of guessing a fixed number of `NOP`s.
 
+:::
+
+
 #### Step 2 — Unlock Protected Pins
 
 **Registers:** `GPIO_LOCK` (`0x40025520`), `GPIO_CR` (`0x40025524`)
 
 Certain pins such as PF0 are protected because they share critical alternate functions (e.g., the NMI input). To modify these pins, the port must be unlocked by writing the key value `0x4C4F434B` (“LOCK”) into the `GPIO_LOCK` register. The `GPIO_CR` register (Commit Register) then determines which pins can be altered.
+
+::: details Bit fields
 
 **GPIO_CR Register — Commit Control**
 
@@ -247,11 +254,16 @@ LDR     R1, =0x40025520     ; GPIO_LOCK
 
 In this experiment, PF0 is not used, so unlocking is optional. After unlocking, configuration registers such as direction and digital enable can be safely modified.
 
+:::
+
+
 #### Step 3 — Configure Pin Direction
 
 **Register:** `GPIODIR` (`0x40025400`) — GPIO Direction Control (Port F)
 
 The `GPIODIR` register determines whether each GPIO pin functions as an input or an output. Writing ’0’ configures the pin as an input, while ’1’ configures it as an output.
+
+::: details Bit fields
 
 **GPIODIR Register (Port F) — Direction Control**
 
@@ -279,11 +291,16 @@ LDR     R1, =0x40025400     ; GPIODIR register (Port F)
 
 Unmodified bits remain unchanged, allowing input pins (such as PF0 or PF4) to retain their default configuration.
 
+:::
+
+
 #### Step 4 — Enable Digital Functionality
 
 **Register:** `GPIODEN` (`0x4002551C`) — Digital Enable Register (Port F)
 
 Each GPIO pin can serve analog or digital functions. The `GPIODEN` register enables the digital circuitry for selected pins. Pins configured as digital inputs or outputs must have their corresponding bits set to ’1’.
+
+::: details Bit fields
 
 **GPIODEN Register (Port F) — Digital Enable**
 
@@ -311,11 +328,16 @@ LDR     R1, =0x4002551C     ; GPIODEN register (Port F)
 
 Failing to enable `GPIODEN` leaves the pins electrically inactive even if their direction is set.
 
+:::
+
+
 #### Step 5 — Write to the Data Register
 
 **Register:** `GPIODATA` (`0x400253FC`) — Data Input/Output Register (Port F)
 
 The `GPIODATA` register reflects the current logic levels on all GPIO pins. Writing to a bit drives the corresponding output high (’1’) or low (’0’). Bits 1-3 correspond to the RGB LED pins on the LaunchPad: PF1 = Red, PF2 = Blue, PF3 = Green.
+
+::: details Bit fields
 
 **GPIODATA Register (Port F) — Data Output/Input**
 
@@ -354,6 +376,9 @@ By writing different bit combinations, various LED colors can be generated:
 
 *LED Color Combinations on TM4C123 LaunchPad (PF1-PF3)*
 
+:::
+
+
 ## Examples
 
 ::: info Setting up the project
@@ -364,16 +389,23 @@ This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet
 
 The following examples illustrate the complete process of initializing Port F and controlling the on-board LEDs using Assembly language.
 
+::: tip Two ways to write the same code
+Each code block has two tabs with the same program. **Shifts in place** writes each address and bit where it's used, like `ORR R0, R0, #(1 << 5)`, with a comment saying what it is. **With EQU names** names it first, `PORTF EQU (1 << 5)`, then writes `ORR R0, R0, #PORTF`. Use whichever you find easier: the tab you pick is used for every block on the page.
+:::
+
 ### Example 1: Simple LED Blink
 
-This example initializes Port F and toggles the Red LED (PF1) on and off using address masking with a software delay. Every address and bit has an `EQU` name at the top (`RCGCGPIO`, `GPIOF_DIR`, `PORTF`, `RED`, ...), so the code reads as what it does.
+This example initializes Port F and toggles the Red LED (PF1) on and off using address masking with a software delay.
 
 Address Masking for PF1:
 ```
 0x40025000 + (0x02 << 2) = 0x40025008
 ```
 
-<<< @/snippets/gpio/example1.asm
+::: code-group
+<<< @/snippets/gpio/example1.asm{asm} [Shifts in place]
+<<< @/snippets/gpio/example1-defines.asm{asm} [With EQU names]
+:::
 
 ### Example 2: Cycle Through RGB Colors
 
@@ -384,7 +416,10 @@ Address Masking for PF1, PF2, PF3:
 0x40025000 + ((0x02 | 0x04 | 0x08) << 2) = 0x40025038
 ```
 
-<<< @/snippets/gpio/example2.asm
+::: code-group
+<<< @/snippets/gpio/example2.asm{asm} [Shifts in place]
+<<< @/snippets/gpio/example2-defines.asm{asm} [With EQU names]
+:::
 
 
 <Checklist id="examples" title="Examples checklist">

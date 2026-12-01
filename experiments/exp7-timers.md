@@ -130,6 +130,8 @@ The SysTick timer is controlled through three main registers:
 
 The `CTRL` register controls the SysTick timer operation and provides status information.
 
+::: details Bit fields
+
 **SysTick CTRL Register**
 
 | Bits | Field |
@@ -167,11 +169,16 @@ The `CTRL` register controls the SysTick timer operation and provides status inf
 
   - 1 = Has counted to zero (cleared on read)
 
+:::
+
+
 #### SysTick Reload Value Register (STLOAD)
 
 **Register:** `SysTick->LOAD` — SysTick Reload Value (`0xE000E014`)
 
 The `LOAD` register holds the value that is loaded into the counter when it reaches zero or when the timer is enabled.
+
+::: details Bit fields
 
 **SysTick LOAD Register — 24-bit Reload Value**
 
@@ -182,11 +189,16 @@ The `LOAD` register holds the value that is loaded into the counter when it reac
 
 **RELOAD Field (Bits 23:0):** The value to load into the counter. Valid range: `0x000001` to `0xFFFFFF`. Writing zero has no effect: the COUNT flag and interrupt are only activated when counting from 1 to 0. The counter is enabled/disabled via the ENABLE bit in CTRL, not through RELOAD.
 
+:::
+
+
 #### SysTick Current Value Register (STCURRENT)
 
 **Register:** `SysTick->VAL` — SysTick Current Value (`0xE000E018`)
 
 The `VAL` register contains the current value of the SysTick counter.
+
+::: details Bit fields
 
 **SysTick VAL Register — Current Counter Value**
 
@@ -196,6 +208,9 @@ The `VAL` register contains the current value of the SysTick counter.
 | 23–0 | CURRENT |
 
 **CURRENT Field (Bits 23:0):** Current counter value. Writing any value clears the counter to zero and clears the `COUNTFLAG` in `CTRL`.
+
+:::
+
 
 #### SysTick Timing Calculation
 
@@ -309,6 +324,8 @@ Every `TIMERx->`*reg* reference below is a `Base + offset` access, the same patt
 
 The `CFG` register selects the timer width (16-bit or 32-bit mode).
 
+::: details Bit fields
+
 **GPTMCFG Register — Timer Width Configuration**
 
 | Bits | Field |
@@ -325,11 +342,16 @@ The `CFG` register selects the timer width (16-bit or 32-bit mode).
 - `0x4`: For a 16/32-bit timer, this value selects the 16-bit timer configuration. For a 32/64-bit wide timer, this value selects the 32-bit timer configuration. The function is controlled by bits 1:0 of **GPTMTAMR** and **GPTMTBMR**.
 - `0x5-0x7`: Reserved
 
+:::
+
+
 #### GPTMTAMR — Timer A Mode Register
 
 **Register:** `TIMERx->TAMR` — GPTM Timer A Mode (`Base + 0x004`)
 
 The `TAMR` register configures the operating mode for Timer A.
+
+::: details Bit fields
 
 **GPTMTAMR Register — Timer A Mode Configuration**
 
@@ -363,11 +385,16 @@ The `TAMR` register configures the operating mode for Timer A.
 
 For this experiment, we will only be using One-Shot and Periodic modes. For more details on other fields, refer to the datasheet.
 
+:::
+
+
 #### GPTMTAILR — Timer A Interval Load Register
 
 **Register:** `TIMERx->TAILR` — GPTM Timer A Interval Load (`Base + 0x028`)
 
 The `TAILR` register sets the start/reload value for Timer A.
+
+::: details Bit fields
 
 **GPTMTAILR Register — Timer A Interval Load Value**
 
@@ -384,11 +411,16 @@ The `TAILR` register sets the start/reload value for Timer A.
 - **16-bit mode**: Only bits \[15:0\] are used (upper 16 bits read as 0, no effect on GPTMTBILR)
 - **64-bit Wide Timer mode**: Contains bits \[31:0\] of the 64-bit count (GPTMTBILR contains bits \[63:32\])
 
+:::
+
+
 #### GPTMTAPR — Timer A Prescaler Register
 
 **Register:** `TIMERx->TAPR` — GPTM Timer A Prescaler (`Base + 0x038`)
 
 The `TAPR` register extends the timer range in 16-bit mode by providing an 8-bit prescaler.
+
+::: details Bit fields
 
 **GPTMTAPR Register — Timer A Prescaler (16-bit mode only)**
 
@@ -404,11 +436,16 @@ The `TAPR` register extends the timer range in 16-bit mode by providing an 8-bit
 - Only used in 16-bit mode; ignored in 32-bit mode
 - Effective divisor: `TAPSR + 1` in down-count mode (in count-up mode it extends the counter range instead)
 
+:::
+
+
 #### GPTMCTL — Timer Control Register
 
 **Register:** `TIMERx->CTL` — GPTM Control (`Base + 0x00C`)
 
 The `CTL` register enables/disables timers and configures their behavior.
+
+::: details Bit fields
 
 **GPTMCTL Register — Timer Enable and Control**
 
@@ -436,11 +473,16 @@ The `CTL` register enables/disables timers and configures their behavior.
 - **Output Trigger Control**: TAOTE (bit 5) and TBOTE (bit 13) enable timers to trigger external peripherals (ADC, other timers, etc.)
 - **Independent Operation**: Each timer can be controlled separately, allowing flexible dual-timer configurations
 
+:::
+
+
 #### GPTMIMR — Interrupt Mask Register
 
 **Register:** `TIMERx->IMR` — GPTM Interrupt Mask (`Base + 0x018`)
 
 The `IMR` register enables or disables (masks/unmasks) timer interrupts.
+
+::: details Bit fields
 
 **GPTMIMR Register — Interrupt Mask**
 
@@ -464,11 +506,16 @@ The `IMR` register enables or disables (masks/unmasks) timer interrupts.
 - **Bit 0 (TATOIM)**: Timer A Timeout Interrupt Mask (0 = masked, 1 = enabled)
 - **Bit 8 (TBTOIM)**: Timer B Timeout Interrupt Mask (0 = masked, 1 = enabled)
 
+:::
+
+
 #### GPTMICR — Interrupt Clear Register
 
 **Register:** `TIMERx->ICR` — GPTM Interrupt Clear (`Base + 0x024`)
 
 Writing ’1’ to a bit in this register clears the corresponding interrupt flag.
+
+::: details Bit fields
 
 **GPTMICR Register — Interrupt Clear**
 
@@ -487,6 +534,9 @@ Writing ’1’ to a bit in this register clears the corresponding interrupt fla
 | 2 | CAECINT |
 | 1 | CAMCINT |
 | 0 | TATOCINT |
+
+:::
+
 
 #### GPTM Timing Calculations
 
@@ -619,16 +669,23 @@ This experiment runs on the TM4C123 LaunchPad. If you haven't made a project yet
 
 The following examples demonstrate SysTick and GPTM configuration and usage.
 
+::: tip Two ways to write the same code
+Each code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, like `GPIOF->IM |= (1U << 4);`, with a comment saying what it is. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier: the tab you pick is used for every block on the page.
+:::
+
 ### Example 1: Millisecond Counter with SysTick Timer
 
 This example configures the SysTick timer to generate interrupts every 100 ms and toggles the green LED (PF3) in the interrupt handler.
 
-<<< @/snippets/timers/systick.c
+::: code-group
+<<< @/snippets/timers/systick.c{c} [Shifts in place]
+<<< @/snippets/timers/systick-defines.c{c} [With #defines]
+:::
 
 **Explanation:**
-- `SysTick->LOAD = TICKS_100MS - 1;` sets the reload value for 100 ms at 50 MHz (`TICKS_100MS` is 5,000,000).
+- `SysTick->LOAD = 5000000 - 1;` sets the reload value for 100 ms at 50 MHz.
 - `SysTick->VAL = 0;` clears the current counter value.
-- `SysTick->CTRL = STCTRL_CLK_SRC | STCTRL_INTEN | STCTRL_ENABLE;` (`0x07`) enables the timer with the processor clock and its interrupt.
+- `SysTick->CTRL = (1U << 2) | (1U << 1) | (1U << 0);` (`0x07`: CLK_SRC, INTEN, ENABLE) enables the timer with the processor clock and its interrupt.
 - `SysTick_Handler()` is called every 100 ms and toggles the LED.
 - `systick_counter` accumulates elapsed time in milliseconds (+100 per interrupt), which can be used for longer timing.
 
@@ -636,16 +693,19 @@ This example configures the SysTick timer to generate interrupts every 100 ms an
 
 This example configures TIMER1 in 16-bit periodic mode with maximum prescaler to achieve the longest possible delay and toggles the blue LED (PF2).
 
-<<< @/snippets/timers/timers.c
+::: code-group
+<<< @/snippets/timers/timers.c{c} [Shifts in place]
+<<< @/snippets/timers/timers-defines.c{c} [With #defines]
+:::
 
 **Explanation:**
-- `SYSCTL->RCGCTIMER |= RCGC_TIMER1;` enables the clock to Timer1, and the `PRTIMER` wait holds until it's ready.
-- `TIMER1->CFG = CFG_16BIT;` (`0x4`) selects 16-bit mode.
-- `TIMER1->TAMR = TAMR_PERIODIC;` (`0x2`) configures periodic mode (count down).
-- `TIMER1->TAPR = TAPR_MAX;` sets the prescaler to its maximum (255, divisor = 256).
-- `TIMER1->TAILR = TAILR_MAX;` writes 65535 (`0xFFFF`, the 16-bit maximum).
+- `SYSCTL->RCGCTIMER |= (1U << 1);` enables the clock to Timer1, and the `PRTIMER` wait holds until it's ready.
+- `TIMER1->CFG = 0x4;` selects 16-bit mode.
+- `TIMER1->TAMR = 0x2;` configures periodic mode (count down).
+- `TIMER1->TAPR = 0xFF;` sets the prescaler to its maximum (255, divisor = 256).
+- `TIMER1->TAILR = 0xFFFF;` writes 65535, the 16-bit maximum.
 - Period: $T = \frac{65536 \times 256}{50{,}000{,}000} \approx 0.335$ seconds.
-- `NVIC->ISER[0] = TIMER1A_IRQ_BIT;` enables the Timer1A interrupt (IRQ 21).
+- `NVIC->ISER[0] = (1U << 21);` enables the Timer1A interrupt (IRQ 21).
 - `TIMER1A_Handler()` toggles the blue LED and clears the interrupt flag.
 
 

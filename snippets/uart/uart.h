@@ -3,9 +3,6 @@
 
 #include "TM4C123.h"
 
-#define U0_RX        (1U << 0)          // PA0
-#define U0_TX        (1U << 1)          // PA1
-
 #define MAX_STR_LEN  50
 
 void UART0_Init(void);

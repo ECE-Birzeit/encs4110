@@ -164,6 +164,8 @@ The TM4C123 UART modules are configured through memory-mapped registers. Key reg
 
 Enables clock for UART modules. Each bit corresponds to a UART module (1 = enable, 0 = disable).
 
+::: details Bit fields
+
 **RCGCUART Register — UART Run Mode Clock Gating Control**
 
 | Bits | Field |
@@ -179,9 +181,14 @@ Enables clock for UART modules. Each bit corresponds to a UART module (1 = enabl
 | 1 | R1 |
 | 0 | R0 |
 
+:::
+
+
 #### UARTCTL — UART Control
 
 Configures UART operation including enable, transmit enable, and receive enable.
+
+::: details Bit fields
 
 **UARTCTL Register — UART Control**
 
@@ -211,9 +218,14 @@ Configures UART operation including enable, transmit enable, and receive enable.
 - **RXE** (bit 9): Receive Enable (1 = enable receiver)
 - **HSE** (bit 5): High-Speed Enable (1 = baud rate clock = SysClk/8, 0 = SysClk/16)
 
+:::
+
+
 #### UARTIBRD — UART Integer Baud-Rate Divisor
 
 Contains the integer part of the baud rate divisor.
+
+::: details Bit fields
 
 **UARTIBRD Register — UART Integer Baud-Rate Divisor**
 
@@ -226,9 +238,14 @@ Contains the integer part of the baud rate divisor.
 
 - **DIVINT**: Integer baud rate divisor (0-65535)
 
+:::
+
+
 #### UARTFBRD — UART Fractional Baud-Rate Divisor
 
 Contains the fractional part of the baud rate divisor.
+
+::: details Bit fields
 
 **UARTFBRD Register — UART Fractional Baud-Rate Divisor**
 
@@ -242,9 +259,14 @@ Contains the fractional part of the baud rate divisor.
 
 - **DIVFRAC**: Fractional baud rate divisor (0-63)
 
+:::
+
+
 #### UARTLCRH — UART Line Control
 
 Configures data format including word length, FIFO enable, parity, and stop bits.
+
+::: details Bit fields
 
 **UARTLCRH Register — UART Line Control**
 
@@ -278,9 +300,14 @@ Configures data format including word length, FIFO enable, parity, and stop bits
 
 Result: `UARTLCRH = 0x70` (0b01110000) — WLEN (bits 6-5) contributes 0x60, FEN (bit 4) adds 0x10.
 
+:::
+
+
 #### UARTCC — UART Clock Configuration
 
 Selects the clock source for UART baud rate generation.
+
+::: details Bit fields
 
 **UARTCC Register — UART Clock Configuration**
 
@@ -298,9 +325,14 @@ Selects the clock source for UART baud rate generation.
 
   - 0x5 = PIOSC (16 MHz internal oscillator)
 
+:::
+
+
 #### UARTFR — UART Flag Register
 
 Contains status flags for transmit/receive operations.
+
+::: details Bit fields
 
 **UARTFR Register — UART Flag Register**
 
@@ -329,9 +361,14 @@ Contains status flags for transmit/receive operations.
 - Before transmitting: Wait while `TXFF = 1` (transmit FIFO full)
 - Before receiving: Wait while `RXFE = 1` (receive FIFO empty)
 
+:::
+
+
 #### UARTDR — UART Data Register
 
 Contains the data to transmit or received data. Reading removes data from RX FIFO; writing adds to TX FIFO.
+
+::: details Bit fields
 
 **UARTDR Register — UART Data Register**
 
@@ -352,6 +389,9 @@ Contains the data to transmit or received data. Reading removes data from RX FIF
 - **BE** (bit 10): Break Error
 - **OE** (bit 11): Overrun Error
 - **DATA** (bits 7-0): Received or Transmit Data
+
+:::
+
 
 ## Configuration Steps
 
@@ -381,17 +421,33 @@ Configuring UART0 on the TM4C123 microcontroller involves two stages.
 ## Example: UART Echo Server
 
 The code is split into three files:
-- `uart.h`: Function prototypes and pin definitions
+- `uart.h`: Function prototypes and the string length
 - `uart.c`: Implementation of UART initialization, read, and write functions
 - `main.c`: Echo server application
 
-::: code-group
-<<< @/snippets/uart/main.c
-<<< @/snippets/uart/uart.c
-<<< @/snippets/uart/uart.h
+::: tip Two ways to write the same code
+Each code block has two tabs with the same program. **Shifts in place** writes each bit where it's used, like `GPIOF->IM |= (1U << 4);`, with a comment saying what it is. **With #defines** names it first, `#define SW1 (1U << 4)`, then writes `GPIOF->IM |= SW1;`. Use whichever you find easier: the tab you pick is used for every block on the page.
 :::
 
-`UART0_Init` initializes the UART0 module. Its register values are named at the top of `uart.c`: `IBRD_115200` and `FBRD_115200` for the divisors, `LCRH_WLEN_8 | LCRH_FEN` for the line format (`0x70`), and `CTL_UARTEN | CTL_TXE | CTL_RXE` to switch it on. `UART0_WriteChar` and `UART0_ReadChar` transmit and receive single characters, and `UART0_WriteString`/`UART0_ReadString` build on them to handle whole lines. The main loop prints a greeting, then echoes back every line it receives, prefixed with `Received: `. To communicate with the microcontroller, use a terminal program on your PC such as [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) to send and receive data over the serial port. Make sure the baud rate and other parameters match the configuration in your code. The following image shows how to set up the serial connection in PuTTY:
+**`main.c`** is the same in both styles:
+
+<<< @/snippets/uart/main.c
+
+**`uart.h`**:
+
+::: code-group
+<<< @/snippets/uart/uart.h{c} [Shifts in place]
+<<< @/snippets/uart/uart-defines.h{c} [With #defines]
+:::
+
+**`uart.c`**:
+
+::: code-group
+<<< @/snippets/uart/uart.c{c} [Shifts in place]
+<<< @/snippets/uart/uart-defines.c{c} [With #defines]
+:::
+
+`UART0_Init` initializes the UART0 module. It writes the divisors 27 and 8 to `IBRD` and `FBRD` for 115200 baud, `(0x3U << 5) | (1U << 4)` (`0x70`: 8 data bits, FIFOs on) to `LCRH`, and `(1U << 0) | (1U << 8) | (1U << 9)` (UARTEN, TXE, RXE) to `CTL` to switch it on. `UART0_WriteChar` and `UART0_ReadChar` transmit and receive single characters, and `UART0_WriteString`/`UART0_ReadString` build on them to handle whole lines. The main loop prints a greeting, then echoes back every line it receives, prefixed with `Received: `. To communicate with the microcontroller, use a terminal program on your PC such as [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) to send and receive data over the serial port. Make sure the baud rate and other parameters match the configuration in your code. The following image shows how to set up the serial connection in PuTTY:
 
 ![PuTTY serial configuration](/putty.png)
 
