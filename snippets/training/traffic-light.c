@@ -2,106 +2,75 @@
 #include "TM4C123.h"
 
 // ============================================================================
-// Provided: the board. You shouldn't need to change anything in this part.
+// Provided
 // ============================================================================
 
-#define RED    (1 << 1)                     // PF1
-#define BLUE   (1 << 2)                     // PF2
-#define GREEN  (1 << 3)                     // PF3
-
-volatile uint32_t ms;                       // Milliseconds since reset: read it, don't write it
-
-void on_press(int button);                  // Yours, below: called once per press, 0 = SW1, 1 = SW2
-
-// Light exactly these LEDs and no others: set_leds(GREEN), set_leds(RED | GREEN), set_leds(0)
-void set_leds(uint32_t leds)
+// Port F: SW1 (PF4) and SW2 (PF0) as inputs with pull-ups. Port D: PD0-PD3 as outputs.
+// (Using PC4-PC7 instead? Change only bits 4-7 of Port C: PC0-PC3 are the debugger's.)
+void PORTS_Config(void)
 {
-	GPIOF->DATA = (GPIOF->DATA & ~0x0E) | (leds & 0x0E);
-}
+	SYSCTL->RCGCGPIO |= (1 << 5) | (1 << 3);        // Clocks to Port F and Port D
+	while ((SYSCTL->PRGPIO & 0x28) != 0x28);
 
-// Buttons, debounced as in the Lab Note "Debouncing with SysTick", Example 2
-const uint32_t pin[2] = { (1 << 4), (1 << 0) };     // SW1 = PF4, SW2 = PF0
-volatile uint32_t up_ms[2];
-
-void GPIOF_Handler(void)
-{
-	for (int b = 0; b < 2; b++)
-		if (GPIOF->MIS & pin[b])
-		{
-			GPIOF->ICR = pin[b];
-			GPIOF->IM &= ~pin[b];           // Ignore this button's bounces until SysTick unmasks it
-			up_ms[b] = 0;
-			on_press(b);
-		}
-}
-
-void SysTick_Handler(void)                  // Every 1 ms
-{
-	ms++;
-	for (int b = 0; b < 2; b++)
-	{
-		if (GPIOF->IM & pin[b])
-			continue;
-		if ((GPIOF->DATA & pin[b]) == 0)
-			up_ms[b] = 0;
-		else if (++up_ms[b] == 20)          // Released and quiet for 20 ms: listen again
-		{
-			GPIOF->ICR = pin[b];
-			GPIOF->IM |= pin[b];
-		}
-	}
-}
-
-void board_init(void)
-{
-	SYSCTL->RCGCGPIO |= (1 << 5);                   // Port F
-	while ((SYSCTL->PRGPIO & (1 << 5)) == 0);
 	GPIOF->LOCK = 0x4C4F434B;                       // Unlock PF0 (SW2)
 	GPIOF->CR  |= (1 << 0);
 	GPIOF->LOCK = 0;
+	GPIOF->DIR &= ~((1 << 4) | (1 << 0));           // SW1, SW2 in
+	GPIOF->PUR |= (1 << 4) | (1 << 0);              // Pull-ups: pressed reads 0
+	GPIOF->DEN |= (1 << 4) | (1 << 0);
 
-	GPIOF->DIR |= 0x0E;                             // LEDs out
-	GPIOF->DIR &= ~((1 << 4) | (1 << 0));           // Buttons in, with pull-ups
-	GPIOF->PUR |= (1 << 4) | (1 << 0);
-	GPIOF->DEN |= 0x0E | (1 << 4) | (1 << 0);
-
-	GPIOF->IS  &= ~((1 << 4) | (1 << 0));           // Falling edge: a press
-	GPIOF->IBE &= ~((1 << 4) | (1 << 0));
-	GPIOF->IEV &= ~((1 << 4) | (1 << 0));
-	GPIOF->ICR  = (1 << 4) | (1 << 0);
-	GPIOF->IM  |= (1 << 4) | (1 << 0);
-	NVIC_EnableIRQ(GPIOF_IRQn);
-
-	SysTick_Config(SystemCoreClock / 1000);         // The 1 ms clock
-	NVIC_SetPriority(SysTick_IRQn, 0);              // Same priority as the buttons
+	GPIOD->DIR |= 0x0F;                             // PD0-PD3 out: the four LEDs
+	GPIOD->DEN |= 0x0F;
 }
 
+// Light exactly these LEDs: PD0 car red, PD1 car yellow, PD2 car green, PD3 walk.
+// show((1 << 2)) is car green only; show(0) is all off.
+void show(uint32_t value)
+{
+	GPIOD->DATA = (GPIOD->DATA & ~0x0F) | (value & 0x0F);
+}
+
+// #region yours
 // ============================================================================
 // Yours
 // ============================================================================
-// #region yours
-// The lights:  green = GREEN,  yellow = RED | GREEN,  red = RED.  Walk signal = BLUE.
-//
-// Write the cycle as a state machine: one state per phase, how long each phase lasts,
-// and which phase comes next. SW1 (the pedestrian button) changes what happens next.
+// The phases, and how long each lasts: your design
 
-
-void on_press(int button)
+void Timer_Config(void)
 {
-	// SW1: a pedestrian wants to cross. What does it change, and when?
-	(void)button;
+	// Timer0A: a periodic tick (every 1 s? 0.5 s? your choice) with its interrupt
+}
+
+void Interrupt_Config(void)
+{
+	// SW1 and SW2: falling-edge interrupts, in Port F and in the NVIC
+}
+
+void TIMER0A_Handler(void)
+{
+	TIMER0->ICR = (1 << 0);
+
+	// One tick: has the current phase lasted long enough? Then the next phase.
+}
+
+void GPIOF_Handler(void)
+{
+	// SW1, the pedestrian button: what does it change, and in which phases?
+}
+
+void SysTick_Handler(void)
+{
+	// A 1 ms tick: the debouncing (see the Lab Note "Debouncing with SysTick")
 }
 
 int main(void)
 {
-	board_init();
+	PORTS_Config();
+	Timer_Config();
+	Interrupt_Config();
 
-	while (1)
+	while (1)                                       // All the work happens in the handlers
 	{
-		uint32_t now = ms;
-
-		// Has the current phase lasted long enough? Then move to the next one.
-		(void)now;
 	}
 }
 // #endregion yours
