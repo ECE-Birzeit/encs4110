@@ -172,7 +172,7 @@ export default withPwa(defineConfig({
     ],
 
     // Built from the pages (see lab.mts): adding an experiment or a setup page is the only step
-    // Extra experiments and Lab Notes (extras.mts) go in their own groups above Downloads
+    // Lab Notes, then Extra Experiments (extras.mts), in their own groups above Downloads
     sidebar: folderGroup(srcDir, folderGroup(srcDir, sidebar(srcDir, {
       downloads: [
           { text: "Keil MDK (uVision5)", link: "https://www.keil.com/demo/eval/arm.htm" },
@@ -197,7 +197,7 @@ export default withPwa(defineConfig({
           { text: "armasm User Guide (directives)", link: "https://developer.arm.com/documentation/dui0473/latest/" },
           { text: "HD44780 LCD Datasheet", link: "https://www.sparkfun.com/datasheets/LCD/HD44780.pdf" },
       ],
-    }), 'extras', 'Extra Experiments'), 'notes', 'Lab Notes'),
+    }), 'notes', 'Lab Notes'), 'extras', 'Extra Experiments'),
 
     outline: { level: [2, 3] },
 

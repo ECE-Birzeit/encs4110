@@ -28,16 +28,6 @@ Follow the experiments in order as they build from processor fundamentals to com
 | 09 | Analog-to-Digital Conversion (ADC) | [Open](./exp9-adc) | <a href="/manual/encs4110_manual.pdf#nameddest=chapter.9" target="_blank">Chapter 9</a> |
 | 10 | UART Serial Communication | [Open](./exp10-uart) | <a href="/manual/encs4110_manual.pdf#nameddest=chapter.10" target="_blank">Chapter 10</a> |
 
-## Extra Experiments
-
-Three more experiments that build on Experiments 6 and 7, in the same shape: two examples and one bigger task. They aren't in the lab manual; each has its own theory PDF.
-
-| Experiment | Builds on | Online Guide | Theory |
-|------------|-----------|--------------|--------|
-| PWM with General-Purpose Timers | Experiment 7 (timers) | [Open](/extras/pwm) | <a href="/extras/encs4110_pwm.pdf" target="_blank">PDF</a> |
-| I2C and Character LCD | Experiments 8 and 9 | [Open](/extras/i2c-lcd) | <a href="/extras/encs4110_i2c-lcd.pdf" target="_blank">PDF</a> |
-| Quadrature Encoder Interface (QEI) | The PWM experiment | [Open](/extras/qei) | <a href="/extras/encs4110_qei.pdf" target="_blank">PDF</a> |
-
 ## Lab Notes
 
 Short notes on techniques that come up in several experiments.
@@ -47,6 +37,16 @@ Short notes on techniques that come up in several experiments.
 - [Interrupts done right](/notes/interrupts): handler names, clearing flags, priorities, short handlers, `volatile`
 - [Non-blocking timing](/notes/non-blocking-timing): several timed jobs at once, without delay loops
 - [Bit operations](/notes/bit-operations): set, clear, toggle, test, fields, and the classic mistakes
+
+## Extra Experiments
+
+Three more experiments that build on Experiments 6 and 7, in the same shape: two examples and one bigger task. They aren't in the lab manual; each has its own theory PDF.
+
+| Experiment | Builds on | Online Guide | Theory |
+|------------|-----------|--------------|--------|
+| PWM with General-Purpose Timers | Experiment 7 (timers) | [Open](/extras/pwm) | <a href="/extras/encs4110_pwm.pdf" target="_blank">PDF</a> |
+| I2C and Character LCD | Experiments 8 and 9 | [Open](/extras/i2c-lcd) | <a href="/extras/encs4110_i2c-lcd.pdf" target="_blank">PDF</a> |
+| Quadrature Encoder Interface (QEI) | The PWM experiment | [Open](/extras/qei) | <a href="/extras/encs4110_qei.pdf" target="_blank">PDF</a> |
 
 ::: tip Lab Manual
 The complete laboratory manual contains the theoretical background, hardware details, experiment objectives, and full procedures.
