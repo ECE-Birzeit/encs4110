@@ -40,15 +40,17 @@ Short notes on techniques that come up in several experiments.
 
 ## Training Assignments
 
-Games and small projects that combine several experiments, for practice in your free time. No starter code: rules, hints, and a checklist.
+Games and small projects that combine several experiments, for practice in your free time. Each has the rules, an open starter program (the board is set up, the rest is yours), stretch goals, hints, and a checklist.
 
 | Assignment | Level | Uses |
 |------------|-------|------|
+| [Electronic dice](/training/dice) | 1 of 4 | Buttons, non-blocking timing |
+| [Traffic light](/training/traffic-light) | 1 of 4 | A state machine with timed phases |
 | [Reaction-time game](/training/reaction-game) | 2 of 4 | Buttons, a one-shot timer, a state machine |
-| [Memory game](/training/simon) | 3 of 4 | Buttons, non-blocking timing, arrays |
-| [Stopwatch with laps](/training/stopwatch) | 3 of 4 | A timer interrupt, the I2C LCD |
-| [Morse code keyer](/training/morse) | 3 of 4 | Press timing, UART both ways |
-| [Combination safe](/training/safe-lock) | 4 of 4 | The rotary encoder, the I2C LCD, PWM |
+| [Tap-tempo metronome](/training/metronome) | 2 of 4 | Timing presses, averaging, a steady beat |
+| [UART command line](/training/command-line) | 2 of 4 | UART both ways, parsing text |
+| [Memory game](/training/simon) | 3 of 4 | Arrays, random numbers, non-blocking timing |
+| [Stopwatch with laps](/training/stopwatch) | 3 of 4 | A timer, the I2C LCD |
 
 ## Extra Experiments
 
