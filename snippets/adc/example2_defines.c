@@ -1,15 +1,15 @@
 #include "TM4C123.h"
 
 // Clocks
-#define RCGC_ADC0       (1U << 0)       // RCGCADC bit for ADC0
+#define RCGC_ADC0       (1 << 0)        // RCGCADC bit for ADC0
 
 // ADC0, sample sequencer 3
-#define SS3             (1U << 3)       // ACTSS, IM, ISC: sequencer 3
+#define SS3             (1 << 3)        // ACTSS, IM, ISC: sequencer 3
 #define EMUX_SS3        0xF000          // EMUX: sequencer 3's trigger field...
 #define EMUX_SS3_ALWAYS 0xF000          // ...0xF: sample continuously
-#define SSCTL_END0      (1U << 1)       // SSCTL3: the first sample is the last
-#define SSCTL_IE0       (1U << 2)       // SSCTL3: interrupt after the first sample
-#define SSCTL_TS0       (1U << 3)       // SSCTL3: sample the temperature sensor
+#define SSCTL_END0      (1 << 1)        // SSCTL3: the first sample is the last
+#define SSCTL_IE0       (1 << 2)        // SSCTL3: interrupt after the first sample
+#define SSCTL_TS0       (1 << 3)        // SSCTL3: sample the temperature sensor
 #define ADC_MASK        0xFFF           // A result is 12 bits
 
 volatile uint32_t adc_value;

@@ -1,19 +1,19 @@
 #include "TM4C123.h"
 
 // Clocks
-#define RCGC_GPIOE    (1U << 4)         // RCGCGPIO bit for Port E (PE3 = AIN0)
-#define RCGC_GPIOF    (1U << 5)         // RCGCGPIO bit for Port F (LED)
-#define RCGC_ADC0     (1U << 0)         // RCGCADC bit for ADC0
+#define RCGC_GPIOE    (1 << 4)          // RCGCGPIO bit for Port E (PE3 = AIN0)
+#define RCGC_GPIOF    (1 << 5)          // RCGCGPIO bit for Port F (LED)
+#define RCGC_ADC0     (1 << 0)          // RCGCADC bit for ADC0
 
 // Pins
-#define AIN0_PIN      (1U << 3)         // PE3
-#define GREEN_LED     (1U << 3)         // PF3
+#define AIN0_PIN      (1 << 3)          // PE3
+#define GREEN_LED     (1 << 3)          // PF3
 
 // ADC0, sample sequencer 3
-#define SS3           (1U << 3)         // ACTSS, PSSI, RIS, ISC, IM: sequencer 3
+#define SS3           (1 << 3)          // ACTSS, PSSI, RIS, ISC, IM: sequencer 3
 #define EMUX_SS3      0xF000            // EMUX: sequencer 3's trigger field (0 = software)
-#define SSCTL_END0    (1U << 1)         // SSCTL3: the first sample is the last
-#define SSCTL_IE0     (1U << 2)         // SSCTL3: set the flag after the first sample
+#define SSCTL_END0    (1 << 1)          // SSCTL3: the first sample is the last
+#define SSCTL_IE0     (1 << 2)          // SSCTL3: set the flag after the first sample
 #define HALF_SCALE    2048              // 12 bits: 0 to 4095, so 2048 is about 1.65 V
 
 volatile uint32_t adc_value;

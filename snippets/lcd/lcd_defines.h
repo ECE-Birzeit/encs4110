@@ -1,13 +1,13 @@
-#ifndef LCD_H
-#define LCD_H
+#ifndef LCD_DEFINES_H
+#define LCD_DEFINES_H
 
 #include "TM4C123.h"
 
 // LCD pins, all on Port B
-#define RS         (1U << 0)            // PB0: 0 = command, 1 = character
-#define RW         (1U << 1)            // PB1: always 0 (write)
-#define EN         (1U << 2)            // PB2: enable, the LCD latches on its falling edge
-#define DATA_MASK  0xF0U                // PB4-PB7: D4-D7
+#define RS         (1 << 0)             // PB0: 0 = command, 1 = character
+#define RW         (1 << 1)             // PB1: always 0 (write)
+#define EN         (1 << 2)             // PB2: enable, the LCD latches on its falling edge
+#define DATA_MASK  0xF0                 // PB4-PB7: D4-D7
 
 // LCD commands (see the command set)
 #define LCD_FUNCTION_4BIT_2LINE  0x28   // 4-bit interface, 2 lines, 5x8 dots

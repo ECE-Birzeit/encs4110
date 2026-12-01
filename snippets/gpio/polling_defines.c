@@ -1,8 +1,8 @@
 #include "TM4C123.h"
 
-#define RCGC_GPIOF   (1U << 5)          // RCGCGPIO bit for Port F
-#define RED_LED      (1U << 1)          // PF1
-#define SW1          (1U << 4)          // PF4: pressed reads 0
+#define RCGC_GPIOF   (1 << 5)           // RCGCGPIO bit for Port F
+#define RED_LED      (1 << 1)           // PF1
+#define SW1          (1 << 4)           // PF4: pressed reads 0
 
 int main(void)
 {

@@ -1,13 +1,13 @@
 #include "TM4C123.h"
 
-#define RCGC_GPIOF    (1U << 5)         // RCGCGPIO bit for Port F
-#define GREEN_LED     (1U << 3)         // PF3
-#define SW1           (1U << 4)         // PF4
-#define SW2           (1U << 0)         // PF0 (locked at reset)
+#define RCGC_GPIOF    (1 << 5)          // RCGCGPIO bit for Port F
+#define GREEN_LED     (1 << 3)          // PF3
+#define SW1           (1 << 4)          // PF4
+#define SW2           (1 << 0)          // PF0 (locked at reset)
 #define SWITCHES      (SW1 | SW2)
 
 #define GPIO_UNLOCK   0x4C4F434B        // "LOCK" in ASCII: written to LOCK to unlock CR
-#define GPIOF_IRQ_BIT (1U << 30)        // Port F is interrupt 30: bit 30 of NVIC ISER0
+#define GPIOF_IRQ_BIT (1 << 30)         // Port F is interrupt 30: bit 30 of NVIC ISER0
 
 int main(void)
 {

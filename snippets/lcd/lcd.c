@@ -6,8 +6,8 @@ void delay_us(int us)
 	SysTick->CTRL = 0;
 	SysTick->LOAD = (SystemCoreClock / 1000000) * us - 1;   // 50 clocks per microsecond
 	SysTick->VAL  = 0;
-	SysTick->CTRL = (1U << 2) | (1U << 0);                  // CLK_SRC, ENABLE: on, no interrupt
-	while ((SysTick->CTRL & (1U << 16)) == 0);              // COUNT: wait until it reaches 0
+	SysTick->CTRL = (1 << 2) | (1 << 0);                    // CLK_SRC, ENABLE: on, no interrupt
+	while ((SysTick->CTRL & (1 << 16)) == 0);               // COUNT: wait until it reaches 0
 	SysTick->CTRL = 0;
 }
 
@@ -21,9 +21,9 @@ void delay_ms(int ms)
 void LCD_EnablePulse(void)
 {
 	delay_us(1);
-	GPIOB->DATA |= (1U << 2);                       // EN (PB2) high
+	GPIOB->DATA |= (1 << 2);                        // EN (PB2) high
 	delay_us(1);
-	GPIOB->DATA &= ~(1U << 2);                      // EN low: the LCD latches the nibble
+	GPIOB->DATA &= ~(1 << 2);                       // EN low: the LCD latches the nibble
 	delay_us(1);
 }
 
@@ -36,8 +36,8 @@ void LCD_SendNibble(unsigned char nibble)
 //====================[ LCD Initialization ]====================
 void LCD_Init(void)
 {
-	SYSCTL->RCGCGPIO |= (1U << 1);                  // Clock to Port B
-	while ((SYSCTL->PRGPIO & (1U << 1)) == 0);      // Wait until it's ready
+	SYSCTL->RCGCGPIO |= (1 << 1);                   // Clock to Port B
+	while ((SYSCTL->PRGPIO & (1 << 1)) == 0);       // Wait until it's ready
 
 	GPIOB->DIR  |= 0xF7;                            // PB0-PB2 (RS, RW, EN) and PB4-PB7 (D4-D7) out
 	GPIOB->DEN  |= 0xF7;
@@ -66,7 +66,7 @@ void LCD_Init(void)
 //====================[ LCD Command/Data API ]====================
 void LCD_Command(unsigned char command)
 {
-	GPIOB->DATA &= ~(1U << 0);                      // RS (PB0) = 0: a command
+	GPIOB->DATA &= ~(1 << 0);                       // RS (PB0) = 0: a command
 	delay_us(1);
 	LCD_SendNibble(command >> 4);                   // Upper nibble
 	LCD_SendNibble(command & 0x0F);                 // Lower nibble
@@ -75,7 +75,7 @@ void LCD_Command(unsigned char command)
 
 void LCD_Data(unsigned char data)
 {
-	GPIOB->DATA |= (1U << 0);                       // RS (PB0) = 1: a character
+	GPIOB->DATA |= (1 << 0);                        // RS (PB0) = 1: a character
 	delay_us(1);
 	LCD_SendNibble(data >> 4);
 	LCD_SendNibble(data & 0x0F);

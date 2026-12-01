@@ -1,13 +1,13 @@
-#include "lcd.h"
+#include "lcd_defines.h"
 
-#define RCGC_GPIOB      (1U << 1)       // RCGCGPIO bit for Port B
+#define RCGC_GPIOB      (1 << 1)        // RCGCGPIO bit for Port B
 #define LCD_PINS        (RS | RW | EN | DATA_MASK)
 
 // SysTick, used here as a busy-wait timer
-#define STCTRL_ENABLE   (1U << 0)       // CTRL: counter on
-#define STCTRL_CLK_SRC  (1U << 2)       // CTRL: count the system clock
-#define STCTRL_COUNT    (1U << 16)      // CTRL: reached 0 since the last read
-#define CYCLES_PER_US   (SystemCoreClock / 1000000U)
+#define STCTRL_ENABLE   (1 << 0)        // CTRL: counter on
+#define STCTRL_CLK_SRC  (1 << 2)        // CTRL: count the system clock
+#define STCTRL_COUNT    (1 << 16)       // CTRL: reached 0 since the last read
+#define CYCLES_PER_US   (SystemCoreClock / 1000000)
 
 //====================[ SysTick Delay Functions ]====================
 void delay_us(int us)
