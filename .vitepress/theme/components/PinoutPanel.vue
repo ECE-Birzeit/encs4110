@@ -3,18 +3,30 @@
 // the top and bottom views of each board. JumpToProcedure.vue's "Pinout" button opens the same
 // sheet (both share ../pinout.ts). The full page with tables is /setup/pinout.
 // Same component on every lab site that has a pinout page; the site passes its boards, whose
-// drawings are /images/pinout/<key>-top.svg and <key>-bottom.svg, `width` px wide.
+// drawings are /images/pinout/<key>-top.svg and <key>-bottom.svg, `width` px wide. A site whose
+// drawings are not top/bottom views passes its own `views` (and `ext` for other image types):
+// the files are then /images/pinout/<key>-<view>.<ext>. A page with `pinout: false` in its
+// frontmatter (an experiment with no board, say) gets no floating button.
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute, withBase } from 'vitepress'
+import { useData, useRoute, withBase } from 'vitepress'
 import { pinoutOpen } from '../pinout'
 
-const props = defineProps<{ boards: { key: string; label: string }[]; width: number }>()
+type View = { key: string; label: string; hint: string }
+const props = withDefaults(defineProps<{ boards: { key: string; label: string }[]; width: number; views?: View[]; ext?: string }>(), {
+  views: () => [
+    { key: 'top', label: 'Top', hint: 'top view: the board the right way up.' },
+    { key: 'bottom', label: 'Bottom', hint: 'bottom view: the board flipped left-to-right.' },
+  ],
+  ext: 'svg',
+})
 const route = useRoute()
-const onExperiment = computed(() => /\/(experiments|preview)\/exp\d+-/.test(route.path))
-const view = ref<'top' | 'bottom'>('top')
+const { frontmatter } = useData()
+const onExperiment = computed(() => /\/(experiments|preview)\/exp\d+-/.test(route.path) && frontmatter.value.pinout !== false)
+const view = ref(props.views[0].key)
+const viewInfo = computed(() => props.views.find((v) => v.key === view.value) ?? props.views[0])
 const board = ref(props.boards[0].key)
 const zoomed = ref(false)
-const src = computed(() => withBase(`/images/pinout/${board.value}-${view.value}.svg`))
+const src = computed(() => withBase(`/images/pinout/${board.value}-${view.value}.${props.ext}`))
 const boardLabel = computed(() => props.boards.find((b) => b.key === board.value)?.label ?? '')
 
 // Remember the reader's board between pages (a convenience: it can fail in private windows)
@@ -75,9 +87,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           <div v-if="boards.length > 1" class="pinout-views" role="group" aria-label="Board">
             <button v-for="b in boards" :key="b.key" type="button" :aria-pressed="board === b.key" @click="pick(b.key)">{{ b.label }}</button>
           </div>
-          <div class="pinout-views" role="group" aria-label="View">
-            <button type="button" :aria-pressed="view === 'top'" @click="view = 'top'">Top</button>
-            <button type="button" :aria-pressed="view === 'bottom'" @click="view = 'bottom'">Bottom</button>
+          <div v-if="views.length > 1" class="pinout-views" role="group" aria-label="View">
+            <button v-for="v in views" :key="v.key" type="button" :aria-pressed="view === v.key" @click="view = v.key">{{ v.label }}</button>
           </div>
           <button type="button" class="pinout-text-btn" :aria-pressed="zoomed" @click="zoomed = !zoomed">{{ zoomed ? 'Fit' : 'Zoom' }}</button>
           <a class="pinout-text-btn" :href="withBase('/setup/pinout')" @click="close">Full page</a>
@@ -86,9 +97,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           </button>
         </header>
         <div class="pinout-body" :class="{ zoomed }">
-          <img :src="src" :alt="`${boardLabel} header pinout, ${view} view`" :style="zoomed ? { width: width + 'px' } : undefined" @click="zoomed = !zoomed" />
+          <img :src="src" :alt="`${boardLabel} pinout, ${viewInfo.hint}`" :style="zoomed ? { width: width + 'px' } : undefined" @click="zoomed = !zoomed" />
         </div>
-        <p class="pinout-hint">{{ boardLabel }}, {{ view === 'top' ? 'top view: the board the right way up.' : 'bottom view: the board flipped left-to-right.' }} Click the drawing to zoom.</p>
+        <p class="pinout-hint">{{ boardLabel }}, {{ viewInfo.hint }} Click the drawing to zoom.</p>
       </div>
     </div>
   </Teleport>
