@@ -22,217 +22,22 @@ This experiment introduces program flow control on the ARM Cortex-M4 processor. 
 
 ## Background
 
-### Flow Control
+::: tip What you need for the lab
+The short version of the theory. The full background, with the condition code table and how branch offsets are encoded, is in [Chapter 3 of the lab manual (PDF)](/manual/encs4110_manual.pdf#nameddest=chapter.3).
 
-Flow control instructions alter the sequential execution of instructions by changing the program counter (PC). These instructions enable the implementation of conditional statements, loops, and procedure calls that are fundamental to structured programming.
-
-#### Condition Evaluation
-
-Before implementing control flow, we must understand how to evaluate conditions and set processor flags. ARM provides dedicated instructions for comparing values and testing bit patterns that update the condition flags without storing results.
-
-| **Instr.** | **Syntax** | **Description / Usage** |
-|:---|:---|:---|
-| CMP | `CMP Rn, Operand2` | Compare `Rn` with `Operand2` (`Rn - Operand2`); updates flags (Z, N, C, V). |
-| CMN | `CMN Rn, Operand2` | Compare negative: computes `Rn + Operand2` and sets flags as if by `ADD`, i.e. tests whether `Rn == -Operand2`. |
-| TST | `TST Rn, Operand2` | Logical AND test (`Rn AND Operand2`); sets Z if all tested bits are 0. |
-| TEQ | `TEQ Rn, Operand2` | Logical XOR test (`Rn EOR Operand2`); sets Z if operands are equal. |
-
-*ARM Cortex-M4 Compare and Test Instructions*
-
-**Usage Notes:**
-- These instructions only affect the condition flags (N, Z, C, V) — they do not store a result.
-- `CMP`/`CMN` are arithmetic comparisons; `TST`/`TEQ` are logical bitwise comparisons.
-- Many data-processing instructions can update flags by appending `S` (e.g., `ADDS`, `SUBS`).
-- Common use: immediately followed by conditional branches such as `BEQ`, `BNE`, `BGT`, etc.
-
-**Examples:**
-```asm
-CMP     R0, #10          ; Compare R0 with 10
-    BLT     LessThan10       ; Branch if R0 < 10
-    BGE     GreaterOrEqual   ; Otherwise, R0 >= 10
-```
-
-```asm
-MOV     R1, #0x12        ; R1 = 0001 0010b
-    TST     R1, #0x10        ; Test if bit 4 is set
-    BEQ     BitClear         ; Branch if bit 4 = 0 (Z=1)
-    BNE     BitSet           ; Branch if bit 4 = 1 (Z=0)
-```
-
-```asm
-MOV     R2, #0x55
-    MOV     R3, #0x55
-    TEQ     R2, R3           ; XOR -> result 0, sets Z=1
-    BEQ     ValuesEqual      ; Branch if equal
-```
-
-#### Conditional Branching
-
-Branch instructions are the primary mechanism for implementing flow control in ARM assembly. They modify the program counter to jump to different parts of the code based on conditions or unconditionally.
-
-| **Instr.** | **Syntax** | **Description / Usage** |
-|:---|:---|:---|
-| B | `B label` | Unconditional branch to `label` (always jumps) |
-| B`<cond>` | `B<cond> label` | Conditional branch based on flags |
-| BL | `BL label` | Branch with link: calls a subroutine, storing return address in `LR`. Procedures are covered in Experiment 4. |
-| BX | `BX Rm` | Branch to address in register, often `BX LR` to return from a subroutine. |
-| CBZ | `CBZ Rn, label` | Branch if `Rn == 0`. Example: `CBZ R0, Done`. |
-| CBNZ | `CBNZ Rn, label` | Branch if `Rn != 0`. Example: loop until counter reaches zero. |
-
-*ARM Cortex-M4 Branch Instructions*
-
-##### `CBZ/CBNZ`
-
-instructions have specific constraints:
-
-- **Register**: operand must be a low register `R0--R7`.
-- **Range**: branch is *forward-only*; the destination must be within 0–126 bytes after the instruction.
-- **Flags**: does not update condition flags (`N, Z, C, V`).
-
-For backward or longer jumps, use `CMP`/`TST` with conditional branches (`BEQ`, `BNE`, `BGT`, …).
-
-#### Conditional Execution
-
-ARM assembly supports conditional execution, where most instructions can be conditionally executed based on the current state of the condition flags. This feature allows for efficient implementation of conditional statements without explicit branching.
-
-**Conditional Instruction Format:**
-Most ARM instructions can be made conditional by appending a condition code suffix:
-$$
-\texttt{OPCODE\{<cond>\} Rd, Rn, Operand2}
-$$
-
-**Examples:**
-- `ADDEQ R0, R1, R2` — Add only if equal (Z=1)
-- `MOVNE R3, #10` — Move only if not equal (Z=0)
-- `SUBGT R4, R4, #1` — Subtract only if greater than (signed)
-
-**Advantages of Conditional Execution:**
-- **Performance**: Eliminates branch instructions for simple conditional operations
-- **Code density**: Reduces the number of instructions needed
-- **Atomic operations**: Multiple related conditional operations can be grouped
-
-**The IT block:**
-Cortex-M4 executes only Thumb-2 code, where a condition suffix on a non-branch instruction (`MOVGT`, `ADDEQ`, …) is valid only inside an `IT` (If-Then) block. `IT` makes the next one to four instructions conditional: each one is marked `T` (execute if the condition holds) or `E` (execute if it does not), and every instruction in the block must carry the matching condition suffix.
-
-```asm
-CMP     R3, R2
-    ITE     GT               ; next 2 instructions: Then, Else
-    MOVGT   R2, R3           ; executes if R3 > R2
-    MOVLE   R4, #0           ; executes otherwise
-```
-
-If you write a conditional instruction without an `IT`, the Keil assembler normally inserts one for you. Look for it in the Disassembly window when you single-step Example 1 below. Conditional *branches* (`BEQ`, `BGT`, …) are encoded differently and never need an `IT`.
-
-#### How Branch Instructions Work
-
-Branch instructions change the flow of execution by modifying the Program Counter (`PC`). When a branch is executed, the instruction encodes an *offset* which is added to the current value of the `PC`.
-
-**Offset calculation:**
-The branch instruction contains a signed immediate value (positive or negative). The processor adds this offset (aligned to halfword boundaries) to the current `PC`.
-
-- A *positive offset* causes a **forward branch** (jump to a higher memory address, later in the program).
-- A *negative offset* causes a **backward branch** (jump to a lower memory address, earlier in the program).
-
-**Example:**
-Suppose a branch instruction is located at address `0x100`, and the assembler encodes an immediate offset of `-0x08`. The effective target address will be:
-$$
-0x100 + 4 + (-0x08) = 0xFC
-$$
-This means the processor jumps **backward** to an earlier instruction. Such negative offsets are typically used to implement loops (e.g., repeat until zero).
-
-#### Condition Codes
-
-Conditional branches use condition codes that test the processor status flags (N, Z, C, V) set by previous instructions. These enable implementing high-level constructs like if-statements and loops.
-
-| **Cond.** | **Meaning** | **Description** |
-|:---|:---|:---|
-| EQ | Equal | Execute if $Z=1$. |
-| NE | Not equal | Execute if $Z=0$. |
-| CS/HS | Carry set / Unsigned higher or same | Execute if $C=1$. |
-| CC/LO | Carry clear / Unsigned lower | Execute if $C=0$. |
-| MI | Minus (negative) | Execute if $N=1$. |
-| PL | Plus (non-negative) | Execute if $N=0$. |
-| VS | Overflow set | Execute if $V=1$. |
-| VC | Overflow clear | Execute if $V=0$. |
-| HI | Unsigned higher | Execute if $C=1$ *and* $Z=0$. |
-| LS | Unsigned lower or same | Execute if $C=0$ *or* $Z=1$. |
-| GE | Greater or equal (signed) | Execute if $N=V$. |
-| LT | Less than (signed) | Execute if $N\neq V$. |
-| GT | Greater than (signed) | Execute if $Z=0$ *and* $N=V$. |
-| LE | Less or equal (signed) | Execute if $Z=1$ *or* $N\neq V$. |
-| AL | Always | Always execute (default if no condition). |
-| NV | Never | Reserved / do not use. |
-
-*Common ARM Condition Codes*
-
-### Loop Patterns
-
-Loops are fundamental control structures that repeat a block of code based on conditions. ARM assembly implements loops using combinations of compare instructions, conditional branches, and counters.
-
-#### For Loop Structure
-
-A typical for loop has the structure: initialization, condition check, body execution, and increment/decrement. This type of loop executes a known number of times.
-
-```asm
-AREA M_DATA, DATA, READONLY
-array   DCD 10, 20, 30, 40, 50   ; array of 5 integers
-length  EQU 5                    ; number of elements (; just a constant, no memory)
-```
-
-```asm
-; Initialization
-        MOV     R0, #0                  ; i = 0
-        MOV     R1, #0                  ; sum = 0
-        LDR     R3, =array              ; load base address of array into R3
-
-for_start
-        ; Condition check
-        CMP     R0, #length             ; compare i with length
-        BGE     for_end                 ; if i >= length, exit loop
-
-        ; Loop body: scaled register-offset addressing: effective address
-        ; is Rn + (Rm shifted), here R3 + (R0 * 4); this is a distinct
-        ; addressing mode from the plain register-offset form covered in
-        ; Experiment 2's addressing-modes table
-        LDR     R2, [R3, R0, LSL #2]    ; load array[i]; EA: R3 + (R0 * 4)
-        ADD     R1, R1, R2              ; sum += array[i]
-
-        ; Increment
-        ADD     R0, R0, #1              ; i++
-        B       for_start               ; repeat
-
-for_end
-```
-
-#### While Loop Structure
-
-While loops check the condition before executing the loop body, potentially executing zero times if the initial condition is false. This type of loop is useful when the number of iterations is not known in advance and depends on dynamic conditions.
-
-```asm
-AREA M_DATA, DATA, READONLY
-mystring DCB "Hello World!", 0    ; null-terminated string
-```
-
-**Note:**
-`0` and `'0'` are two different values, as the former is actually zero, while the latter is the ASCII code for the character ’0’ (which is 48 in decimal).
-
-```asm
-; Intialization
-    LDR     R0, =mystring   ; pointer to string
-    MOV     R1, #0          ; character count = 0
-
-while_start
-                            ; Condition check
-    LDRB    R2, [R0], #1    ; load current character and post-increment pointer
-    CMP     R2, #0          ; check for null terminator
-    BEQ     while_end       ; if zero, exit loop
-    
-                            ; Loop body - do something with R2
-
-    
-    B       while_start     ; repeat
-while_end
-```
+- **Compare and test** set the flags and store nothing:
+  - `CMP Rn, x` works out `Rn - x`; `CMN` works out `Rn + x`.
+  - `TST Rn, mask` sets Z when every masked bit is 0; `TEQ` sets Z when the two values are equal.
+- **Branches:** `B label` always jumps. `B<cond> label` jumps only if the condition holds. `CBZ`/`CBNZ Rn, label` jump if Rn is zero / not zero, but only forward, only a short way, and only with R0 to R7.
+- **Signed or unsigned:** pick the condition that matches your data.
+  - Equal: `EQ`, `NE`.
+  - Signed: `GT`, `GE`, `LT`, `LE`.
+  - Unsigned: `HI`, `HS`, `LO`, `LS`.
+  - `-1` is the smallest signed value but the largest unsigned one (`0xFFFFFFFF`).
+- **Conditional execution:** most instructions take a condition too (`MOVGT`, `ADDEQ`), which saves a short branch. On the Cortex-M4 these sit inside an `IT` block, and Keil adds the `IT` for you.
+- **For loop:** start a counter, then `CMP` it with the length and exit with `BGE`. Run the body, add 1, and `B` back to the compare. Word `i` of an array is `[R0, R1, LSL #2]`.
+- **While loop over a string:** `LDRB R2, [R0], #1` reads a character and moves the pointer on. Stop at the `0` byte. `0` and `'0'` (48) are different values.
+:::
 
 ## Examples
 
@@ -241,29 +46,105 @@ This experiment is written in assembly and runs in Keil's simulator. If you have
 :::
 
 ### Example 1: Find Maximum Element in Array
-This example demonstrates how to find the maximum element in an array using a standard for loop structure.
+This example finds the largest element of a signed array with a for loop and stores it in `MAXRES`.
 
-<<< @/snippets/assembly/exp3/example1.asm
+::: code-group
+<<< @/snippets/assembly/exp3/example1.asm{asm} [main.s]
+:::
 
-**Check:** Verify that the maximum element is correctly identified and stored in `MAXRES`.
+::: details Code explanation
+**Step 1: Start with the first element**
 
-::: info IT blocks
-`MOVGT` is a conditional non-branch instruction, which Thumb-2 only allows inside an `IT` (If-Then) block. The Keil assembler normally inserts the `IT` for you. Look for it in the Disassembly window when you single-step this example.
+```asm
+LDR     R0, =ARR
+MOV     R1, #0
+LDR     R2, [R0]
+```
+
+R0 points at the array, R1 is the index `i`, and R2, the maximum so far, starts as `ARR[0]`.
+
+**Step 2: The loop test**
+
+```asm
+for_start
+        CMP     R1, #LEN
+        BGE     for_end
+```
+
+`CMP` works out `i - LEN` and sets the flags. `BGE` leaves the loop once `i` reaches `LEN`. `LEN` is an `EQU` constant, so it costs no memory.
+
+**Step 3: The body**
+
+```asm
+LDR     R3, [R0, R1, LSL #2]
+CMP     R3, R2
+MOVGT   R2, R3
+ADD     R1, R1, #1
+B       for_start
+```
+
+`LSL #2` turns the index into a byte offset (`i * 4`), so R3 = `ARR[i]`. `MOVGT` copies it into R2 only when it is greater, as a signed number, with no branch. `MOVGT` needs an `IT` block, and Keil inserts one: look for `IT GT` in the Disassembly window. Then `i` goes up by one and the loop repeats.
+
+**Step 4: Store the result**
+
+```asm
+for_end
+        LDR     R4, =MAXRES
+        STR     R2, [R4]
+```
+
+The maximum goes to `MAXRES` in RAM, where a Memory window shows it. For this array it is 30. Because the test is signed, -5 is never taken for a large value.
 :::
 
 ### Example 2: Count Uppercase Letters in String
-This example demonstrates how to process a null-terminated string and count the number of uppercase letters (A-Z) using a while-loop structure.
+This example walks a null-terminated string with a while loop and counts the letters from `A` to `Z`.
 
-<<< @/snippets/assembly/exp3/example2.asm
+::: code-group
+<<< @/snippets/assembly/exp3/example2.asm{asm} [main.s]
+:::
 
-**Check:** Verify that the program correctly counts the uppercase letters and stores the result in `UPPERCOUNT`.
+::: details Code explanation
+**Step 1: Read one character and stop at the end**
 
+```asm
+        LDR     R0, =MYSTR
+        MOV     R1, #0
+while_next
+        LDRB    R2, [R0], #1
+        CBZ     R2, while_end
+```
+
+`LDRB` with post-indexing reads one byte and moves the pointer on to the next. `CBZ` leaves the loop at the `0` byte that ends the string. R1 is the count.
+
+**Step 2: Is it between `A` and `Z`?**
+
+```asm
+CMP     R2, #'A'
+BLT     while_next
+CMP     R2, #'Z'
+BGT     while_next
+```
+
+`#'A'` is the character's ASCII code, 65. A character below `A` or above `Z` skips straight back to read the next one.
+
+**Step 3: Count it, then go round again**
+
+```asm
+        ADD     R1, R1, #1
+        B       while_next
+while_end
+        LDR     R3, =UPPERCOUNT
+        STR     R1, [R3]
+```
+
+Only uppercase letters reach the `ADD`. After the loop the count is stored in `UPPERCOUNT`: 5 for `"Hello ARM World!"`.
+:::
 
 <Checklist id="examples" title="Examples checklist">
 
-- After Example 1, does `MAXRES` hold the largest element of the array?
+- After Example 1, does `MAXRES` hold 30, the largest element of the array?
 - Did you find the `IT` instruction the assembler added before `MOVGT`, in the Disassembly window?
-- After Example 2, does `UPPERCOUNT` hold the number of uppercase letters?
+- After Example 2, does `UPPERCOUNT` hold 5, the number of uppercase letters?
 - Can you say how Example 1's for loop and Example 2's while loop decide when to stop?
 
 </Checklist>

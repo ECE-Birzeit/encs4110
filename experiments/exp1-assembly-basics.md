@@ -22,144 +22,90 @@ This experiment introduces ARM Cortex-M4 assembly programming fundamentals, incl
 
 ## Background
 
-### Cortex-M4 Architecture
+::: tip What you need for the lab
+The short version of the theory. The full background, with the memory map and every directive, is in [Chapter 1 of the lab manual (PDF)](/manual/encs4110_manual.pdf#nameddest=chapter.1).
 
-#### Registers Overview
+- **Registers:** R0 to R12 are general purpose. SP (R13) is the stack pointer, LR (R14) holds return addresses, PC (R15) points at the next instruction. All are 32 bits. xPSR holds the flags N, Z, C and V.
+- **Program shape:** every program has a vector table (`__Vectors`: the initial SP, then the address of `Reset_Handler`), a code area with `ENTRY`, and a `STOP B STOP` loop at the end. The template is in the [Assembly Project](/setup/assembly-project) guide. Labels start in the first column; instructions and directives are indented.
+- **Loading constants:**
+  - `MOV` takes a small or 16-bit value.
+  - `MOVT` writes the upper 16 bits and keeps the lower 16.
+  - `MOV32` (a pseudo-instruction, becomes `MOVW` + `MOVT`) and `LDR Rd, =value` load any 32-bit value.
+- **Flags change only with the `S` suffix** (`ADDS`, `SUBS`). `ADD` and `SUB` leave them alone.
+  - **Z** = 1 when the result is 0. **N** = bit 31 of the result.
+  - **C** on an add: carry out of bit 31. On a subtract: 1 when no borrow was needed (`Rn` ≥ `Op2`, unsigned).
+  - **V** (signed overflow): two operands of the same sign give a result of the opposite sign.
+- **Memory:** flash at `0x00000000`, SRAM at `0x20000000`, peripherals at `0x40000000`. `READWRITE` data is not initialized in these projects: reserve it with `SPACE` and write it before reading. Constants go in a `READONLY` area.
+:::
 
-The Cortex-M4 architecture includes a set of general-purpose registers (R0-R12), a stack pointer (SP), a link register (LR), a program counter (PC), and a program status register (xPSR), all of which are 32-bit registers. The general-purpose registers are used for data manipulation and temporary storage during program execution. The SP is used to manage the call stack, while the LR holds the return address for function calls. The PC points to the next instruction to be executed, and the xPSR contains flags and status information about the processor state.
-
-##### Program Status Register (xPSR)
-
-holds the current state of the processor, including condition flags (Negative, Zero, Carry, Overflow), interrupt status, and execution state. These flags are updated based on the results of arithmetic and logical operations, allowing for conditional branching and decision-making in programs.
-
-##### How the flags are set
-
-For an `S`-suffixed instruction such as `ADDS`/`SUBS`: **Z** is set when the result is exactly zero; **N** mirrors the sign (bit 31) of the result; for **addition**, **V** (signed overflow) is set when two operands of the *same* sign produce a result of the *opposite* sign (e.g., adding two large positive numbers wraps into a negative result), and **C** is set on an unsigned carry out of bit 31; for **subtraction**, `SUBS Rd, Rn, Op2` is computed as `Rn + (~Op2) + 1`, so **C** is set when *no borrow* was needed (i.e. `Rn` ≥ `Op2` unsigned) and cleared when a borrow occurred. Example 1 below asks you to predict exactly these outcomes.
-
-#### Memory Mapping
-
-The Cortex-M4 uses a flat memory model, where all memory locations are accessible through a single address space. This model simplifies programming and allows for efficient access to data and instructions. The memory is divided into several regions, including code memory (for storing instructions), data memory (for storing variables), and peripheral memory (for interfacing with hardware components). The architecture supports both little-endian and big-endian data formats, with little-endian being the default.
-
-| **Region** | **Address Range** | **Description** |
-|:---|:---|:---|
-| Code | `0x00000000`–`0x1FFFFFFF` | Flash memory for program code |
-| SRAM | `0x20000000`–`0x3FFFFFFF` | On-chip static RAM for data |
-| Peripheral | `0x40000000`–`0x5FFFFFFF` | Memory-mapped peripheral registers |
-| External RAM | `0x60000000`–`0x9FFFFFFF` | External RAM (if implemented) |
-| External Device | `0xA0000000`–`0xDFFFFFFF` | External devices/memory (if implemented) |
-| Private Peripheral Bus | `0xE0000000`–`0xE00FFFFF` | Cortex-M4 internal peripherals (NVIC, SysTick, MPU, SCB) |
-| System | `0xE0100000`–`0xFFFFFFFF` | System region (reserved/system-level) |
-
-*Cortex-M4 Memory Regions (ARMv7-M)*
-
-### Assembly Language Basics
-
-Assembly language is a low-level programming language that provides a direct correspondence between human-readable instructions and the machine code executed by the processor. Each instruction encodes a specific operation, such as moving data, performing arithmetic or logic, or altering control flow. Because it maps so closely to hardware, assembly allows precise control of system resources and is commonly used in performance-critical routines or when direct access to hardware is required.
-
-Assembly programs are typically composed of three main elements: *instructions*, *directives*, and *labels*.
-
-##### Instructions
-
-Instructions are the executable commands that the CPU carries out; each one directly translates to one or more machine code opcodes and determines the actual behavior of the program. See *Instruction Set Overview* below for the main categories, with examples.
-
-##### Directives
-
-Directives are commands to the assembler that guide how source code is translated into machine code but do not generate instructions themselves. Common examples include `AREA` (define a code or data section), `ALIGN` (align data to memory boundaries), `DCD` (allocate and initialize a word of storage), and `EXPORT` (export a symbol for linking). Directives organize program layout, control memory allocation, and manage symbol visibility.
-
-##### Labels
-
-Labels are symbolic names that mark specific locations in code or data. They act as targets for jumps and branches or as references for data access. Labels improve program readability and maintainability by avoiding hard-coded addresses. For instance, a label like `loop_start` can be used as the destination of a branch instruction, and the assembler automatically computes the correct relative address.
-
-#### Instruction Set Overview
-
-The ARM Cortex-M4 instruction set is a subset of the ARMv7-M architecture, designed for efficient execution in embedded systems. It includes a variety of instructions for data processing, memory access, and control flow. Key categories of instructions include:
-
-- **Data Processing Instructions**: These include arithmetic operations (e.g., `ADD`, `SUB`), logical operations (e.g., `AND`, `ORR`), and data movement instructions (e.g., `MOV`, `MVN`).
-- **Load and Store Instructions**: Instructions like `LDR` (load register) and `STR` (store register) are used to transfer data between registers and memory.
-- **Branch Instructions**: Control flow is managed using branch instructions such as `B` (branch), `BL` (branch with link), and conditional branches like `BEQ` (branch if equal).
-- **Special Instructions**: These include instructions for system control, such as `NOP` (no operation), `WFI` (wait for interrupt), and instructions for manipulating the stack and handling exceptions.
-
-#### General Instruction Format
-
-Assembly source lines generally follow this shape:
-
-$$
-\texttt{[label]} \quad \texttt{OPCODE\{<cond>\}\{S\}} \quad \texttt{operands} \quad \texttt{; comment}
-$$
-
-where curly braces `{}` denote optional components, and:
-
-- `label`: optional symbolic name marking the current address.
-- `OPCODE`: instruction mnemonic (e.g., `ADD`, `MOV`, `B`).
-- `<cond>`: optional condition code (e.g., `EQ`, `NE`, `LT`, `GE`) that predicates execution.
-- `S`: optional suffix indicating whether to update the condition flags (e.g., `ADDS`).
-- `operands`: registers, immediates, or memory operands (e.g., `R0, R1, #1` or `[R2]`).
-- Anything after a semicolon (`;`) is a comment ignored by the assembler.
-
-```asm
-loop_start   ADDS   R0, R0, #1      ; R0 = R0 + 1, update flags (N,Z,C,V)
-```
-
-### Basic Program Template (Boilerplate)
-
-The minimal skeleton below shows a valid vector table in a `READONLY` `RESET` area, a `READWRITE` data area for variables, and a code area with the `Reset_Handler` entry point.
-
-```asm
-AREA    RESET, CODE, READONLY     ; Vector table lives in read-only code
-        EXPORT  __Vectors                 ; Make symbol visible to the linker
-__Vectors
-        DCD     0x20001000                ; Initial SP value (top of stack in SRAM)
-        DCD     Reset_Handler             ; Reset vector: entry address
-        ALIGN        
-        ; -------------------- Read-Write Data --------------------
-        AREA    M_DATA, DATA, READWRITE   ; Variables go here (RAM)
-        EXPORT  COUNT                     ; Export if referenced by other modules
-COUNT   SPACE   4                         ; RW variable (word), not initialized
-BUF     SPACE   16                        ; Uninitialized RW buffer (16 bytes)
-        ALIGN        
-        ; -------------------- Application Code -------------------
-        AREA    MYCODE, CODE, READONLY
-        ENTRY
-        EXPORT  Reset_Handler
-Reset_Handler
-        ; Example: COUNT++ and store to BUF[0]
-        LDR     R0, =COUNT                ; R0 <- &COUNT
-        MOV     R1, #0                    ; RAM starts with unknown contents,
-        STR     R1, [R0]                  ; so set COUNT = 0 before using it
-        LDR     R1, [R0]                  ; R1 <- COUNT
-        ADDS    R1, R1, #1                ; R1 = R1 + 1 (update flags)
-        STR     R1, [R0]                  ; COUNT <- R1        
-        LDR     R2, =BUF                  ; R2 <- &BUF
-        STRB    R1, [R2]                  ; BUF[0] <- (low byte of R1)
-STOP    B       STOP                      ; Stay here forever
-        END
-```
-
-##### What each directive does
-
-- `AREA <name>, CODE|DATA, READONLY|READWRITE`: defines a section. Put the vector table and program text in `CODE, READONLY`; put variables in `DATA, READWRITE`.
-- `EXPORT <symbol>`: makes a label visible to the linker/other modules.
-- `DCD, DCW, DCB <values>`: allocate and initialize words, halfwords, or bytes.
-- `SPACE <n>`: reserve *n* bytes of uninitialized storage in RAM.
-- `ALIGN`: align to a suitable boundary (commonly 4 bytes for words).
-- `ENTRY`: mark the entry point of the image for the toolchain.
-- `END`: end of source file.
-
-##### Notes
-
-- The first two words in `__Vectors` must be the initial stack pointer value and the address of `Reset_Handler`.
-- The assembler/linker places sections in appropriate memory regions based on the target device and linker script.
-- Labels must start at the beginning of the line (no indentation), while instructions and directives should be indented for proper assembly.
-- `READWRITE` data is **not initialized** in this lab’s projects. Initial values for RAM have to be copied from flash by startup code before `Reset_Handler` runs, and these projects have no such copy step. So a `DCD`/`DCB` value in a `READWRITE` area is *not* what RAM holds at run time; reserve RAM with `SPACE` and always write a variable before reading it (as `Reset_Handler` does with `COUNT` above). Constants, strings, and lookup tables with fixed values belong in a `READONLY` area, where their initial values are part of the program image.
-
-## Example 1: Simple Arithmetic Operations and Flag Manipulation
+## Example: Simple Arithmetic Operations and Flag Manipulation
 
 ::: info Setting up the project
 This experiment is written in assembly and runs in Keil's simulator. If you haven't made a project yet, follow the [Assembly Project](/setup/assembly-project) guide first.
 :::
-The following example demonstrates basic arithmetic operations, flag manipulation.
 
-<<< @/snippets/assembly/exp1/example1.asm
+This example loads constants in four different ways, then adds and subtracts with and without the `S` suffix. Single-step it with the Registers window open and replace every `?` in the comments with what you see.
+
+::: code-group
+<<< @/snippets/assembly/exp1/example1.asm{asm} [main.s]
+:::
+
+::: details Code explanation
+**Step 1: Small and 16-bit constants**
+
+```asm
+MOV     R2, #0x01
+MOV     R5, #0x3210
+MOVT    R5, #0x7654
+```
+
+`MOV` fits a constant into the instruction itself. `MOV R5, #0x3210` sets the lower half of R5 and clears the upper half. `MOVT` then writes `0x7654` into the upper half without touching the lower one, so R5 ends up as `0x76543210`.
+
+**Step 2: Full 32-bit constants**
+
+```asm
+MOV32   R6, #0x87654321
+LDR     R7, =0x87654321
+```
+
+Both lines give the same value. `MOV32` is not a real instruction: the assembler turns it into `MOVW` and `MOVT`. `LDR R7, =...` stores the constant in a literal pool next to the code and loads it from there. Compare the two in the Disassembly window.
+
+**Step 3: Add without and with flags**
+
+```asm
+MOV     R2, #0x02
+MOV     R3, #0x03
+ADD     R1, R2, R3
+MOV32   R3, #0xFFFFFFFF
+ADDS    R1, R2, R3
+SUBS    R1, R2, R3
+```
+
+`ADD` computes 5 and leaves the flags as they were. `0xFFFFFFFF` is -1 as a signed number and the largest value as an unsigned one, so `2 + 0xFFFFFFFF` carries out of bit 31. Use the C and V rules in the box above to predict the flags of `ADDS` and `SUBS` before you step over them.
+
+**Step 4: The same add, with and without S**
+
+```asm
+MOV     R4, #0xFF
+ADD     R1, R2, R4
+ADDS    R1, R2, R4
+```
+
+The two adds give the same R1. Only the second updates xPSR, so the flags left by `SUBS` stay visible until `ADDS` runs.
+
+**Step 5: Overflow, zero and negative**
+
+```asm
+MOV32   R2, #0x7FFFFFFF
+MOV32   R3, #0x7FFFFFFF
+ADDS    R1, R2, R3
+MOV     R2, #1
+SUBS    R1, R2, #1
+SUBS    R1, R2, #2
+```
+
+`0x7FFFFFFF` is the largest positive signed number, so adding it to itself wraps into a negative result and sets V. `1 - 1` sets Z, and `1 - 2` gives `0xFFFFFFFF` with N set. `STOP B STOP` then keeps the processor in place.
+:::
 
 <Checklist id="examples" title="Example checklist">
 
@@ -168,5 +114,42 @@ The following example demonstrates basic arithmetic operations, flag manipulatio
 - After an `ADDS`, did you read N, Z, C and V in xPSR, and see that `ADD` without S leaves them unchanged?
 - Did you see the V flag set when two large positive numbers overflow, and Z set on a zero result?
 - Can you say the difference between C (unsigned carry) and V (signed overflow)?
+
+</Checklist>
+
+## Lab work
+### Lab work 1: Predict the Flags
+
+For each operation below, write down the result in hex and the four flags N, Z, C and V on paper first. Then load the operands with `MOV32`, run the instruction in Keil, and compare.
+
+| # | Instruction | R2 | R3 |
+|:-:|:---|:---|:---|
+| 1 | `ADDS R1, R2, R3` | `0x7FFFFFFF` | `0x00000001` |
+| 2 | `ADDS R1, R2, R3` | `0xFFFFFFFF` | `0x00000001` |
+| 3 | `SUBS R1, R2, R3` | `0x00000005` | `0x00000007` |
+| 4 | `SUBS R1, R2, R3` | `0x80000000` | `0x00000001` |
+| 5 | `SUBS R1, R2, R3` | `0x00000007` | `0x00000007` |
+
+*Hint:* for each row, ask two questions: does the unsigned result fit in 32 bits (C), and does the signed result fit (V)? For a subtract, C = 1 means no borrow.
+
+### Lab work 2: Which Constants Fit in MOV?
+
+Try to load each value below with a plain `MOV R0, #value`:
+
+- `0x000000FF`
+- `0x0000FF00`
+- `0xFFFFFF00`
+- `0x12345678`
+
+Build the program after each one. For every value that assembles, open the Disassembly window and write down the instruction the assembler actually produced. For any value it rejects, load it with `MOV32` or `LDR R0, =value` instead.
+
+*Hint:* the assembler may swap your `MOV` for a different instruction that gives the same result.
+
+<Checklist id="labwork" title="Lab work checklist">
+
+- Lab work 1: did you write down all five predictions before running them?
+- Do your predicted results and flags match the Registers window for every row? If one doesn't, can you say which rule you got wrong?
+- Lab work 2: which of the four values did `MOV` accept, and which did the assembler reject?
+- Did you find a value where the Disassembly window shows a different instruction from the one you wrote?
 
 </Checklist>
