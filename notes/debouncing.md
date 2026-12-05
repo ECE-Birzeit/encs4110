@@ -1,6 +1,7 @@
 ---
 title: "Debouncing with SysTick"
 short: "Debouncing with SysTick"
+group: "Programming patterns"
 order: 1
 description: "Make every button press count exactly once: act on the press, mask the button, and let a 1 ms SysTick unmask it once the release has settled. One button, then several."
 outline: deep

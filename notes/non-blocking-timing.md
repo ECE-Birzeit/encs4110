@@ -1,6 +1,7 @@
 ---
 title: "Non-Blocking Timing"
 short: "Non-blocking timing"
+group: "Programming patterns"
 order: 4
 description: "Do several timed things at once without delay loops: a 1 ms SysTick clock, the elapsed-time check, and why it still works when the counter wraps."
 outline: deep

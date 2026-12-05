@@ -6,7 +6,7 @@ import { computed } from "vue";
 import { withBase } from "vitepress";
 import { data as available } from "../screenshots.data";
 
-const props = defineProps<{ src: string; alt: string }>();
+const props = withDefaults(defineProps<{ src: string; alt: string; kind?: string }>(), { kind: "Screenshot placeholder · Windows" });
 const ready = computed(() => available.includes(props.src));
 </script>
 
@@ -14,7 +14,7 @@ const ready = computed(() => available.includes(props.src));
   <figure class="screenshot">
     <img v-if="ready" :src="withBase(`/screenshots/${src}`)" :alt="alt" loading="lazy" />
     <div v-else class="screenshot-placeholder" role="img" :aria-label="`Screenshot placeholder: ${alt}`">
-      <span class="screenshot-badge">Screenshot placeholder · Windows</span>
+      <span class="screenshot-badge">{{ kind }}</span>
       <p class="screenshot-capture"><slot /></p>
       <code>public/screenshots/{{ src }}</code>
     </div>

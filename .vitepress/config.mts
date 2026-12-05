@@ -196,7 +196,7 @@ export default withPwa(defineConfig({
           { text: "armasm User Guide (directives)", link: "https://developer.arm.com/documentation/dui0473/latest/" },
           { text: "HD44780 LCD Datasheet", link: "https://www.sparkfun.com/datasheets/LCD/HD44780.pdf" },
       ],
-    }), 'notes', 'Lab Notes'), 'training', 'Training Assignments'), 'extras', 'Extra Experiments'),
+    }), 'notes', 'Lab Notes', ['Programming patterns', 'Reference and tools']), 'training', 'Training Assignments'), 'extras', 'Extra Experiments'),
 
     outline: { level: [2, 3] },
 
