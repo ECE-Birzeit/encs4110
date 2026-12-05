@@ -1,7 +1,7 @@
 ---
 title: "Bit Operations Cheat Sheet"
 short: "Bit operations"
-group: "Reference and tools"
+group: "C Reference"
 order: 2
 description: "Set, clear, toggle and test register bits in C, change multi-bit fields, and avoid the classic mistakes: precedence, write-only registers, and bit 31."
 outline: deep

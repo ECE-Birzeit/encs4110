@@ -1,7 +1,7 @@
 ---
 title: "State Machines"
 short: "State machines"
-group: "Programming patterns"
+group: "Programming Patterns"
 order: 5
 description: "Design a program as states and the events that move between them: draw the diagram first, then turn every circle into a case and every arrow into an if. With timing, and inside interrupt handlers."
 outline: deep

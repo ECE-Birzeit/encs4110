@@ -1,6 +1,7 @@
 ---
 title: "Memory Game"
 short: "Memory game"
+group: "Level 3"
 order: 8
 description: "A training assignment: a three-button game board, each button with its own LED. The board plays a growing sequence and you repeat it. External buttons and LEDs, timers, arrays and a state machine."
 outline: deep

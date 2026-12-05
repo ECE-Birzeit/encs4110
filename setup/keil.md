@@ -2,7 +2,7 @@
 outline: deep
 title: Installing Keil and Tiva Support
 description: Install Keil uVision5, the TM4C device pack, the Stellaris ICDI debugger add-on and the LaunchPad USB drivers on Windows.
-short: Keil and Tiva Support
+short: Installing Keil
 order: 1
 ---
 

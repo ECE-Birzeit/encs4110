@@ -1,6 +1,7 @@
 ---
 title: "Binary Counter"
 short: "Binary counter"
+group: "Level 1"
 order: 1
 description: "A training assignment: a 4-bit counter on four external LEDs, counted up and down with the two buttons. GPIO outputs, button interrupts and debouncing."
 outline: deep

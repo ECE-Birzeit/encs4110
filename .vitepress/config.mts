@@ -1,14 +1,21 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { defineConfig } from "vitepress";
+import { defineConfig, type DefaultTheme } from "vitepress";
 import { groupIconMdPlugin, groupIconVitePlugin } from 'vitepress-plugin-group-icons'
 
 import { withPwa } from '@vite-pwa/vitepress'
 import { linkPreviews } from "./og.mts"
 import { all, redirects, experimentEdges, sidebar } from "./lab.mts"
 import { registerDiagrams, datasheetRefs } from "./registers.mts"
-import { folderGroup } from "./extras.mts"
+import { folderGroup, merge } from "./extras.mts"
+
+// The experiment parts and the extras go under one Experiments group, as subgroups. Lab Notes,
+// Training Assignments, Downloads and Documentation stay groups of their own.
+function groupSidebar(items: DefaultTheme.SidebarItem[]) {
+  const parts = items.filter((i) => i.text?.startsWith('Part ')).map((i) => i.text!)
+  return merge(items, 'Experiments', [...parts, 'Extra Experiments'])
+}
 import { asmRegions } from "./asm-regions.mts"
 
 const srcDir = fileURLToPath(new URL("..", import.meta.url))
@@ -171,8 +178,9 @@ export default withPwa(defineConfig({
     ],
 
     // Built from the pages (see lab.mts): adding an experiment or a setup page is the only step
-    // Lab Notes, Training Assignments, then Extra Experiments (extras.mts), above Downloads
-    sidebar: folderGroup(srcDir, folderGroup(srcDir, folderGroup(srcDir, sidebar(srcDir, {
+    // Lab Notes, Training Assignments, then Extra Experiments (extras.mts), above Downloads, then
+    // merged into fewer groups by groupSidebar
+    sidebar: groupSidebar(folderGroup(srcDir, folderGroup(srcDir, folderGroup(srcDir, sidebar(srcDir, {
       downloads: [
           { text: "Keil MDK (uVision5)", link: "https://www.keil.com/demo/eval/arm.htm" },
           { text: "Keil TM4C Device Pack", link: "https://keilpack.azureedge.net/pack/Keil.TM4C_DFP.1.1.0.pack" },
@@ -196,7 +204,7 @@ export default withPwa(defineConfig({
           { text: "armasm User Guide (directives)", link: "https://developer.arm.com/documentation/dui0473/latest/" },
           { text: "HD44780 LCD Datasheet", link: "https://www.sparkfun.com/datasheets/LCD/HD44780.pdf" },
       ],
-    }), 'notes', 'Lab Notes', ['Programming patterns', 'Reference and tools']), 'training', 'Training Assignments'), 'extras', 'Extra Experiments'),
+    }), 'notes', 'Lab Notes', ['Programming Patterns', 'C Reference', 'Lab Skills']), 'training', 'Training Assignments', ['Level 1', 'Level 2', 'Level 3', 'Level 4']), 'extras', 'Extra Experiments')),
 
     outline: { level: [2, 3] },
 

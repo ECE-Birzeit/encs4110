@@ -47,3 +47,21 @@ export function folderGroup(srcDir: string, items: Item[], folder: string, title
   out.splice(at === -1 ? out.length : at, 0, group)
   return out
 }
+
+// Puts several top-level groups under one parent, as subgroups, where the first of them was. A
+// group whose items are all subgroups already (Lab Notes) gives up its subgroups instead, so the
+// sidebar stays two levels deep. `collapsed` applies to the parent; subgroups stay open.
+export function merge(items: Item[], title: string, names: string[], collapsed = false): Item[] {
+  const picked = names.map((n) => items.find((i) => i.text === n)).filter((i): i is Item => !!i)
+  if (!picked.length) return items
+  const children: Item[] = []
+  for (const g of picked) {
+    const sub = g.items ?? []
+    if (sub.length && sub.every((i) => i.items)) children.push(...sub)
+    else children.push({ text: g.text, collapsed: false, items: sub })
+  }
+  const at = items.indexOf(picked[0])
+  const out = items.filter((i) => !picked.includes(i))
+  out.splice(at, 0, { text: title, collapsed, items: children })
+  return out
+}

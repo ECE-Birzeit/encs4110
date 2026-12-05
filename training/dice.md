@@ -1,6 +1,7 @@
 ---
 title: "Electronic Dice"
 short: "Electronic dice"
+group: "Level 2"
 order: 4
 description: "A training assignment: a dice on the LaunchPad. SW1 rolls it: the RGB LED changes colour faster than you can follow and slows down to a stop, then four LEDs show the number, 1 to 6, in binary."
 outline: deep

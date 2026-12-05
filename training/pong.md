@@ -1,6 +1,7 @@
 ---
 title: "LED Pong"
 short: "LED Pong"
+group: "Level 3"
 order: 9
 description: "A training assignment: a two-player Pong on four LEDs. The lit LED is the ball, SW1 and SW2 are the players, the knob sets the speed, and the RGB LED shows who scored. Timers, the ADC and buttons together."
 outline: deep

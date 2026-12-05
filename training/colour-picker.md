@@ -1,6 +1,7 @@
 ---
 title: "ADC Colour Picker"
 short: "ADC colour picker"
+group: "Level 2"
 order: 3
 description: "A training assignment: a potentiometer picks the colour of the RGB LED from eight, with the ADC sampling continuously and interrupting. ADC setup, scaling and lookup."
 outline: deep

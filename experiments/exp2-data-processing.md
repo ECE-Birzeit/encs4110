@@ -1,6 +1,6 @@
 ---
 title: "Data Processing and Memory Operations"
-short: "Data Processing"
+short: "Data Processing and Memory"
 description: "This experiment develops fluency with the ARM Cortex-M4 instruction set for data manipulation and memory access."
 outline: deep
 lastUpdated: true

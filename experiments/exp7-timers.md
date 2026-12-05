@@ -1,6 +1,6 @@
 ---
 title: "Hardware Timers and Timing Control"
-short: "Timers"
+short: "Hardware Timers"
 description: "This experiment introduces precise timing control using the TM4C123’s SysTick timer and General-Purpose Timer Modules (GPTM)."
 outline: deep
 lastUpdated: true

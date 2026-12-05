@@ -1,6 +1,6 @@
 ---
 title: "GPIO Inputs and Interrupt Handling"
-short: "GPIO Interrupts"
+short: "GPIO Input and Interrupts"
 description: "This experiment extends GPIO functionality to inputs and introduces interrupt-driven programming."
 outline: deep
 lastUpdated: true

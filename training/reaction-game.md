@@ -1,6 +1,7 @@
 ---
 title: "Reaction-Time Game"
 short: "Reaction-time game"
+group: "Level 2"
 order: 5
 description: "A training assignment: measure how fast you react to a green light, with a random wait, false starts, and a best time. Buttons, a one-shot timer and a state machine."
 outline: deep

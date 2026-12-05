@@ -1,6 +1,7 @@
 ---
 title: "Traffic Light"
 short: "Traffic light"
+group: "Level 1"
 order: 2
 description: "A training assignment: a traffic light on four external LEDs with a pedestrian button, driven by a periodic timer. Timers, a state machine and button interrupts."
 outline: deep

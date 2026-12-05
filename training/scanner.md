@@ -1,6 +1,7 @@
 ---
 title: "ADC Light Scanner"
 short: "ADC light scanner"
+group: "Level 3"
 order: 7
 description: "A training assignment: a light that runs back and forth on four LEDs, with its speed set by a potentiometer and patterns on a button. Timers, the ADC, and a noise margin."
 outline: deep

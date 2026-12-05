@@ -1,7 +1,7 @@
 ---
 title: "C Review"
 short: "C review"
-group: "Reference and tools"
+group: "C Reference"
 order: 1
 description: "The C you need for the lab in one page: types, operators, if and switch, loops, functions, arrays, strings, pointers, structs, enums, const, static, volatile and header files."
 outline: deep

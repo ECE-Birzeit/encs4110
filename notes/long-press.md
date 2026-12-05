@@ -1,7 +1,7 @@
 ---
 title: "Long Presses"
 short: "Long presses"
-group: "Programming patterns"
+group: "Programming Patterns"
 order: 2
 description: "React to a held button: a long press after one second, then auto-repeat while it's still held, on top of the SysTick debounce."
 outline: deep

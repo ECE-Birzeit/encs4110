@@ -1,7 +1,7 @@
 ---
 title: "Printing Numbers"
 short: "Printing numbers"
-group: "Programming patterns"
+group: "Programming Patterns"
 order: 6
 description: "Show numbers on the LCD and over UART: snprintf formats, fixed-width fields that don't leave old digits behind, decimals without floats, and converting digits by hand."
 outline: deep

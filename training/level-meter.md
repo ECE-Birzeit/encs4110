@@ -1,6 +1,7 @@
 ---
 title: "ADC Level Meter"
 short: "ADC level meter"
+group: "Level 2"
 order: 6
 description: "A training assignment: a bar graph on four LEDs that follows a potentiometer, with a warning colour and a peak-hold LED. The ADC, scaling, and a timer."
 outline: deep

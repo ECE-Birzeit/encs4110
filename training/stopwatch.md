@@ -1,6 +1,7 @@
 ---
 title: "Stopwatch with Laps"
-short: "Stopwatch"
+short: "Stopwatch with laps"
+group: "Level 4"
 order: 10
 description: "A training assignment: a stopwatch on the I2C LCD with start, stop, lap and reset on two buttons. Timers, an LCD, number formatting and redrawing only what changes."
 outline: deep
