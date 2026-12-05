@@ -6,9 +6,9 @@ import { groupIconMdPlugin, groupIconVitePlugin } from 'vitepress-plugin-group-i
 
 import { withPwa } from '@vite-pwa/vitepress'
 import { linkPreviews } from "./og.mts"
-import { all, redirects, experimentEdges, sidebar } from "./lab.mts"
+import { all, redirects, sidebar } from "./lab.mts"
 import { registerDiagrams, datasheetRefs } from "./registers.mts"
-import { folderGroup, merge } from "./extras.mts"
+import { folderGroup, merge, groupEdges } from "./extras.mts"
 
 // The experiment parts and the extras go under one Experiments group, as subgroups. Lab Notes,
 // Training Assignments, Downloads and Documentation stay groups of their own.
@@ -146,8 +146,8 @@ export default withPwa(defineConfig({
 
   buildEnd: all(og.buildEnd, redirects(moved, "encs4110.birzeit.me")),
 
-  // No Previous page on the first experiment, no Next page on the last (see lab.mts)
-  transformPageData: experimentEdges(srcDir),
+  // Previous / Next stay inside each sidebar group: none before the first page, none after the last (extras.mts)
+  transformPageData: groupEdges(),
 
   // Link previews: per-page title, the page's (or site's) description, and canonical URL.
   transformHead({ pageData, siteData }) {

@@ -65,3 +65,27 @@ export function merge(items: Item[], title: string, names: string[], collapsed =
   out.splice(at, 0, { text: title, collapsed, items: children })
   return out
 }
+
+// Previous / Next stay inside a sidebar group: the first page of each top-level group (Getting
+// Started, Experiments, Lab Notes, ...) has no Previous, and the last has no Next. A page's own
+// prev: or next: front matter wins. For transformPageData.
+function groupLinks(item: Item): string[] {
+  const own = item.link && item.link.startsWith('/') && !(item as any).target ? [item.link] : []
+  return [...own, ...(item.items ?? []).flatMap(groupLinks)]
+}
+
+export function groupEdges() {
+  return (pageData: { relativePath: string; frontmatter: Record<string, any> }, ctx: { siteConfig: any }) => {
+    const sidebar = (ctx.siteConfig.site.themeConfig.sidebar ?? []) as Item[]
+    const path = '/' + pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    const same = (link: string) => link.replace(/\.html$/, '') === path
+    for (const group of sidebar) {
+      const links = groupLinks(group)
+      const i = links.findIndex(same)
+      if (i === -1) continue
+      if (i === 0 && pageData.frontmatter.prev === undefined) pageData.frontmatter.prev = false
+      if (i === links.length - 1 && pageData.frontmatter.next === undefined) pageData.frontmatter.next = false
+      return
+    }
+  }
+}
