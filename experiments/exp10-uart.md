@@ -42,6 +42,63 @@ $$
 - **Sending:** wait while `FR` bit 5 (TXFF, transmit FIFO full) is 1, then write `DR`. **Receiving:** wait while `FR` bit 4 (RXFE, receive FIFO empty) is 1, then read `DR`.
 :::
 
+### Pre-lab quiz
+
+Answer these before the lab. Everything you need is in the box above.
+
+<PrelabQuiz id="exp10" title="Before the lab">
+
+1. How many bits go on the wire for one byte in 8N1?
+   - [ ] 8
+   - [ ] 9
+   - [x] 10
+   - [ ] 11
+   > A start bit (0), 8 data bits and a stop bit (1).
+
+2. Which data bit is sent first, right after the start bit?
+   - [x] The least significant bit
+   - [ ] The most significant bit
+   - [ ] The parity bit
+   - [ ] It depends on the baud rate
+   > UART sends bit 0 first and bit 7 last.
+
+3. Why does UART0 need no extra wiring to talk to the PC?
+   - [ ] It uses Wi-Fi
+   - [x] PA0 and PA1 are wired to the LaunchPad's USB link, which shows up as a COM port
+   - [ ] It shares pins with the LEDs
+   - [ ] The PC reads `DR` directly over USB
+   > PA0 is RX and PA1 is TX. The USB cable you program with also carries the serial data.
+
+4. For 115200 baud at 50 MHz, what are `IBRD` and `FBRD`?
+   - [x] 27 and 8
+   - [ ] 27 and 127
+   - [ ] 434 and 0
+   - [ ] 115 and 2
+   > BRD = 50,000,000 / (16 × 115200) = 27.127. `IBRD` = 27 and `FBRD` = 0.127 × 64 + 0.5 = 8.6, so 8.
+
+5. Before writing a character to `DR`, you wait while:
+   - [x] `FR` bit 5 (TXFF, transmit FIFO full) is 1
+   - [ ] `FR` bit 4 (RXFE, receive FIFO empty) is 1
+   - [ ] `DR` is 0
+   - [ ] `CTL` bit 0 is 1
+   > A full transmit FIFO has no room for another character.
+
+6. When is there a received character to read from `DR`?
+   - [ ] When TXFF is 1
+   - [x] When RXFE (`FR` bit 4) is 0
+   - [ ] When RXFE is 1
+   - [ ] Any time
+   > RXFE = 1 means the receive FIFO is empty, so you wait while it is 1.
+
+7. The terminal on the PC shows random characters. What is the most likely cause?
+   - [x] The terminal and the board use different baud rates
+   - [ ] The stop bit is 1
+   - [ ] UART0 is on Port A
+   - [ ] The FIFOs are on
+   > Both sides must use the same baud rate and frame. Check the COM port settings against `IBRD` and `FBRD`.
+
+</PrelabQuiz>
+
 ## Example: UART Echo Server
 
 ::: info Setting up the project

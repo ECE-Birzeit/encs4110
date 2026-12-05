@@ -10,6 +10,7 @@ import ContinueReading from './components/ContinueReading.vue'
 import Screenshot from './components/Screenshot.vue'
 import PinoutPanel from './components/PinoutPanel.vue'
 import Checklist from './components/Checklist.vue'
+import PrelabQuiz from './components/PrelabQuiz.vue'
 import { useCodeTabSync } from './codeTabs'
 import { useAnalytics } from './analytics'
 
@@ -29,5 +30,6 @@ export default {
   enhanceApp({ app }) {
     app.component('Screenshot', Screenshot)
     app.component('Checklist', Checklist)
+    app.component('PrelabQuiz', PrelabQuiz)
   },
 }

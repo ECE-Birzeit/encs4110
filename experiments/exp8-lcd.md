@@ -38,6 +38,63 @@ The short version of the theory. The full background, with every register and it
 - **Delays:** about 2 ms after clear or home, 1 to 2 ms after other commands. The driver uses SysTick for `delay_us()` and `delay_ms()`.
 :::
 
+### Pre-lab quiz
+
+Answer these before the lab. Everything you need is in the box above.
+
+<PrelabQuiz id="exp8" title="Before the lab">
+
+1. What does RS = 1 tell the LCD?
+   - [x] The byte is a character to show
+   - [ ] The byte is a command
+   - [ ] The microcontroller wants to read from the LCD
+   - [ ] Switch to 8-bit mode
+   > RS = 0 sends a command (clear, cursor position, ...), RS = 1 sends a character.
+
+2. Why is RW held low?
+   - [ ] It turns on the backlight
+   - [ ] It selects 4-bit mode
+   - [x] The program only writes to the LCD, never reads it
+   - [ ] It clears the display
+   > RW = 0 means write. The driver uses fixed delays instead of reading the LCD's busy flag.
+
+3. How is one byte sent in 4-bit mode?
+   - [ ] All 8 bits at once on PB0 to PB7
+   - [x] Upper 4 bits on D4 to D7 with an E pulse, then the lower 4 bits with another E pulse
+   - [ ] Lower 4 bits first, then upper 4 bits
+   - [ ] One bit at a time on D4
+   > Only D4 to D7 are wired, so each byte goes in two halves, upper half first.
+
+4. When does the LCD read the bits on D4 to D7?
+   - [ ] When RS goes high
+   - [ ] As soon as they change
+   - [x] When E goes from high to low
+   - [ ] When RW goes high
+   > The LCD latches the data on the falling edge of E, so the data must be on the pins before E drops.
+
+5. Which command clears the display?
+   - [x] `0x01`
+   - [ ] `0x0C`
+   - [ ] `0x28`
+   - [ ] `0x06`
+   > `0x01` clears it and needs about 2 ms. `0x0C` is display on with the cursor off, `0x28` is 4-bit 2-line mode, `0x06` moves the cursor right.
+
+6. Which command puts the cursor on line 2, column 5?
+   - [ ] `0x85`
+   - [x] `0xC5`
+   - [ ] `0x25`
+   - [ ] `0x05`
+   > Line 1 starts at `0x80` and line 2 at `0xC0`, so line 2, column 5 is `0xC0 + 5 = 0xC5`.
+
+7. What does the potentiometer on V0 adjust?
+   - [ ] The supply voltage
+   - [x] The contrast
+   - [ ] The speed of the display
+   - [ ] Which line is shown
+   > With the contrast wrong the screen looks blank or shows only dark boxes, even when the code works.
+
+</PrelabQuiz>
+
 ## Example: Basic LCD Driver Implementation
 
 ::: info Setting up the project

@@ -41,6 +41,63 @@ $$
 $$
 :::
 
+### Pre-lab quiz
+
+Answer these before the lab. Everything you need is in the box above.
+
+<PrelabQuiz id="exp9" title="Before the lab">
+
+1. What does the 12-bit ADC read for 3.3 V?
+   - [ ] 4096
+   - [x] 4095
+   - [ ] 1023
+   - [ ] 3300
+   > 12 bits give codes 0 to 4095: 0 V reads 0 and 3.3 V reads 4095.
+
+2. About what does it read for 1.65 V?
+   - [x] 2048
+   - [ ] 1024
+   - [ ] 1650
+   - [ ] 4095
+   > 1.65 V is half of 3.3 V, so about half of 4096. Each step is about 0.8 mV.
+
+3. Which settings make PE3 an analog input?
+   - [x] `AFSEL` = 1, `DEN` = 0, `AMSEL` = 1, `DIR` = 0
+   - [ ] `AFSEL` = 0, `DEN` = 1, `AMSEL` = 0, `DIR` = 0
+   - [ ] `DEN` = 1, `DIR` = 1
+   - [ ] Only the clock in `RCGCADC`
+   > The digital circuits are turned off (`DEN` = 0) and the analog connection on (`AMSEL` = 1).
+
+4. Why does this lab use sample sequencer 3?
+   - [ ] It is the only one with interrupts
+   - [x] It takes one sample at a time, which is all one input needs
+   - [ ] It is the only one that can read PE3
+   - [ ] It is twice as fast as the others
+   > Sequencer 3 has a one-entry FIFO: one trigger, one sample, one read of `SSFIFO3`.
+
+5. In polling mode, after `PSSI = (1 << 3)`, how do you know the result is ready?
+   - [ ] Wait until `SSFIFO3` is not 0
+   - [ ] Read `ACTSS`
+   - [x] Wait until bit 3 of `RIS` is 1
+   - [ ] Wait a fixed 1 ms
+   > `RIS` bit 3 goes to 1 when sequencer 3 finishes. Read `SSFIFO3`, then clear the flag with `ISC = (1 << 3)`.
+
+6. In `ADC0SS3_Handler`, what must you do after reading `SSFIFO3`?
+   - [x] Clear the flag with `ISC = (1 << 3)`
+   - [ ] Set `PSSI` again
+   - [ ] Turn the sequencer off in `ACTSS`
+   - [ ] Nothing
+   > If the flag isn't cleared, the handler runs again as soon as it returns.
+
+7. How do you read the internal temperature sensor instead of a pin?
+   - [ ] Set `SSMUX3` to 0
+   - [ ] Connect PE3 to GND
+   - [x] Set TS0 (bit 3) in `SSCTL3`
+   - [ ] Set `EMUX` to `0xF`
+   > TS0 replaces the input channel with the sensor. The code then goes into the TEMP formula.
+
+</PrelabQuiz>
+
 ## Examples
 
 ::: info Setting up the project

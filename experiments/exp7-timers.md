@@ -40,6 +40,63 @@ $$
 - **Interrupt numbers:** Timer0A is 19, Timer1A 21, Timer2A 23. For Timer1A: `NVIC->ISER[0] = (1 << 21)`, or `NVIC_EnableIRQ(TIMER1A_IRQn)`. The handler is `TIMER1A_Handler`, and it starts with `TIMER1->ICR = (1 << 0);`.
 :::
 
+### Pre-lab quiz
+
+Answer these before the lab. Everything you need is in the box above.
+
+<PrelabQuiz id="exp7" title="Before the lab">
+
+1. What happens when a periodic timer counts down to 0?
+   - [x] It sets a flag, interrupts if enabled, and reloads
+   - [ ] It stops until the program restarts it
+   - [ ] It starts counting up
+   - [ ] It resets the microcontroller
+   > Periodic mode reloads the start value and keeps going, so the interrupt repeats at a fixed rate.
+
+2. For a 1 ms SysTick tick at 50 MHz, what goes in `LOAD`?
+   - [ ] 50,000
+   - [x] 49,999
+   - [ ] 50
+   - [ ] 49,999,999
+   > 1 ms at 50 MHz is 50,000 ticks, and `LOAD` = ticks − 1 because the count includes 0.
+
+3. Why can't SysTick alone give a 1 s interrupt at 50 MHz?
+   - [x] It is a 24-bit counter, so its longest period is about 0.335 s
+   - [ ] It has no interrupt
+   - [ ] It only counts up
+   - [ ] It runs at 16 MHz
+   > The largest 24-bit value is 16,777,215 ticks, which is 0.335 s at 50 MHz. Use a GPTM or count SysTick interrupts.
+
+4. A 32-bit periodic GPTM has `TAILR` = 24,999,999 at 50 MHz. How often does it interrupt?
+   - [ ] Every 1 s
+   - [x] Every 0.5 s
+   - [ ] Every 25 ms
+   - [ ] Every 0.25 s
+   > T = (`TAILR` + 1) / 50 MHz = 25,000,000 / 50,000,000 = 0.5 s.
+
+5. In 16-bit mode, `TAPR` = 249 and `TAILR` = 49,999. What is the period?
+   - [ ] 1 s
+   - [ ] 2.5 ms
+   - [x] 0.25 s
+   - [ ] 0.5 s
+   > T = (49,999 + 1)(249 + 1) / 50 MHz = 12,500,000 / 50,000,000 = 0.25 s.
+
+6. Timer1A is interrupt 21. Which line enables it in the NVIC?
+   - [x] `NVIC->ISER[0] = (1 << 21);`
+   - [ ] `TIMER1->IMR = (1 << 21);`
+   - [ ] `NVIC->ISER[0] = 21;`
+   - [ ] `TIMER1->CTL = (1 << 21);`
+   > Each bit of `ISER[0]` enables one interrupt number. `NVIC_EnableIRQ(TIMER1A_IRQn)` does the same.
+
+7. `TIMER1A_Handler` starts with `TIMER1->ICR = (1 << 0);`. What happens if you leave that line out?
+   - [ ] The timer stops after one interrupt
+   - [x] The handler runs again and again and the main loop never runs
+   - [ ] Nothing changes
+   - [ ] The period doubles
+   > The time-out flag stays set, so the interrupt is still pending when the handler returns.
+
+</PrelabQuiz>
+
 ## Examples
 
 ::: info Setting up the project

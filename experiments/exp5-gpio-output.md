@@ -37,6 +37,63 @@ The short version of the theory. The full background, with every register and it
 - **Delays** in this experiment are a loop counting a register down to 0. 1,000,000 loops is about 60 ms at 50 MHz.
 :::
 
+### Pre-lab quiz
+
+Answer these before the lab. Everything you need is in the box above.
+
+<PrelabQuiz id="exp5" title="Before the lab">
+
+1. How does an Assembly program read or write a GPIO register?
+   - [x] With `LDR` and `STR` at the register's memory address
+   - [ ] With special `IN` and `OUT` instructions
+   - [ ] By moving the value into `R13`
+   - [ ] Through the NVIC
+   > Peripheral registers are memory-mapped: each one has an address, so the normal load and store instructions reach it.
+
+2. Which pin drives the red LED on the LaunchPad?
+   - [ ] PF0
+   - [x] PF1
+   - [ ] PF3
+   - [ ] PF4
+   > Red is PF1, blue PF2, green PF3. PF0 and PF4 are the two switches.
+
+3. What must happen before any other Port F register can be used?
+   - [ ] Set the LED bits in `GPIODIR`
+   - [ ] Write 0 to `GPIODATA`
+   - [x] Set bit 5 in `RCGCGPIO` to turn on Port F's clock
+   - [ ] Set the LED bits in `GPIODEN`
+   > A port without its clock ignores every access. Port F is bit 5 of `RCGCGPIO`, and the clock needs a few cycles to start.
+
+4. Writing 1 to a bit of `GPIODIR` makes that pin:
+   - [x] An output
+   - [ ] An input
+   - [ ] An analog pin
+   - [ ] Turned off
+   > In `GPIODIR`, 1 = output and 0 = input. The LEDs need outputs.
+
+5. Your code turns on the clock and sets `GPIODIR`, but the LED never lights. Which setup step is missing?
+   - [ ] Setting bit 5 in `RCGCGPIO` again
+   - [x] Setting the LED bits in `GPIODEN`
+   - [ ] Clearing `GPIODIR`
+   - [ ] Writing the port base address to `R0`
+   > A pin stays disconnected from the digital circuits until its `GPIODEN` bit is 1.
+
+6. Which address changes only PF1 when you write to it?
+   - [ ] `0x40025002`
+   - [ ] `0x40025004`
+   - [x] `0x40025008`
+   - [ ] `0x40025038`
+   > Address masking: base + (mask << 2). The mask for PF1 is `0x02`, and `0x02 << 2 = 0x08`. `0x40025038` covers PF1 to PF3.
+
+7. You store `0x0E` at address `0x40025038`. What do you see?
+   - [ ] Only the red LED turns on
+   - [x] Red, blue and green all turn on, so the LED looks white
+   - [ ] Nothing, because `0x0E` is outside the mask
+   - [ ] The switches stop working
+   > `0x038` is the mask `0x0E` (PF1 to PF3) shifted left by 2, and `0x0E` sets bits 1, 2 and 3: all three LEDs on.
+
+</PrelabQuiz>
+
 ## Examples
 
 ::: info Setting up the project

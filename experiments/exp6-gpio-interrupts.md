@@ -35,6 +35,70 @@ The short version of the theory. The full background, with every register and it
 - **Bouncing:** one press makes several edges. Wait a few milliseconds after a press before accepting the next one.
 :::
 
+### Pre-lab quiz
+
+Answer these before the lab. Everything you need is in the box above.
+
+<PrelabQuiz id="exp6" title="Before the lab">
+
+1. What does SW1 (PF4) read while it is pressed?
+   - [x] 0
+   - [ ] 1
+   - [ ] A random value
+   - [ ] It can't be read, it only causes interrupts
+   > The switch connects the pin to GND. The pull-up holds it at 1 while released.
+
+2. Why do you turn on `GPIOPUR` for the switch pins?
+   - [ ] To make them outputs
+   - [x] So a released switch reads 1 instead of floating
+   - [ ] To enable their interrupts
+   - [ ] To unlock PF0
+   > A released switch connects the pin to nothing. The pull-up resistor gives it a fixed 1.
+
+3. What must you do before setting up PF0 (SW2)?
+   - [ ] Set its `DIR` bit to 1
+   - [ ] Enable Port F in the NVIC
+   - [x] Unlock it: `LOCK = 0x4C4F434B`, then set bit 0 of `CR`
+   - [ ] Nothing, it works like PF4
+   > PF0 is locked after reset, so its `PUR` and `DEN` bits can't change until you unlock it.
+
+4. Which settings make Port F interrupt when a switch is **pressed**?
+   - [x] `IS` = 0, `IBE` = 0, `IEV` = 0 (falling edge)
+   - [ ] `IS` = 0, `IBE` = 0, `IEV` = 1 (rising edge)
+   - [ ] `IS` = 1 (level)
+   - [ ] `IBE` = 1 (both edges)
+   > Pressing pulls the pin from 1 to 0, which is a falling edge.
+
+5. Port F is interrupt 30. Which line enables it in the NVIC?
+   - [ ] `GPIOF->IM = (1 << 30);`
+   - [x] `NVIC->ISER[0] = (1 << 30);`
+   - [ ] `NVIC->ISER[0] = 30;`
+   - [ ] `GPIOF->ICR = (1 << 30);`
+   > Each bit of `ISER[0]` enables one interrupt number, so interrupt 30 is bit 30. `NVIC_EnableIRQ(GPIOF_IRQn)` does the same.
+
+6. Inside `GPIOF_Handler`, how do you tell whether SW1 or SW2 caused the interrupt?
+   - [x] Read `GPIOF->MIS`
+   - [ ] Read `GPIOF->DIR`
+   - [ ] Read `NVIC->ISER[0]`
+   - [ ] Read `RCGCGPIO`
+   > `MIS` has a 1 for each pin whose interrupt fired: bit 4 for SW1, bit 0 for SW2.
+
+7. After one press, the handler runs again and again. What is the most likely cause?
+   - [ ] The pull-ups are off
+   - [ ] The handler has the wrong name
+   - [x] The handler doesn't clear the flag with `GPIOF->ICR`
+   - [ ] `IM` was never set
+   > While the flag is set the interrupt stays pending, so the CPU enters the handler again as soon as it returns. A wrong name or a missing `IM` would make it never run.
+
+8. One press toggles the LED two or three times. Why?
+   - [x] The switch bounces, making several edges
+   - [ ] The system clock is too fast
+   - [ ] The LED is wired to two pins
+   - [ ] The interrupt is set to level mode
+   > The metal contacts bounce for a few milliseconds. Ignore new presses for a short time after accepting one.
+
+</PrelabQuiz>
+
 ## Examples
 
 ::: info Setting up the project
