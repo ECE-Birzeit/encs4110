@@ -119,7 +119,7 @@ export default withPwa(defineConfig({
       "script",
       {
         async: "",
-        src: "https://www.googletagmanager.com/gtag/js?id=G-YVX3LGJEHB",
+        src: "https://www.googletagmanager.com/gtag/js?id=G-K834Q72PP9",
       },
     ],
     [
@@ -128,7 +128,6 @@ export default withPwa(defineConfig({
       `window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-      gtag('config', 'G-YVX3LGJEHB');
       gtag('config', 'G-K834Q72PP9');`,
     ],
   ],
@@ -159,7 +158,7 @@ export default withPwa(defineConfig({
     logo: "/favicon.svg",
 
     footer: {
-      message: 'ENCS4110 · Computer Design Laboratory',
+      message: 'ENCS4110 · Computer Design Laboratory<br>This site collects anonymous usage statistics (pages, searches, code copies) to improve the labs.',
       copyright: 'Developed by <a href="https://mabushelbaia.com" target="_blank">Mohammad Abu-Shelbaia</a>'
     }, 
     siteTitle: "ENCS4110-BZU",
