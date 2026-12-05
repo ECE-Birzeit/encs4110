@@ -1,8 +1,8 @@
 ---
 title: "Debugging in Keil"
 short: "Debugging in Keil"
-group: "Reference and tools"
-order: 4
+group: "Lab Skills"
+order: 1
 description: "Find out what the program is really doing: breakpoints that stop only when it matters, live variables and registers, checking that an interrupt fires, and tracking down a HardFault."
 outline: deep
 ---
@@ -23,10 +23,6 @@ Most lab bugs are one of a handful; the [symptom table](#symptoms-and-where-to-l
 
 At higher optimisation levels the compiler moves, merges and removes code. Stepping jumps around, breakpoints land on the wrong line, and the Watch window shows `<not in scope>` or stale values. While debugging, set **Options for Target → C/C++ (AC6) → Optimization** to **-O0**.
 
-<Screenshot src="debug/01-optimization-o0.png" alt="Options for Target, C/C++ (AC6) tab with Optimization set to -O0">
-Options for Target, C/C++ (AC6) tab, with the Optimization drop-down open and -O0 selected. Highlight the drop-down.
-</Screenshot>
-
 ## Breakpoints that stop only when it matters
 
 A breakpoint inside a loop that runs a million times is useless if the bug shows up on the 500th round. A **conditional breakpoint** stops only when an expression is true:
@@ -34,10 +30,6 @@ A breakpoint inside a loop that runs a million times is useless if the bug shows
 1. **Debug → Breakpoints...** (<kbd>Ctrl</kbd>+<kbd>B</kbd>).
 2. In **Expression**, type a condition on a global variable, such as `count == 500` or `state == 2`.
 3. Click **Define**, then run with <kbd>F5</kbd>.
-
-<Screenshot src="debug/02-breakpoint-dialog.png" alt="Breakpoints dialog with the expression count == 500 defined">
-The Debug → Breakpoints dialog with "count == 500" typed in the Expression box and listed under Current Breakpoints. Highlight the Expression box and the Define button.
-</Screenshot>
 
 Other ways to stop in the right place:
 
@@ -48,10 +40,6 @@ Other ways to stop in the right place:
 ## Watch variables while the program runs
 
 **View → Watch Windows → Watch 1**, then type a variable name. By default the values update only when the program stops. To see them change live, turn on **View → Periodic Window Update**.
-
-<Screenshot src="debug/03-watch-live.png" alt="Watch 1 window with count and state updating while the program runs">
-Watch 1 docked at the bottom with "count", "state" and "ms" listed, the program running (the Run button greyed out), and the View menu open with Periodic Window Update ticked.
-</Screenshot>
 
 - Watch works best with **global** or `static` variables. A local variable shows only while the program is stopped inside its function.
 - Right-click a value and untick **Hexadecimal Display** to see decimal.
@@ -65,10 +53,6 @@ If `ms` stays 0 in the Watch window while SysTick is running, check that it's `v
 ## Check the hardware registers
 
 Most "the code is right but nothing happens" bugs are a register bit that isn't what you think. **Peripherals → System Viewer → GPIOF** (or `TIMER1`, `ADC0`, `UART0`, ...) shows every register and every bit, with names.
-
-<Screenshot src="debug/04-system-viewer-bits.png" alt="System Viewer for GPIOF with the DEN register expanded into its bits">
-Peripherals → System Viewer → GPIOF with the DEN register expanded into individual bits, bit 1 and bit 4 ticked. Highlight the expanded DEN row.
-</Screenshot>
 
 1. Step over your setup code (<kbd>F10</kbd>) line by line and watch the bits change.
 2. After setup, check each register against what the experiment says: `DIR`, `DEN`, `PUR`, `AFSEL`, `PCTL`, `IM`, ...
@@ -91,17 +75,9 @@ Put a breakpoint on the first line of the handler and run.
 | It stops again immediately every time | The flag isn't cleared. | The `ICR` write in the handler. |
 | Pressing **Stop** lands in `Default_Handler` | The handler name is misspelt, so the interrupt went to the default endless loop. | Compare the name with the startup file's vector table. |
 
-<Screenshot src="debug/05-default-handler.png" alt="Debugger stopped in Default_Handler in startup_TM4C123.s">
-The debugger stopped with the yellow arrow on the "B ." line of Default_Handler inside startup_TM4C123.s. Highlight the arrow and the label.
-</Screenshot>
-
 ## HardFault: the program crashed
 
 When the CPU tries something impossible, it jumps to `HardFault_Handler`, an endless loop in the startup file. The board looks frozen; pressing **Stop** shows the yellow arrow on `B .` under `HardFault_Handler`.
-
-<Screenshot src="debug/06-hardfault.png" alt="Debugger stopped in HardFault_Handler with the Call Stack window open">
-The debugger stopped in HardFault_Handler in startup_TM4C123.s, with View → Call Stack Window open below it.
-</Screenshot>
 
 **The usual causes, most common first:**
 
@@ -114,10 +90,6 @@ The debugger stopped in HardFault_Handler in startup_TM4C123.s, with View → Ca
 
 - **Peripherals → Core Peripherals → Fault Reports** shows which kind of fault happened. If **BFARVALID** is ticked, **BFAR** holds the address the program tried to use. An address like `0x400253FC` (`0x400...`) is a peripheral register: its clock is off.
 - Put a breakpoint after each block of setup code and run. The last breakpoint reached before the fault brackets the line.
-
-<Screenshot src="debug/07-fault-reports.png" alt="Fault Reports dialog showing a bus fault with BFAR valid">
-Peripherals → Core Peripherals → Fault Reports after a fault caused by writing GPIOF before enabling its clock: Bus Fault tab with PRECISERR and BFARVALID ticked and BFAR showing a 0x40025... address.
-</Screenshot>
 
 ## When stepping hides the bug
 

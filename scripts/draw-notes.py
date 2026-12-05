@@ -3,6 +3,12 @@
   notes/lamp-states.svg   the State Machines note's example: a lamp with three modes,
                           SW1 steps through them, a 10 s time-out, a 250 ms blink tick
   notes/breadboard.svg    the Breadboard Wiring note: which holes are connected inside a breadboard
+  notes/split-rails.svg   full-size boards: each power rail is two halves, and the wire that joins them
+  notes/led-button.svg    an LED on PD0 and a button on PE0, wired from the LaunchPad headers
+                          (header locations: setup/pinout)
+  notes/led-close.svg     close-ups for the LED, button and potentiometer sections: each part
+  notes/button-close.svg  on a short piece of breadboard, wired from the LaunchPad
+  notes/pot-close.svg
 
 Run from the repo root:  python3 scripts/draw-notes.py"""
 import importlib.util, os
@@ -27,7 +33,7 @@ def lamp_states(path):
 
 def breadboard(path):
     W, H = 1060, 650
-    s = figs.Svg(W, H, 'Inside a breadboard. Each numbered column of five holes, a to e, is one connected group; f to j below the centre gap is a separate group. The two long rows at the top and bottom are the power rails: every hole along the red + row is connected, and every hole along the blue - row is connected. On some long boards the rails are split in the middle.')
+    s = figs.Svg(W, H, 'Inside a breadboard. Each numbered column of five holes, a–e, is one connected group; f–j below the centre gap is a separate group. The two long rows at the top and bottom are the power rails: every hole along the red + row is connected, and every hole along the blue - row is connected. On many full-size boards each rail is split in the middle into two halves.')
     X0, P, N = 130, 34, 15                      # first column x, hole pitch, columns shown
     xs = [X0 + i * P for i in range(N)]
     rails_top = {'+': 70, '-': 102}
@@ -69,14 +75,299 @@ def breadboard(path):
         s.line([(x_from, y_from), (lx - 10, y)], color, w=2)
         s.text(lx, y - 9, text, 14, color, anchor='start', weight='700')
         s.text(lx, y + 11, sub, 12.5, figs.INK, anchor='start')
-    callout(rails_top['+'], xs[-1] + 14, 66, '+ rail', 'the whole row is connected', RED)
-    callout(rails_top['-'], xs[-1] + 14, 120, '- rail', 'a separate whole row', BLUE)
-    callout(rows['c'], xs[3] + 14, 220, 'column 4, a to e', '5 holes, connected together', TEAL)
+    callout(rails_top['+'], xs[-1] + 14, 66, '+ rail', 'connected along the row', RED)
+    callout(rails_top['-'], xs[-1] + 14, 120, '- rail', 'a separate row', BLUE)
+    callout(rows['c'], xs[3] + 14, 220, 'column 4, a–e', '5 holes, connected together', TEAL)
     callout((rows['e'] + rows['f']) / 2, xs[-1] + 26, 300, 'centre gap', 'nothing crosses it', figs.DIM)
-    callout(rows['h'], xs[3] + 14, 400, 'column 4, f to j', 'another group, not joined to a to e', VIOLET)
-    s.text(lx, 560, 'Long boards: the rails may be', 12.5, figs.DIM, anchor='start')
-    s.text(lx, 580, 'split in the middle. Check with', 12.5, figs.DIM, anchor='start')
-    s.text(lx, 600, 'a multimeter, or bridge them.', 12.5, figs.DIM, anchor='start')
+    callout(rows['h'], xs[3] + 14, 400, 'column 4, f–j', 'another group, not joined to a–e', VIOLET)
+    s.text(lx, 560, 'Full-size boards: each rail is', 12.5, figs.DIM, anchor='start')
+    s.text(lx, 580, 'often two halves, split in the', 12.5, figs.DIM, anchor='start')
+    s.text(lx, 600, 'middle. See the next figure.', 12.5, figs.DIM, anchor='start')
+    s.save(path)
+
+
+def split_rails(path):
+    W, H = 1100, 500
+    s = figs.Svg(W, H, 'Power rails on a full-size breadboard. Top: as bought, each rail is two halves. The printed red and blue lines stop in the middle, and the left half of the + rail is not connected to the right half; the same for the - rail. Bottom: a short red wire across the break joins the two halves of the + rail, and a short black wire joins the two halves of the - rail, so each rail runs the whole length.')
+    RED, BLUE = '#d93025', '#2563eb'
+    P, n = 15, 25                               # hole pitch, holes per half (five groups of five)
+    x0 = 70
+    half = (n + (n // 5 - 1)) * P               # holes plus the space between groups
+    gap = 90
+    xl0, xr0 = x0, x0 + half + gap
+
+    def hole_xs(start):
+        out, x = [], start
+        for i in range(n):
+            out.append(x)
+            x += P * (2 if i % 5 == 4 else 1)
+        return out
+
+    def panel(top, title, sub, bridged):
+        s.text(x0 - 30, top, title, 15, figs.INK, anchor='start', weight='700')
+        s.text(x0 - 30, top + 22, sub, 12.5, figs.DIM, anchor='start')
+        yp, ym = top + 75, top + 115
+        s.rect(x0 - 40, top + 45, 2 * half + gap + 60, 100, '#f3f1ec', '#c9c4b8', r=10)
+        for xs, tint_p, tint_m in ((hole_xs(xl0), RED, BLUE), (hole_xs(xr0), '#f08c00', '#7c3aed')):
+            a, b = xs[0] - 10, xs[-1] + 10
+            # printed lines, one per half: they stop where the rail stops
+            s.line([(a, yp - 18), (b, yp - 18)], RED, w=2)
+            s.line([(a, ym + 18), (b, ym + 18)], BLUE, w=2)
+            if not bridged:
+                s.rect(a, yp - 11, b - a, 22, tint_p + '2e', tint_p, r=11, sw=2)
+                s.rect(a, ym - 11, b - a, 22, tint_m + '2e', tint_m, r=11, sw=2)
+            for x in xs:
+                s.rect(x - 4.5, yp - 4.5, 9, 9, '#4b4f56', r=2)
+                s.rect(x - 4.5, ym - 4.5, 9, 9, '#4b4f56', r=2)
+        s.text(x0 - 22, yp, '+', 17, RED, weight='800')
+        s.text(x0 - 22, ym, '-', 17, BLUE, weight='800')
+        mid = xl0 + half + gap / 2 - P / 2
+        lx, rx = hole_xs(xl0)[-1], hole_xs(xr0)[0]
+        if bridged:
+            for y, c in ((yp, figs.WIRE['pwr']), (ym, figs.WIRE['gnd'])):
+                s.add(f"<path d='M{lx},{y} C{lx + 15},{y - 34} {rx - 15},{y - 34} {rx},{y}' fill='none' stroke='{c}' stroke-width='4' stroke-linecap='round'/>")
+                figs.dot(s, lx, y); figs.dot(s, rx, y)
+            s.text(mid, top + 168, 'one short wire per rail, across the break', 13, figs.INK, weight='700')
+        else:
+            s.text(mid, yp, 'break', 12, figs.DIM, weight='700')
+            s.text(mid, ym, 'break', 12, figs.DIM, weight='700')
+            s.text((xl0 + lx) / 2, top + 168, 'left half: one connected strip per rail', 13, figs.INK, weight='700')
+            s.text((xr0 + hole_xs(xr0)[-1]) / 2, top + 168, 'right half: a different strip, not joined to the left', 13, figs.INK, weight='700')
+
+    panel(30, 'As bought: each rail is two halves', 'The printed red and blue lines stop in the middle. That gap is where the rail is cut.', False)
+    panel(290, 'Bridged: each rail runs the whole length', 'Plug one short wire across each break, or keep all your power and ground on one half.', True)
+    s.save(path)
+
+
+def led_button(path):
+    W, H = 1200, 620
+    s = figs.Svg(W, H, 'An LED on PD0 and a button on PE0. From the LaunchPad: 3.3V (J1.1) to the + rail and GND (J3.2) to the - rail. PD0 (J3.3) goes to column 6; a 330 ohm resistor joins column 6 to column 10; the LED long leg is in column 10 and its short leg in the - rail. The button sits across the centre gap with legs in columns 15 and 17, rows e and f. PE0 (J2.3) goes under the board to column 15, row j, the group of the bottom-left leg; the diagonally opposite leg, column 17 row e, has a black wire up to the - rail.')
+    RED, BLUE = '#d93025', '#2563eb'
+    X0, P, N = 330, 30, 20
+    cx = lambda c: X0 + (c - 1) * P
+    yplus, yminus, ch_pd0 = 60, 92, 124
+    rows = {r: 175 + i * P for i, r in enumerate('abcde')}
+    rows.update({r: 365 + i * P for i, r in enumerate('fghij')})
+    x_end = cx(N) + 24
+    y_under = rows['j'] + 80                     # under the board's bottom edge
+    W_ = figs.WIRE
+    # board
+    s.rect(X0 - 40, 30, x_end - X0 + 60, rows['j'] + 30, '#f3f1ec', '#c9c4b8', r=10)
+    s.rect(X0 - 40, rows['e'] + 22, x_end - X0 + 60, rows['f'] - rows['e'] - 44, '#e2ded4')
+    for y, sign, c, dy in ((yplus, '+', RED, -14), (yminus, '-', BLUE, 14)):
+        s.line([(X0 - 20, y + dy), (x_end - 4, y + dy)], c, w=2)
+        s.text(x_end + 8, y, sign, 17, c, weight='800')
+        for i in range(N):
+            if i % 6 != 5:
+                s.rect(cx(i + 1) - 4.5, y - 4.5, 9, 9, '#4b4f56', r=2)
+    for r, y in rows.items():
+        s.text(X0 - 24, y, r, 13, figs.DIM, weight='700')
+        for c in range(1, N + 1):
+            s.rect(cx(c) - 4.5, y - 4.5, 9, 9, '#4b4f56', r=2)
+    for c in (1, 5, 6, 10, 15, 17, 20):
+        s.text(cx(c), rows['j'] + 25, str(c), 11.5, figs.DIM, weight='700')
+
+    # LaunchPad header pins
+    s.rect(40, 50, 210, 190, '#f4d6d6', '#c99a9a', r=10)
+    s.text(145, 72, 'LaunchPad', 15, figs.INK, weight='700')
+    for name, where, y in (('3.3V', 'J1.1', 105), ('GND', 'J3.2', 140), ('PD0', 'J3.3', 175), ('PE0', 'J2.3', 210)):
+        s.text(70, y, name, 13, figs.INK, anchor='start', weight='700', mono=True)
+        s.text(150, y, where, 12, figs.DIM, anchor='start', mono=True)
+        s.rect(244, y - 6, 12, 12, '#d9a400', r=2)
+    s.line([(256, 105), (266, 105), (266, yplus), (cx(1), yplus)], W_['pwr']); figs.dot(s, cx(1), yplus)
+    s.line([(256, 140), (276, 140), (276, yminus), (cx(2), yminus)], W_['gnd']); figs.dot(s, cx(2), yminus)
+    s.line([(256, 175), (286, 175), (286, ch_pd0), (cx(6), ch_pd0), (cx(6), rows['a'])], W_['data']); figs.dot(s, cx(6), rows['a'])
+    # up between columns 15 and 16, so the column numbers stay clear, then into column 15
+    xg, yg = cx(15) + P / 2, rows['j'] + 12
+    s.line([(256, 210), (270, 210), (270, y_under), (xg, y_under), (xg, yg), (cx(15), yg), (cx(15), rows['j'])], W_['ctl']); figs.dot(s, cx(15), rows['j'])
+
+    # resistor, column 6 to column 10 in row c
+    y = rows['c']
+    s.line([(cx(6), y), (cx(10), y)], '#8a8f98', w=2.5)
+    bx = (cx(6) + cx(10)) / 2
+    s.rect(bx - 30, y - 10, 60, 20, '#e8c99a', '#a07a44', r=8)
+    for i, band in enumerate(('#f08c00', '#f08c00', '#7a4a1e')):
+        s.rect(bx - 18 + i * 10, y - 10, 5, 20, band)
+    figs.dot(s, cx(6), y); figs.dot(s, cx(10), y)
+    s.rect(bx - 26, y + 15, 52, 20, '#ffffff', r=4)
+    s.text(bx, y + 25, '330 Ω', 12.5, figs.INK, weight='700')
+
+    # LED: long leg in column 10 row b, short leg in the - rail at column 11
+    ledx, ledy = (cx(10) + cx(11)) / 2, 138
+    s.line([(cx(10), rows['b']), (cx(10), ledy + 4)], '#8a8f98', w=2.5)
+    s.line([(cx(11), ledy - 4), (cx(11), yminus)], '#8a8f98', w=2.5)
+    s.add(f"<circle cx='{ledx}' cy='{ledy}' r='14' fill='#ff6b6b' stroke='#b42318' stroke-width='2'/>")
+    figs.dot(s, cx(10), rows['b']); figs.dot(s, cx(11), yminus)
+
+    # button across the gap: legs in columns 15 and 17, rows e and f
+    bl, br, bt, bb = cx(15), cx(17), rows['e'], rows['f']
+    s.rect(bl - 8, bt - 8, br - bl + 16, bb - bt + 16, '#3a3f47', '#1f2328', r=6)
+    s.add(f"<circle cx='{(bl + br) / 2}' cy='{(bt + bb) / 2}' r='17' fill='#6b7280' stroke='#1f2328' stroke-width='2'/>")
+    for x, yy in ((bl, bt), (br, bt), (bl, bb), (br, bb)):
+        s.rect(x - 4.5, yy - 4.5, 9, 9, '#c9ccd1', r=2)
+    for x, yy in ((bl, bb), (br, bt)):
+        s.add(f"<circle cx='{x}' cy='{yy}' r='10' fill='none' stroke='{figs.TEAL}' stroke-width='3'/>")
+    # its ground: column 17, row a, straight up to the - rail
+    s.line([(br, rows['a']), (br, yminus)], W_['gnd'])
+    figs.dot(s, br, rows['a']); figs.dot(s, br, yminus)
+
+    # callouts
+    lx = x_end + 40
+    def note(y, head, *lines, color=figs.INK):
+        s.text(lx, y, head, 14, color, anchor='start', weight='700')
+        for i, t in enumerate(lines):
+            s.text(lx, y + 20 * (i + 1), t, 12.5, figs.INK, anchor='start')
+    note(70, 'Rails', '3.3V on +, GND on -', color=RED)
+    note(150, 'LED', 'long leg (+) in column 10,', 'short leg (-) in the - rail')
+    note(250, 'Resistor', 'column 6 (PD0) to', 'column 10 (the LED)')
+    note(360, 'Button', 'across the centre gap;', 'use two diagonal legs', '(ringed): PE0 to one,', 'GND to the other', color=figs.TEAL)
+    s.text(W / 2, H - 20, 'Colour code: red for power, black for ground, any other colour for a signal.', 12.5, figs.DIM)
+    s.save(path)
+
+# ------------------------------------------------------------------ close-ups, one part each
+RED_, BLUE_ = '#d93025', '#2563eb'
+
+class Close:
+    """A short piece of breadboard (rails, a–e, and f–j if bottom) with a LaunchPad pin block."""
+    X0, P = 330, 34
+
+    def __init__(self, W, H, label, ncols, pins, bottom):
+        self.s = s = figs.Svg(W, H, label)
+        self.yplus, self.yminus = 60, 94
+        self.rows = {r: 190 + i * self.P for i, r in enumerate('abcde')}
+        if bottom:
+            self.rows.update({r: self.rows['e'] + 2 * self.P + i * self.P for i, r in enumerate('fghij')})
+        last = self.rows['j' if bottom else 'e']
+        self.x_end = self.cx(ncols) + 24
+        s.rect(self.X0 - 40, 30, self.x_end - self.X0 + 60, last + 52 - 30, '#f3f1ec', '#c9c4b8', r=10)
+        if bottom:
+            s.rect(self.X0 - 40, self.rows['e'] + 22, self.x_end - self.X0 + 60, self.rows['f'] - self.rows['e'] - 44, '#e2ded4')
+        for y, sign, c, dy in ((self.yplus, '+', RED_, -15), (self.yminus, '-', BLUE_, 15)):
+            s.line([(self.X0 - 20, y + dy), (self.x_end - 4, y + dy)], c, w=2)
+            s.text(self.x_end + 8, y, sign, 17, c, weight='800')
+            for i in range(ncols):
+                if i % 6 != 5:
+                    self.hole(self.cx(i + 1), y)
+        for r, y in self.rows.items():
+            s.text(self.X0 - 24, y, r, 13, figs.DIM, weight='700')
+            for c in range(1, ncols + 1):
+                self.hole(self.cx(c), y)
+        for c in range(1, ncols + 1):
+            s.text(self.cx(c), last + 28, str(c), 11.5, figs.DIM, weight='700')
+        self.last = last
+        # LaunchPad pins
+        top = 50
+        s.rect(40, top, 210, 60 + 36 * len(pins), '#f4d6d6', '#c99a9a', r=10)
+        s.text(145, top + 22, 'LaunchPad', 15, figs.INK, weight='700')
+        self.pin_y = {}
+        for i, (name, where) in enumerate(pins):
+            y = top + 58 + 36 * i
+            s.text(64, y, name, 13, figs.INK, anchor='start', weight='700', mono=True)
+            s.text(166, y, where, 12, figs.DIM, anchor='start', mono=True)
+            s.rect(244, y - 6, 12, 12, '#d9a400', r=2)
+            self.pin_y[name] = y
+
+    def cx(self, c):
+        return self.X0 + (c - 1) * self.P
+
+    def hole(self, x, y):
+        self.s.rect(x - 5, y - 5, 10, 10, '#4b4f56', r=2)
+
+    def wire(self, pts, kind):
+        self.s.line(pts, figs.WIRE[kind], w=4)
+        figs.dot(self.s, *pts[-1])
+
+    def to_rail(self, name, x_turn, sign, col, kind):
+        y = self.yplus if sign == '+' else self.yminus
+        self.wire([(256, self.pin_y[name]), (x_turn, self.pin_y[name]), (x_turn, y), (self.cx(col), y)], kind)
+
+    def jumper(self, col, row_y, rail_y, kind):
+        self.wire([(self.cx(col), row_y), (self.cx(col), rail_y)], kind)
+        figs.dot(self.s, self.cx(col), row_y)
+
+    def notes(self, x, items):
+        s, y = self.s, items[0][0]
+        for y, head, color, lines in items:
+            s.text(x, y, head, 14, color, anchor='start', weight='700')
+            for i, t in enumerate(lines):
+                s.text(x, y + 20 * (i + 1), t, 12.5, figs.INK, anchor='start')
+
+
+def led_close(path):
+    b = Close(1000, 400, 'Close-up of an LED on a breadboard. PD0 (J3.3) goes to column 3. A 330 ohm resistor goes from column 3 to column 7. The LED has its long leg (+) in column 7 and its short leg (-), on the flat side of the rim, in the - rail. GND (J3.2) goes to the - rail.',
+              12, [('GND', 'J3.2'), ('PD0', 'J3.3')], bottom=False)
+    s, cx, R = b.s, b.cx, b.rows
+    b.to_rail('GND', 272, '-', 1, 'gnd')
+    b.wire([(256, b.pin_y['PD0']), (286, b.pin_y['PD0']), (286, 140), (cx(3), 140), (cx(3), R['a'])], 'data')
+    # resistor in row c, column 3 to column 7
+    y = R['c']
+    s.line([(cx(3), y), (cx(7), y)], '#8a8f98', w=3)
+    mx = (cx(3) + cx(7)) / 2
+    s.rect(mx - 34, y - 11, 68, 22, '#e8c99a', '#a07a44', r=9)
+    for i, band in enumerate(('#f08c00', '#f08c00', '#7a4a1e')):
+        s.rect(mx - 20 + i * 11, y - 11, 5, 22, band)
+    figs.dot(s, cx(3), y); figs.dot(s, cx(7), y)
+    s.rect(mx - 28, y + 15, 56, 20, '#ffffff', r=4)
+    s.text(mx, y + 25, '330 Ω', 12.5, figs.INK, weight='700')
+    # LED: long leg into column 7 row b, short leg into the - rail at column 8
+    lx, ly, r = (cx(7) + cx(8)) / 2, 148, 19
+    s.line([(cx(7), R['b']), (cx(7), ly + 6)], '#8a8f98', w=3)
+    s.line([(cx(8), ly - 6), (cx(8), b.yminus)], '#8a8f98', w=3)
+    dx = 13                                   # the flat side, on the cathode (right)
+    dy = (r * r - dx * dx) ** 0.5
+    s.add(f"<path d='M{lx + dx},{ly - dy:.1f} A{r},{r} 0 1,0 {lx + dx},{ly + dy:.1f} Z' fill='#ff6b6b' stroke='#b42318' stroke-width='2.5'/>")
+    figs.dot(s, cx(7), R['b']); figs.dot(s, cx(8), b.yminus)
+    s.text(cx(7) - 10, 178, '+', 15, '#b42318', anchor='end', weight='800')
+    b.notes(b.x_end + 40, [(70, 'LED', '#b42318', ['long leg (+) in column 7,', 'with the resistor', 'short leg (-) on the flat', 'side, in the - rail']),
+                           (200, 'Resistor', figs.INK, ['330 Ω, column 3 (PD0)', 'to column 7'])])
+    s.save(path)
+
+
+def button_close(path):
+    b = Close(1000, 630, 'Close-up of a push button on a breadboard, across the centre gap, legs in columns 5 and 7, rows e and f. Inside the button, the two left legs are joined across the gap, and so are the two right legs; pressing joins the left pair to the right pair. PE0 (J2.3) goes under the board to column 5, row h, the group of the bottom-left leg. A black wire goes from column 7, row a, the group of the top-right leg, to the - rail. GND (J3.2) goes to the - rail.',
+              12, [('GND', 'J3.2'), ('PE0', 'J2.3')], bottom=True)
+    s, cx, R = b.s, b.cx, b.rows
+    b.to_rail('GND', 272, '-', 1, 'gnd')
+    y_under = b.last + 62
+    # up between columns 5 and 6, so the column numbers stay clear, then into column 5
+    xg, yg = cx(5) + b.P / 2, (R['i'] + R['j']) / 2
+    b.wire([(256, b.pin_y['PE0']), (286, b.pin_y['PE0']), (286, y_under), (xg, y_under), (xg, yg), (cx(5), yg), (cx(5), R['h'])], 'ctl')
+    b.jumper(7, R['a'], b.yminus, 'gnd')
+    l, r_, t, bt = cx(5), cx(7), R['e'], R['f']
+    s.rect(l - 10, t - 10, r_ - l + 20, bt - t + 20, '#3a3f47', '#1f2328', r=7)
+    s.add(f"<circle cx='{(l + r_) / 2}' cy='{(t + bt) / 2}' r='20' fill='#6b7280' stroke='#1f2328' stroke-width='2'/>")
+    for x in (l, r_):                                         # joined inside, always: across the gap
+        s.line([(x, t + 7), (x, bt - 7)], '#f0c419', w=2.5, dash='5 4')
+    for x, y in ((l, t), (r_, t), (l, bt), (r_, bt)):
+        s.rect(x - 5, y - 5, 10, 10, '#c9ccd1', r=2)
+    for x, y in ((l, bt), (r_, t)):
+        s.add(f"<circle cx='{x}' cy='{y}' r='11' fill='none' stroke='{figs.TEAL}' stroke-width='3'/>")
+    b.notes(b.x_end + 40, [(70, 'Across the gap', figs.INK, ['each leg gets its own', 'group of five']),
+                           (170, 'Joined inside', '#b8860b', ['the two left legs, and the', 'two right legs (dashed),', 'across the gap: pressing', 'joins left to right']),
+                           (310, 'Diagonal legs', figs.TEAL, ['(ringed) are always on', 'different contacts: PE0', 'to one, GND to the other'])])
+    s.save(path)
+
+
+def pot_close(path):
+    b = Close(1000, 400, 'Close-up of a potentiometer on a breadboard, its three legs in columns 5, 6 and 7 of row e. 3.3V (J1.1) goes to the + rail and GND (J3.2) to the - rail. A red wire joins column 5 to the + rail and a black wire joins column 7 to the - rail. The middle leg, the wiper in column 6, goes to PE3 (AIN0, J3.9).',
+              12, [('3.3V', 'J1.1'), ('GND', 'J3.2'), ('PE3', 'J3.9')], bottom=False)
+    s, cx, R = b.s, b.cx, b.rows
+    b.to_rail('3.3V', 266, '+', 1, 'pwr')
+    b.to_rail('GND', 278, '-', 2, 'gnd')
+    b.jumper(5, R['a'], b.yplus, 'pwr')
+    b.jumper(7, R['a'], b.yminus, 'gnd')
+    mid = (R['a'] + R['b']) / 2
+    b.wire([(256, b.pin_y['PE3']), (290, b.pin_y['PE3']), (290, mid), (cx(6), mid), (cx(6), R['b'])], 'pot')
+    # the potentiometer: body over rows c and d, legs in row e
+    l, r_ = cx(5), cx(7)
+    s.rect(l - 22, R['c'] - 22, r_ - l + 44, R['e'] - R['c'] + 8, '#2b5fb8', '#1e4a94', r=8)
+    kx, ky = cx(6), (R['c'] + R['d']) / 2
+    s.add(f"<circle cx='{kx}' cy='{ky}' r='19' fill='#e8eef8' stroke='#1e4a94' stroke-width='2'/>")
+    s.line([(kx, ky - 15), (kx, ky + 2)], '#2b5fb8', w=4)
+    for c in (5, 6, 7):
+        s.rect(cx(c) - 5, R['e'] - 5, 10, 10, '#c9ccd1', r=2)
+    b.notes(b.x_end + 40, [(70, 'Outer legs', figs.INK, ['3.3V and GND, through', 'the rails (swap them and', 'the knob turns the other way)']),
+                           (190, 'Middle leg (wiper)', '#2563eb', ['to PE3 (AIN0): 0–3.3 V', 'as you turn the knob'])])
     s.save(path)
 
 
@@ -84,3 +375,8 @@ if __name__ == '__main__':
     os.makedirs('public/images/notes', exist_ok=True)
     lamp_states('public/images/notes/lamp-states.svg')
     breadboard('public/images/notes/breadboard.svg')
+    split_rails('public/images/notes/split-rails.svg')
+    led_button('public/images/notes/led-button.svg')
+    led_close('public/images/notes/led-close.svg')
+    button_close('public/images/notes/button-close.svg')
+    pot_close('public/images/notes/pot-close.svg')
