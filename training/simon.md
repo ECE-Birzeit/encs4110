@@ -12,7 +12,7 @@ outline: deep
 Build a small game board: three coloured buttons, each with its own LED. The board plays a sequence on the LEDs, and you repeat it on the buttons. Every round the sequence grows by one. How long a sequence can you remember?
 
 ::: tip What it trains
-**Level:** 3 of 4
+**Level:** 3 of 3
 
 - Three external buttons on one port, served by one interrupt handler
 - Playing a sequence with timer interrupts ([Experiment 7](/experiments/exp7-timers))

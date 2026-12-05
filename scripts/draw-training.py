@@ -9,7 +9,9 @@
   scanner.svg         the scanner's frames, and speed against the knob
   memory.svg          three buttons (PE0-PE2), each with its LED (PD0-PD2), and growing rounds
   pong.svg            LED Pong: the court, the players, a rally speeding up, the score
-  stopwatch.svg       the LCD and what each button does
+  morse-timing.svg    Morse timing: HI A on the LED, with dots, dashes and the three gaps in units
+  morse-keying.svg    reading SW1: press lengths against 2 units, gaps against 3 and 7
+  battleship.svg      a Battleship game in PuTTY, and what the LEDs and buttons do
 
 Run from the repo root:  python3 scripts/draw-training.py
 Header pins from scripts/draw-pinout.py (TI SPMU296): PD0-PD3 = J3.3-J3.6, PC4-PC7 = J4.4-J4.7,
@@ -349,31 +351,169 @@ def pong():
     save(s, 'pong.svg')
 
 
-# ---------------------------------------------------------------- stopwatch
-def stopwatch():
-    s = Svg(1000, 330, 'The 16x2 LCD reads RUN 01:23.45 on line 1 and LAP2 00:41.07 on line 2. SW1 starts and stops; '
-                       'SW2 records a lap while running and resets while stopped.')
-    x0, y0 = 120, 50
-    s.rect(x0, y0, 520, 170, '#2f6f3e', '#1f4d2b', r=14, sw=3)
-    s.rect(x0 + 30, y0 + 30, 460, 110, '#9fd36a', '#5b8f2f', r=6, sw=2)
-    for row, text in enumerate(('RUN   01:23.45  ', 'LAP2  00:41.07  ')):
-        for col, ch in enumerate(text):
-            cx = x0 + 44 + col * 27.5
-            cy = y0 + 62 + row * 48
-            s.rect(cx - 11, cy - 17, 23, 34, '#8cc458', r=2)
-            if ch != ' ':
-                s.text(cx + 0.5, cy + 1, ch, 24, '#1d2b12', weight='700', mono=True)
-    s.text(x0 + 260, y0 + 196, '16x2 LCD over I2C', 12.5, DIM)
-    for i, (name, line1, line2, color) in enumerate((('SW1', 'start / stop', '', SW1C),
-                                                    ('SW2', 'lap while running', 'reset while stopped', SW2C))):
-        y = 100 + i * 90
-        s.rect(720, y - 26, 200, 64, '#f6f8fa', color, r=10, sw=2)
-        s.text(740, y - 6, name, 15, color, anchor='start', weight='800', mono=True)
-        s.text(740, y + 14, line1, 12.5, INK, anchor='start')
-        if line2:
-            s.text(740, y + 30, line2, 12.5, INK, anchor='start')
-    save(s, 'stopwatch.svg')
+# ---------------------------------------------------------------- Morse code transceiver
+MORSE = {'H': '....', 'I': '..', 'A': '.-', 'N': '-.', 'E': '.'}
 
+def morse_timing():
+    s = Svg(1000, 280, 'Morse timing for the text HI A on the LED, in units. H is four dots, I two dots, A a dot and a dash. '
+                       'A dot is on for 1 unit and a dash for 3. Inside a letter the LED is off for 1 unit between elements, '
+                       'between letters for 3 units, and between words for 7. The knob sets one unit between 60 and 240 ms.')
+    # (on?, units, letter) for HI A
+    seq = []
+    for wi, word in enumerate(['HI', 'A']):
+        if wi:
+            seq.append((False, 7, 'word'))
+        for li, ch in enumerate(word):
+            if li:
+                seq.append((False, 3, 'letter'))
+            for ei, el in enumerate(MORSE[ch]):
+                if ei:
+                    seq.append((False, 1, 'inner'))
+                seq.append((True, 1 if el == '.' else 3, ch))
+    u, x0, hi, lo = 36, 50, 120, 170
+    total = sum(n for _, n, _ in seq)
+    s.text(500, 30, 'Sending "HI A": the green LED over time', 14, INK, weight='700')
+    for k in range(total + 1):                                     # unit grid
+        s.add(f"<line x1='{x0 + k * u}' y1='{hi - 8}' x2='{x0 + k * u}' y2='{lo + 8}' stroke='#eaeef2' stroke-width='1'/>")
+    pts, x = [(x0, lo)], x0
+    letters = {}
+    for on, n, what in seq:
+        y = hi if on else lo
+        pts += [(x, y), (x + n * u, y)]
+        if on:
+            s.rect(x, hi, n * u, lo - hi, '#30a46c33')
+            letters.setdefault(what, [x, x + n * u])[1] = x + n * u
+        x += n * u
+    pts.append((x, lo))
+    s.line(pts, '#30a46c', w=3)
+    s.text(x0 - 12, hi, 'on', 11.5, DIM, anchor='end')
+    s.text(x0 - 12, lo, 'off', 11.5, DIM, anchor='end')
+    for ch, (a1, a2) in letters.items():
+        s.text((a1 + a2) / 2, 84, ch, 18, INK, weight='800', mono=True)
+        s.add(f"<line x1='{a1}' y1='98' x2='{a2}' y2='98' stroke='#8c959f' stroke-width='1.5'/>")
+    # labels under chosen pieces
+    x, marks = x0, []
+    for i, (on, n, what) in enumerate(seq):
+        marks.append((x, x + n * u, on, n, what))
+        x += n * u
+    def brace(a1, a2, text, col, row):
+        y = 200 + row * 46
+        s.add(f"<path d='M{a1 + 2},{y - 8} L{a1 + 2},{y} L{a2 - 2},{y} L{a2 - 2},{y - 8}' fill='none' stroke='{col}' stroke-width='2'/>")
+        s.text((a1 + a2) / 2, y + 16, text, 12, col, weight='700')
+    first = marks[0]
+    brace(first[0], first[1], 'dot: 1', '#30a46c', 0)
+    inner = next(m for m in marks if m[4] == 'inner')
+    brace(inner[0], inner[1], 'gap: 1', DIM, 1)
+    letter = next(m for m in marks if m[4] == 'letter')
+    brace(letter[0], letter[1], 'between letters: 3', TIMC, 0)
+    word = next(m for m in marks if m[4] == 'word')
+    brace(word[0], word[1], 'between words: 7', SW2C, 0)
+    dash = [m for m in marks if m[2] and m[3] == 3][0]
+    brace(dash[0], dash[1], 'dash: 3', '#30a46c', 0)
+    s.text(500, 262, 'One square is one unit. The knob sets the unit: 60 ms (20 words per minute) to 240 ms (5 words per minute).', 12.5, DIM)
+    save(s, 'morse-timing.svg')
+
+
+def morse_keying():
+    s = Svg(1000, 330, 'Reading Morse from SW1, in units. A press shorter than 2 units is a dot, 2 units or longer a dash. '
+                       'After a release, a gap of 3 units ends the letter and the board prints it; a gap of 7 units also prints a space. '
+                       'In the example, a long press then a short one, then a 3-unit pause, prints N; one short press then a long pause prints E and a space.')
+    u, x0, top, bot = 40, 70, 110, 150
+    # (press start, press length) in units; then decisions
+    presses = [(0.4, 3.3), (4.9, 0.8), (9.6, 0.9)]
+    total = 21.5
+    s.text(500, 30, 'Tapping "N E" on SW1, and what the board decides', 14, INK, weight='700')
+    for k in range(int(total) + 1):
+        s.add(f"<line x1='{x0 + k * u}' y1='{top - 10}' x2='{x0 + k * u}' y2='{bot + 10}' stroke='#eaeef2' stroke-width='1'/>")
+    pts = [(x0, bot)]
+    for a, n in presses:
+        xa, xb = x0 + a * u, x0 + (a + n) * u
+        pts += [(xa, bot), (xa, top), (xb, top), (xb, bot)]
+        s.rect(xa, top, xb - xa, bot - top, '#c2410c22')
+        kind, col = ('dash', SW1C) if n >= 2 else ('dot', '#30a46c')
+        s.text((xa + xb) / 2, top - 22, f'{kind} ({n:g} units)', 12, col, weight='700')
+    pts.append((x0 + total * u, bot))
+    s.line(pts, SW1C, w=3)
+    s.text(x0 - 12, top, 'held', 11.5, DIM, anchor='end')
+    s.text(x0 - 12, bot, 'up', 11.5, DIM, anchor='end')
+    # the 2-unit rule on the first press
+    a, n = presses[0]
+    xa = x0 + a * u
+    s.add(f"<line x1='{xa + 2 * u}' y1='{top - 6}' x2='{xa + 2 * u}' y2='{bot + 6}' stroke='{SW1C}' stroke-width='2' stroke-dasharray='4 3'/>")
+    s.text(xa + 2 * u, bot + 22, '2 units', 11.5, SW1C, weight='700')
+    # gaps after a release: 3 units -> letter, 7 units -> space
+    def mark(x, text, col, y):
+        s.add(f"<line x1='{x}' y1='{bot + 6}' x2='{x}' y2='{y - 14}' stroke='{col}' stroke-width='2'/>")
+        s.add(f"<circle cx='{x}' cy='{bot}' r='5' fill='{col}'/>")
+        s.text(x, y, text, 12.5, col, weight='700')
+    r2 = presses[1][0] + presses[1][1]
+    mark(x0 + (r2 + 3) * u, '3 units: print N', TIMC, 218)
+    r3 = presses[2][0] + presses[2][1]
+    mark(x0 + (r3 + 3) * u, '3 units: print E', TIMC, 218)
+    mark(x0 + (r3 + 7) * u, '7 units: print a space', SW2C, 252)
+    # the gap inside N stays short
+    g1 = presses[0][0] + presses[0][1]
+    s.text(x0 + (g1 + presses[1][0]) / 2 * u, bot + 22, 'short gap', 11.5, DIM)
+    s.text(500, 284, 'PuTTY shows:  N E', 14, INK, weight='700', mono=True)
+    s.text(500, 312, 'Measure every press and every gap in milliseconds with the 1 ms SysTick tick, then compare them with the unit.', 12.5, DIM)
+    save(s, 'morse-keying.svg')
+
+
+# ---------------------------------------------------------------- Battleship over UART
+def battleship():
+    s = Svg(1000, 470, 'Battleship over UART. Left: PuTTY shows the 6 by 6 grid, rows A to F and columns 1 to 6, after a few shots: dots are '
+                       'cells not shot yet, o is a miss, X is a hit. The player typed C4 and the board answered hit, then C5 and the board '
+                       'answered hit and sunk, 2 ships left, 11 shots left. Right: the four LEDs show the shots left in binary, 1011 for 11; '
+                       'the RGB LED flashes red for a hit and blue for a miss; SW1 starts a new game and SW2 reveals the ships; the knob '
+                       'sets the number of shots, 10 to 15, for the next game.')
+    # the terminal
+    x0, y0, w, h = 40, 40, 470, 400
+    s.rect(x0, y0, w, h, '#1e2329', '#0d1117', r=10, sw=2)
+    s.rect(x0, y0, w, 30, '#2d333b', r=10)
+    s.rect(x0, y0 + 20, w, 10, '#2d333b')
+    s.text(x0 + w / 2, y0 + 15, 'COM3 - PuTTY', 12, '#adbac7', weight='700')
+    grid = ['......', '.o....', '.o.XX.', '......', '...o..', 'o.....']
+    lines = [('> C4', '#e6edf3'), ('hit', '#ff7b72'), ('> C5', '#e6edf3'), ('hit and sunk! 2 ships left', '#ff7b72'),
+             ('', None), ('header', None)]
+    lines += [(f'{"ABCDEF"[r]}  ' + ' '.join(grid[r]), None) for r in range(6)]
+    lines += [('', None), ('11 shots left', '#e6edf3'), ('> _', '#e6edf3')]
+    for i, (t, col) in enumerate(lines):
+        y = y0 + 54 + i * 22
+        if col:
+            s.text(x0 + 22, y, t, 15, col, anchor='start', mono=True)
+            continue
+        if not t:
+            continue
+        if t == 'header':                                                       # column numbers over the cells
+            for k in range(6):
+                s.text(x0 + 22 + (3 + 2 * k) * 9.03, y, str(k + 1), 15, '#7d8590', anchor='start', mono=True)
+            continue
+        s.text(x0 + 22, y, t[:3], 15, '#7d8590', anchor='start', mono=True)        # row letter
+        for k, ch in enumerate(t[3:].split(' ')):
+            c = {'X': '#ff7b72', 'o': '#79c0ff'}.get(ch, '#545d68')
+            s.text(x0 + 22 + (3 + 2 * k) * 9.03, y, ch, 15, c, anchor='start', mono=True, weight='700' if ch in 'Xo' else '400')
+    # legend under the terminal
+    for i, (ch, col, what) in enumerate((('.', '#545d68', 'not shot'), ('o', '#3e63dd', 'miss'), ('X', '#e5484d', 'hit'))):
+        x = x0 + 40 + i * 150
+        s.text(x, 455, ch, 15, col, mono=True, weight='800')
+        s.text(x + 16, 455, what, 12.5, INK, anchor='start')
+    # the board side
+    bx = 580
+    s.text(bx, 70, 'Shots left, in binary', 14, INK, anchor='start', weight='700')
+    strip(s, bx + 20, 110, '1011', 'green', gap=46, labels=['PD3', 'PD2', 'PD1', 'PD0'], r=14)
+    s.text(bx + 210, 110, '= 11', 15, INK, anchor='start', weight='700', mono=True)
+    s.text(bx, 180, 'The RGB LED, for 300 ms after a shot', 14, INK, anchor='start', weight='700')
+    for i, (col, what) in enumerate((('red', 'hit'), ('blue', 'miss'))):
+        led(s, bx + 20 + i * 150, 218, col, 13)
+        s.text(bx + 42 + i * 150, 218, what, 12.5, INK, anchor='start')
+    s.text(bx, 262, 'At the end: green blinks for a win, red for out of shots', 12.5, DIM, anchor='start')
+    for i, (name, what, col) in enumerate((('SW1', 'new game', SW1C), ('SW2', 'reveal the ships', SW2C))):
+        y = 310 + i * 56
+        s.rect(bx, y - 20, 170, 42, '#f6f8fa', col, r=10, sw=2)
+        s.text(bx + 16, y, name, 15, col, anchor='start', weight='800', mono=True)
+        s.text(bx + 64, y, what, 12.5, INK, anchor='start')
+    s.text(bx, 428, 'The knob: 10 to 15 shots, read when SW1 starts a game', 12.5, ADCC, anchor='start', weight='700')
+    save(s, 'battleship.svg')
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
@@ -388,4 +528,6 @@ if __name__ == '__main__':
     scanner()
     memory()
     pong()
-    stopwatch()
+    morse_timing()
+    morse_keying()
+    battleship()

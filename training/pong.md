@@ -12,7 +12,7 @@ outline: deep
 Two players, one ball, four LEDs. The ball runs along the LEDs; when it reaches your end, hit your button to send it back. Every return makes it faster. Miss it, or press too early, and your opponent scores.
 
 ::: tip What it trains
-**Level:** 3 of 4 (after Experiment 9)
+**Level:** 3 of 3 (after Experiment 9)
 
 - A periodic timer whose period shrinks at run time ([Experiment 7](/experiments/exp7-timers))
 - The ADC setting the starting speed ([Experiment 9](/experiments/exp9-adc))

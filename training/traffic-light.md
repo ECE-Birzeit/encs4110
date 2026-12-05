@@ -12,7 +12,7 @@ outline: deep
 A traffic light that runs its cycle by itself, and lets a pedestrian cross sooner when they press the button.
 
 ::: tip What it trains
-**Level:** 1 of 4 (after Experiment 7)
+**Level:** 1 of 3 (after Experiment 7)
 
 - A periodic timer interrupt as the clock of a state machine ([Experiment 7](/experiments/exp7-timers))
 - A button whose effect depends on the state

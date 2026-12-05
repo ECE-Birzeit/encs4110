@@ -12,7 +12,7 @@ outline: deep
 One light runs back and forth along four LEDs, like the scanner on an old sci-fi car. A knob sets the speed, one button changes the pattern, the other pauses it.
 
 ::: tip What it trains
-**Level:** 3 of 4 (after Experiment 9)
+**Level:** 3 of 3 (after Experiment 9)
 
 - A periodic timer whose period changes at run time ([Experiment 7](/experiments/exp7-timers))
 - The ADC controlling time, with a noise margin, as in the mock final ([Experiment 9](/experiments/exp9-adc))

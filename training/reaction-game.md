@@ -12,7 +12,7 @@ outline: deep
 How fast can you press a button when a light turns green? Build a game that measures it to the millisecond, refuses to be fooled by guessing, and remembers your best time.
 
 ::: tip What it trains
-**Level:** 2 of 4 (after Experiment 7)
+**Level:** 2 of 3 (after Experiment 7)
 
 - Buttons whose meaning depends on the state ([Experiment 6](/experiments/exp6-gpio-interrupts))
 - A **one-shot** timer for the random wait, and measuring time ([Experiment 7](/experiments/exp7-timers))

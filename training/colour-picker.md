@@ -12,7 +12,7 @@ outline: deep
 Turn the knob and the RGB LED steps through eight colours, off to white.
 
 ::: tip What it trains
-**Level:** 2 of 4 (after Experiment 9)
+**Level:** 2 of 3 (after Experiment 9)
 
 - The ADC in continuous mode, interrupt-driven ([Experiment 9](/experiments/exp9-adc))
 - Scaling a 12-bit reading into ranges, and a lookup table

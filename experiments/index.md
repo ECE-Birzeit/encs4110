@@ -40,20 +40,21 @@ Short notes on techniques that come up in several experiments.
 
 ## Training Assignments
 
-Games and small projects that combine several experiments, for practice in your free time. They're at the level of the final exam: external LEDs, interrupt-driven buttons, timers and the ADC. Each has figures, the task, a starter in the exam's structure, stretch goals, hints, and a checklist.
+Games and small projects that combine several experiments, for practice in your free time. They're at the level of the final exam: external LEDs, interrupt-driven buttons, timers and the ADC. Each has figures, the task, a starter in the exam's structure, stretch goals, hints, and a checklist. The challenge projects go beyond the exam: bigger programs that use most of Experiments 5–10 at once.
 
 | Assignment | Level | Uses |
 |------------|-------|------|
-| [Binary counter](/training/counter) | 1 of 4 | External LEDs, button interrupts, debouncing |
-| [Traffic light](/training/traffic-light) | 1 of 4 | A periodic timer, a state machine |
-| [ADC colour picker](/training/colour-picker) | 2 of 4 | The ADC, interrupt-driven, picking a colour |
-| [Electronic dice](/training/dice) | 2 of 4 | A one-shot timer, randomness |
-| [Reaction-time game](/training/reaction-game) | 2 of 4 | A one-shot timer, a state machine |
-| [ADC level meter](/training/level-meter) | 2 of 4 | The ADC, a bar graph, a timer for the peak |
-| [ADC light scanner](/training/scanner) | 3 of 4 | The ADC setting a timer's speed, patterns |
-| [Memory game](/training/simon) | 3 of 4 | Three external buttons and LEDs, timers, arrays |
-| [LED Pong](/training/pong) | 3 of 4 | A timer that speeds up, the ADC, two players |
-| [Stopwatch with laps](/training/stopwatch) | 4 of 4 | A timer, the I2C LCD |
+| [Binary counter](/training/counter) | 1 of 3 | External LEDs, button interrupts, debouncing |
+| [Traffic light](/training/traffic-light) | 1 of 3 | A periodic timer, a state machine |
+| [ADC colour picker](/training/colour-picker) | 2 of 3 | The ADC, interrupt-driven, picking a colour |
+| [Electronic dice](/training/dice) | 2 of 3 | A one-shot timer, randomness |
+| [Reaction-time game](/training/reaction-game) | 2 of 3 | A one-shot timer, a state machine |
+| [ADC level meter](/training/level-meter) | 2 of 3 | The ADC, a bar graph, a timer for the peak |
+| [ADC light scanner](/training/scanner) | 3 of 3 | The ADC setting a timer's speed, patterns |
+| [Memory game](/training/simon) | 3 of 3 | Three external buttons and LEDs, timers, arrays |
+| [LED Pong](/training/pong) | 3 of 3 | A timer that speeds up, the ADC, two players |
+| [Morse code transceiver](/training/morse) | Challenge | UART both ways, a one-shot timer, timing button presses, the ADC |
+| [Battleship over UART](/training/battleship) | Challenge | UART input parsing, 2D arrays, randomness, two timers, the ADC |
 
 ## Extra Experiments
 

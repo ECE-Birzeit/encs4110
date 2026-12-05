@@ -12,7 +12,7 @@ outline: deep
 A dice you roll with a button. While it rolls, the RGB LED flickers through its colours and slows down, the way a real dice tumbles and settles. When it stops, four LEDs show the number it landed on.
 
 ::: tip What it trains
-**Level:** 2 of 4 (after Experiment 7)
+**Level:** 2 of 3 (after Experiment 7)
 
 - A **one-shot** timer, reloaded with a longer period each time it runs out ([Experiment 7](/experiments/exp7-timers))
 - A random number from the moment of a button press

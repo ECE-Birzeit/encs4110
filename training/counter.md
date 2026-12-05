@@ -12,7 +12,7 @@ outline: deep
 The warm-up from the mock final: four LEDs show a number in binary, and the two buttons count it up and down.
 
 ::: tip What it trains
-**Level:** 1 of 4 (after Experiment 6)
+**Level:** 1 of 3 (after Experiment 6)
 
 - External LEDs on a GPIO port, written as a 4-bit number
 - Button interrupts ([Experiment 6](/experiments/exp6-gpio-interrupts)) and debouncing ([Debouncing with SysTick](/notes/debouncing))

@@ -12,7 +12,7 @@ outline: deep
 Like the level meter on an amplifier: the more you turn the knob, the more LEDs light, the warning colour changes, and the highest level stays visible for a moment.
 
 ::: tip What it trains
-**Level:** 2 of 4 (after Experiment 9)
+**Level:** 2 of 3 (after Experiment 9)
 
 - The ADC in continuous mode, interrupt-driven ([Experiment 9](/experiments/exp9-adc))
 - A timer to hold a value for a while ([Experiment 7](/experiments/exp7-timers))
