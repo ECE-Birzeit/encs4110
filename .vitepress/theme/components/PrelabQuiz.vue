@@ -12,9 +12,12 @@
 //
 //   </PrelabQuiz>
 //
+// One question at a time, to keep the page short: picking a choice shows right or wrong and the
+// explanation at once; Previous / Next and the dots move between questions, and after the last
+// one a result screen gives the score with the missed questions to revisit.
 // Answers are checked in the browser; nothing is stored or sent except one anonymous GA4
 // event per attempt (score and the numbers of the questions missed), like analytics.ts.
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, nextTick } from "vue";
 
 const props = defineProps<{ id: string; title?: string }>();
 
@@ -25,17 +28,22 @@ interface Question {
 }
 
 const source = ref<HTMLElement>();
+const root = ref<HTMLElement>();
 const questions = ref<Question[]>([]);
 const picked = ref<(number | null)[]>([]);
-const checked = ref(false);
+const at = ref(0); // the question shown; questions.length is the result screen
 const error = ref("");
 let attempts = 0;
+let sent = false;
 
+const total = computed(() => questions.value.length);
 const answered = computed(() => picked.value.filter((p) => p !== null).length);
-const score = computed(
-  () => questions.value.filter((q, i) => picked.value[i] !== null && q.options[picked.value[i]!].correct).length,
-);
 const isRight = (i: number) => picked.value[i] !== null && questions.value[i].options[picked.value[i]!].correct;
+const score = computed(() => questions.value.filter((_, i) => isRight(i)).length);
+const done = computed(() => total.value > 0 && answered.value === total.value);
+const onResult = computed(() => at.value === total.value);
+const q = computed(() => questions.value[at.value]);
+const missed = computed(() => questions.value.map((_, i) => i).filter((i) => !isRight(i)));
 
 // Links (the datasheet references on register names) would fire when a choice is clicked
 function unlink(el: Element) {
@@ -60,26 +68,52 @@ function parse(root: HTMLElement): Question[] {
   });
 }
 
-function check() {
-  checked.value = true;
+function choose(j: number) {
+  if (picked.value[at.value] !== null) return;
+  picked.value[at.value] = j;
+  if (done.value && !sent) report();
+}
+
+function report() {
+  sent = true;
   attempts++;
-  const missed = questions.value.map((_, i) => i + 1).filter((n) => !isRight(n - 1));
   try {
     window.gtag?.("event", "quiz_attempt", {
       page_path: location.pathname,
       quiz: props.id,
       score: score.value,
-      total: questions.value.length,
-      missed: missed.join(","),
-      all_correct: missed.length === 0,
+      total: total.value,
+      missed: missed.value.map((i) => i + 1).join(","),
+      all_correct: missed.value.length === 0,
       attempt: attempts,
     });
   } catch {}
 }
 
+// Moving keeps the quiz's top in view, so a long question doesn't leave the reader mid-page
+function go(i: number) {
+  at.value = Math.max(0, Math.min(i, total.value));
+  nextTick(() => {
+    const top = root.value?.getBoundingClientRect().top ?? 0;
+    if (top < 64) root.value?.scrollIntoView({ block: "start", behavior: "smooth" });
+  });
+}
+// From the last question, Next goes to the result, or to the first question left unanswered
+const last = computed(() => at.value === total.value - 1);
+function next() {
+  if (!last.value) go(at.value + 1);
+  else go(done.value ? total.value : picked.value.findIndex((p) => p === null));
+}
+
 function retry() {
-  checked.value = false;
   picked.value = questions.value.map(() => null);
+  sent = false;
+  go(0);
+}
+
+function dotClass(i: number) {
+  if (picked.value[i] === null) return i === at.value ? "current" : "";
+  return [isRight(i) ? "right" : "wrong", i === at.value ? "current" : ""].join(" ");
 }
 
 onMounted(() => {
@@ -91,55 +125,68 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="quiz" :class="{ checked, perfect: checked && score === questions.length }">
+  <div ref="root" class="quiz" :class="{ perfect: onResult && score === total }">
     <div class="quiz-head">
       <span class="quiz-title">{{ title || "Pre-lab quiz" }}</span>
-      <span class="quiz-count" v-if="!checked">{{ answered }} / {{ questions.length }} answered</span>
-      <span class="quiz-count" v-else>Score: {{ score }} / {{ questions.length }}</span>
+      <div class="quiz-dots" role="group" aria-label="Questions">
+        <button
+          v-for="(_, i) in questions"
+          :key="i"
+          type="button"
+          class="quiz-dot"
+          :class="dotClass(i)"
+          :aria-label="`Question ${i + 1}${picked[i] === null ? '' : isRight(i) ? ', correct' : ', wrong'}`"
+          :aria-current="i === at ? 'step' : undefined"
+          @click="go(i)"
+        />
+      </div>
+      <span class="quiz-count">{{ onResult ? `Score ${score} / ${total}` : `${at + 1} / ${total}` }}</span>
     </div>
     <div ref="source" class="quiz-source" hidden><slot /></div>
     <p v-if="error" class="quiz-error">{{ error }}</p>
-    <ol class="quiz-list">
-      <li v-for="(q, i) in questions" :key="i" class="quiz-q" :class="checked && (isRight(i) ? 'right' : 'wrong')">
-        <div class="quiz-prompt">
-          <span class="quiz-num">{{ i + 1 }}.</span>
-          <span v-html="q.prompt" />
-          <svg v-if="checked && isRight(i)" class="quiz-mark" viewBox="0 0 24 24" aria-label="Correct" role="img">
-            <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <svg v-else-if="checked" class="quiz-mark" viewBox="0 0 24 24" aria-label="Wrong" role="img">
-            <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
-          </svg>
-        </div>
-        <div class="quiz-options" role="radiogroup">
-          <label
-            v-for="(o, j) in q.options"
-            :key="j"
-            class="quiz-option"
-            :class="{
-              chosen: picked[i] === j,
-              correct: checked && o.correct,
-              missed: checked && picked[i] === j && !o.correct,
-            }"
-          >
-            <input type="radio" :name="`quiz-${id}-${i}`" :value="j" v-model="picked[i]" :disabled="checked" />
-            <span v-html="o.html" />
-          </label>
-        </div>
-        <div v-if="checked && q.explain" class="quiz-explain" v-html="q.explain" />
-      </li>
-    </ol>
+
+    <div v-if="q && !onResult" class="quiz-q" :class="picked[at] !== null && (isRight(at) ? 'right' : 'wrong')">
+      <div class="quiz-prompt" v-html="q.prompt" />
+      <div class="quiz-options" role="radiogroup" :aria-label="`Question ${at + 1}`">
+        <label
+          v-for="(o, j) in q.options"
+          :key="`${at}-${j}`"
+          class="quiz-option"
+          :class="{
+            chosen: picked[at] === j,
+            correct: picked[at] !== null && o.correct,
+            missed: picked[at] === j && !o.correct,
+            locked: picked[at] !== null,
+          }"
+        >
+          <input type="radio" :name="`quiz-${id}-${at}`" :checked="picked[at] === j" :disabled="picked[at] !== null" @change="choose(j)" />
+          <span v-html="o.html" />
+        </label>
+      </div>
+      <div v-if="picked[at] !== null" class="quiz-explain" role="status">
+        <b>{{ isRight(at) ? "Correct." : "Not quite." }}</b>
+        <span v-if="q.explain" v-html="q.explain" />
+      </div>
+    </div>
+
+    <div v-else-if="onResult" class="quiz-result-box">
+      <p class="quiz-big">{{ score === total ? "All correct. You're ready for the lab." : `${score} of ${total} right.` }}</p>
+      <p v-if="missed.length" class="quiz-missed">
+        Go back over
+        <template v-for="(i, k) in missed" :key="i">
+          <button type="button" class="quiz-link" @click="go(i)">question {{ i + 1 }}</button><template v-if="k < missed.length - 2">, </template><template v-else-if="k === missed.length - 2"> and </template>
+        </template>, then try again.
+      </p>
+    </div>
+
     <div class="quiz-foot">
-      <button v-if="!checked" type="button" class="quiz-btn primary" :disabled="answered < questions.length" @click="check">
-        Check answers
+      <button type="button" class="quiz-btn" :disabled="at === 0" @click="go(at - 1)">Previous</button>
+      <span class="quiz-hint" v-if="!onResult && picked[at] === null">Pick an answer</span>
+      <span class="quiz-spacer" />
+      <button v-if="onResult" type="button" class="quiz-btn" @click="retry">Try again</button>
+      <button v-else type="button" class="quiz-btn primary" :disabled="picked[at] === null" @click="next">
+        {{ !last ? "Next" : done ? "See result" : "Next unanswered" }}
       </button>
-      <template v-else>
-        <span class="quiz-result">
-          {{ score === questions.length ? "All correct. You're ready for the lab." : "Read the explanations, then try again." }}
-        </span>
-        <button type="button" class="quiz-btn" @click="retry">Try again</button>
-      </template>
-      <span v-if="!checked && answered < questions.length" class="quiz-hint">Answer every question to check.</span>
     </div>
   </div>
 </template>
@@ -158,15 +205,44 @@ onMounted(() => {
 .quiz-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--vp-c-divider);
 }
 .quiz-title {
   font-weight: 600;
 }
-.quiz-count {
+/* One dot per question: hollow until answered, then green or red; the current one is ringed */
+.quiz-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-left: auto;
+}
+.quiz-dot {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 1.5px solid var(--vp-c-text-3);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.quiz-dot.right {
+  border-color: var(--vp-c-green-1);
+  background: var(--vp-c-green-1);
+}
+.quiz-dot.wrong {
+  border-color: var(--vp-c-danger-1);
+  background: var(--vp-c-danger-1);
+}
+.quiz-dot.current {
+  box-shadow: 0 0 0 2px var(--vp-c-bg-soft), 0 0 0 3.5px var(--vp-c-brand-1);
+}
+.quiz-count {
+  min-width: 64px;
+  text-align: right;
   color: var(--vp-c-text-2);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -175,49 +251,20 @@ onMounted(() => {
   margin: 8px 16px;
   color: var(--vp-c-danger-1);
 }
-.vp-doc ol.quiz-list {
-  list-style: none;
-  margin: 0;
-  padding: 0 16px;
-}
-.vp-doc .quiz-list li.quiz-q {
-  margin: 0;
-  padding: 14px 0;
-}
-.vp-doc .quiz-list li + li {
-  border-top: 1px solid var(--vp-c-divider);
+.quiz-q,
+.quiz-result-box {
+  padding: 14px 16px;
 }
 .quiz-prompt {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
   font-weight: 500;
 }
-.quiz-prompt p {
+.vp-doc .quiz-prompt p {
   margin: 0;
-}
-.quiz-num {
-  flex: none;
-  color: var(--vp-c-text-2);
-  font-variant-numeric: tabular-nums;
-}
-.quiz-mark {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-left: auto;
-  align-self: center;
-}
-.quiz-q.right .quiz-mark {
-  color: var(--vp-c-green-1);
-}
-.quiz-q.wrong .quiz-mark {
-  color: var(--vp-c-danger-1);
 }
 .quiz-options {
   display: grid;
   gap: 6px;
-  margin: 10px 0 0 22px;
+  margin-top: 10px;
 }
 .quiz-option {
   display: flex;
@@ -230,21 +277,18 @@ onMounted(() => {
   cursor: pointer;
   line-height: 1.5;
 }
-.quiz-option p {
+.vp-doc .quiz-option p {
   margin: 0;
 }
-.quiz-option:hover {
-  border-color: var(--vp-c-brand-1);
-}
+.quiz-option:hover:not(.locked),
 .quiz-option.chosen {
   border-color: var(--vp-c-brand-1);
 }
-.checked .quiz-option {
+.quiz-option.locked {
   cursor: default;
 }
-.checked .quiz-option:not(.correct):not(.missed) {
+.quiz-option.locked:not(.correct):not(.missed) {
   color: var(--vp-c-text-2);
-  border-color: var(--vp-c-divider);
 }
 .quiz-option.correct {
   border-color: var(--vp-c-green-1);
@@ -263,7 +307,7 @@ onMounted(() => {
   cursor: inherit;
 }
 .quiz-explain {
-  margin: 10px 0 0 22px;
+  margin-top: 10px;
   padding: 8px 12px;
   border-radius: 6px;
   background: var(--vp-c-bg);
@@ -271,19 +315,47 @@ onMounted(() => {
   font-size: 14px;
   line-height: 1.6;
 }
+.quiz-explain b {
+  margin-right: 6px;
+}
+.quiz-q.right .quiz-explain b {
+  color: var(--vp-c-green-1);
+}
+.quiz-q.wrong .quiz-explain b {
+  color: var(--vp-c-danger-1);
+}
 .vp-doc .quiz-explain p {
+  display: inline;
   margin: 0;
 }
-.vp-doc .quiz-explain p + p {
-  margin-top: 6px;
+.quiz-big {
+  margin: 0 !important;
+  font-size: 17px;
+  font-weight: 600;
+}
+.quiz-missed {
+  margin: 6px 0 0 !important;
+  color: var(--vp-c-text-2);
+}
+.quiz-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--vp-c-brand-1);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 .quiz-foot {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 12px;
   padding: 10px 16px;
   border-top: 1px solid var(--vp-c-divider);
+}
+.quiz-spacer {
+  flex: 1;
 }
 .quiz-btn {
   padding: 4px 14px;
@@ -309,12 +381,12 @@ onMounted(() => {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.quiz-hint,
-.quiz-result {
+.quiz-hint {
   color: var(--vp-c-text-2);
   font-size: 14px;
 }
-.quiz-result {
-  margin-right: auto;
+@media (max-width: 480px) {
+  .quiz-dots { order: 3; width: 100%; margin-left: 0 }
+  .quiz-count { margin-left: auto }
 }
 </style>
