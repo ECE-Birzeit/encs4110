@@ -1,0 +1,25 @@
+{
+  "//": "Hand edits applied by register-data.py on top of what it reads from the datasheet: shorter wording of the datasheet's own text where the parsed card repeats itself. Per register: t (title), s (summary), and fields by name with what (the one-line label), values ([[value, meaning]]) and lead (the sentence above the values).",
+  "GPIOLOCK": {
+    "s": "Enables write access to the GPIOCR register. Writing 0x4C4F.434B unlocks GPIOCR; writing any other value, or writing GPIOCR, locks it again.",
+    "fields": {
+      "LOCK": {
+        "what": "GPIO Lock",
+        "lead": "A read returns the lock status, not the value written:",
+        "values": [["0x1", "GPIOCR is locked and may not be modified."], ["0x0", "GPIOCR is unlocked and may be modified."]]
+      }
+    }
+  },
+  "RCGCGPIO": {
+    "t": "GPIO Run Mode Clock Gating Control",
+    "s": "Turns each GPIO port's clock on or off in Run mode. A port's registers can be accessed only while its clock is on; with it off, accesses generate a bus fault.",
+    "fields": {
+      "R5": { "what": "GPIO Port F", "values": [["0", "Port F is disabled."], ["1", "Port F gets a clock in Run mode."]] },
+      "R4": { "what": "GPIO Port E", "values": [["0", "Port E is disabled."], ["1", "Port E gets a clock in Run mode."]] },
+      "R3": { "what": "GPIO Port D", "values": [["0", "Port D is disabled."], ["1", "Port D gets a clock in Run mode."]] },
+      "R2": { "what": "GPIO Port C", "values": [["0", "Port C is disabled."], ["1", "Port C gets a clock in Run mode."]] },
+      "R1": { "what": "GPIO Port B", "values": [["0", "Port B is disabled."], ["1", "Port B gets a clock in Run mode."]] },
+      "R0": { "what": "GPIO Port A", "values": [["0", "Port A is disabled."], ["1", "Port A gets a clock in Run mode."]] }
+    }
+  }
+}

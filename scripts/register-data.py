@@ -13,7 +13,8 @@ The output, per mnemonic:
     f [[hi, lo, name, type, reset, what it is, [[value, meaning]] or a sentence,
        and with a value list, the sentence that leads into it ("A read of this register returns…")]]
 
-Reserved fields keep only their bits. Printed page numbers equal PDF page indexes (front matter
+Reserved fields keep only their bits. Hand edits in register-overrides.json replace the wording of
+cards that repeat themselves (GPIOLOCK, RCGCGPIO). Printed page numbers equal PDF page indexes (front matter
 ends at page 44, as in datasheet-pages.py).
 """
 import json
@@ -130,6 +131,32 @@ def tidy(reg):
 RUNHEADS = set()
 
 
+def apply_overrides(out):
+    """Hand edits from register-overrides.json (next to this script), for cards that repeat themselves."""
+    import os
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "register-overrides.json")
+    for name, o in json.load(open(path)).items():
+        if name.startswith("//"):
+            continue
+        reg = out[name]  # a KeyError here means the override names a register the parser lost
+        for k in ("t", "s"):
+            if k in o:
+                reg[k] = o[k]
+        for f in reg["f"]:
+            fo = o.get("fields", {}).get(f[2])
+            if not fo:
+                continue
+            f += [None] * (8 - len(f))
+            if "what" in fo:
+                f[5] = fo["what"]
+            if "values" in fo:
+                f[6] = fo["values"]
+            if "lead" in fo:
+                f[7] = fo["lead"]
+            while f and f[-1] is None:
+                f.pop()
+
+
 def main():
     lines = read_lines(sys.argv[1])
     # A page's running header is its chapter name ("General-Purpose Timers"): the short lines that
@@ -180,6 +207,7 @@ def main():
             title, name, offset = m.group(1), m.group(2), m.group(3)
             if name not in out:
                 out[name] = dict(reg, t=title, o=offset)
+    apply_overrides(out)
     json.dump(out, sys.stdout, separators=(",", ":"), sort_keys=True)
     print()
 

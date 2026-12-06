@@ -26,9 +26,10 @@ const inst = ref('')
 const at = ref('')
 const pins = ref<number[]>([])
 const bits = ref<number[]>([])
-const pos = ref({ left: 0, top: 0, below: true })
+const pos = ref({ left: 0, top: 0, below: true, maxH: 560 })
 const card = ref<HTMLElement>()
 const expanded = ref<Set<string>>(new Set())
+const more = ref(false)       // content hidden below the card's fold: show the fade
 let anchor: HTMLElement | null = null
 let pinned = false
 let showTimer = 0, hideTimer = 0
@@ -87,14 +88,31 @@ async function show(el: HTMLElement) {
   place()
   try { window.gtag?.('event', 'register_card', { register: reg.value.name }) } catch {}
 }
+// Below the name if the card fits there, else on whichever side has more room. Its height is capped
+// to that side's space, so a long card scrolls inside itself instead of running off the screen.
+const GAP = 6, MARGIN = 8
 function place() {
   if (!anchor || !card.value) return
-  const a = anchor.getBoundingClientRect(), c = card.value.getBoundingClientRect()
-  const w = Math.min(c.width, window.innerWidth - 16)
-  const left = Math.max(8, Math.min(a.left, window.innerWidth - w - 8))
-  const below = a.bottom + 6 + c.height <= window.innerHeight - 8 || a.top < c.height + 14
-  pos.value = { left, top: below ? a.bottom + 6 : a.top - 6 - c.height, below }
+  const a = anchor.getBoundingClientRect(), el = card.value
+  const vw = window.innerWidth, vh = window.innerHeight
+  const w = Math.min(el.offsetWidth, vw - 2 * MARGIN)
+  const left = Math.max(MARGIN, Math.min(a.left, vw - w - MARGIN))
+  const cap = Math.min(vh * 0.7, 560)
+  const natural = Math.min(el.scrollHeight + 2, cap) // + its 1px borders
+  const roomBelow = vh - a.bottom - GAP - MARGIN, roomAbove = a.top - GAP - MARGIN
+  const below = natural <= roomBelow || roomBelow >= roomAbove
+  const maxH = Math.max(120, Math.min(cap, below ? roomBelow : roomAbove))
+  const h = Math.min(natural, maxH)
+  pos.value = { left, top: below ? a.bottom + GAP : a.top - GAP - h, below, maxH }
+  nextTick(updateMore)
 }
+function updateMore() {
+  const el = card.value
+  more.value = !!el && el.scrollTop + el.clientHeight < el.scrollHeight - 4
+}
+// Opening a field's values changes the card's height: place it again
+const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => place())
+watch(card, (el) => { resize?.disconnect(); if (el) resize?.observe(el) })
 function hide() {
   open.value = false
   pinned = false
@@ -136,8 +154,10 @@ function onFocusIn(e: FocusEvent) {
   const el = refOf(e.target)
   if (el && el !== anchor) { pinned = true; show(el) }
 }
+// Only when focus moves to something else: a button the card re-renders, or a click on plain page
+// text, also drops focus (relatedTarget null), and clicks outside are handled by onClick
 function onFocusOut(e: FocusEvent) {
-  if (!open.value || refOf(e.relatedTarget) || inCard(e.relatedTarget)) return
+  if (!open.value || !e.relatedTarget || refOf(e.relatedTarget) || inCard(e.relatedTarget)) return
   if (refOf(e.target) || inCard(e.target)) hide()
 }
 function onKey(e: KeyboardEvent) {
@@ -145,7 +165,13 @@ function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') { const a = anchor; hide(); a?.focus() }
   else if ((e.key === 'Enter' || e.key === ' ') && refOf(e.target)) { e.preventDefault(); card.value?.querySelector<HTMLElement>('a, button')?.focus() }
 }
-function onScroll() { if (open.value) { pinned ? place() : hide() } }
+// The page moving closes a hover card (a pinned one follows its name); scrolling inside the card
+// itself is reading it, so it stays
+function onScroll(e: Event) {
+  if (!open.value || e.target === card.value) return
+  pinned ? place() : hide()
+}
+function onResize() { if (open.value) { pinned ? place() : hide() } }
 
 onMounted(() => {
   document.addEventListener('pointerover', onOver)
@@ -155,7 +181,7 @@ onMounted(() => {
   document.addEventListener('focusout', onFocusOut)
   document.addEventListener('keydown', onKey)
   window.addEventListener('scroll', onScroll, { passive: true, capture: true })
-  window.addEventListener('resize', onScroll)
+  window.addEventListener('resize', onResize)
 })
 onUnmounted(() => {
   document.removeEventListener('pointerover', onOver)
@@ -165,7 +191,8 @@ onUnmounted(() => {
   document.removeEventListener('focusout', onFocusOut)
   document.removeEventListener('keydown', onKey)
   window.removeEventListener('scroll', onScroll, { capture: true })
-  window.removeEventListener('resize', onScroll)
+  window.removeEventListener('resize', onResize)
+  resize?.disconnect()
 })
 watch(() => route.path, hide)
 </script>
@@ -173,7 +200,7 @@ watch(() => route.path, hide)
 <template>
   <Teleport to="body">
     <div v-if="open && reg" ref="card" class="reg-card" role="dialog" :aria-label="`${reg.name}: ${reg.t}`"
-      :style="{ left: pos.left + 'px', top: pos.top + 'px' }">
+      :style="{ left: pos.left + 'px', top: pos.top + 'px', maxHeight: pos.maxH + 'px' }" @scroll.passive="updateMore">
       <div class="rc-head">
         <code class="rc-name">{{ reg.name }}</code>
         <span class="rc-title">{{ reg.t }}</span>
@@ -185,6 +212,8 @@ watch(() => route.path, hide)
         <div><dt>Offset</dt><dd><code>{{ reg.o }}</code></dd></div>
         <div v-if="access"><dt>Access</dt><dd>{{ access }}</dd></div>
         <div v-if="reset"><dt>Reset</dt><dd><code>{{ reset }}</code></dd></div>
+        <div><a class="rc-link" :href="pdf" target="_blank" rel="noopener">Datasheet p. {{ reg.p }}
+          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3 7l4-4M3.5 3H7v3.5" /></svg></a></div>
       </dl>
       <p v-if="pins.length" class="rc-note">This address is the DATA register masked to <b>{{ pinList(pins) }}</b>: only {{ pins.length === 1 ? 'that pin is' : 'those pins are' }} read or written.</p>
       <p v-else-if="perPin && bits.length" class="rc-note">One bit per pin. This line uses <b>{{ pinList(bits) }}</b>.</p>
@@ -205,8 +234,7 @@ watch(() => route.path, hide)
           <p v-else-if="typeof f[6] === 'string' && showValues(f)" class="rc-desc">{{ f[6] }}</p>
         </li>
       </ul>
-      <a class="rc-link" :href="pdf" target="_blank" rel="noopener">Datasheet p. {{ reg.p }}
-        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3 7l4-4M3.5 3H7v3.5" /></svg></a>
+      <div v-if="more" class="rc-fade" aria-hidden="true"><span>Scroll for more</span></div>
     </div>
   </Teleport>
 </template>
@@ -231,8 +259,10 @@ watch(() => route.path, hide)
 .rc-fields { margin: 6px 0 0; padding: 0; list-style: none }
 .rc-fields li { border-bottom: 1px solid var(--vp-c-divider) }
 .rc-fields li:last-child { border-bottom: 0 }
-.rc-row { display: grid; grid-template-columns: 40px auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; width: 100%; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start }
+.rc-row { display: grid; grid-template-columns: 40px auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; width: 100%; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start }
 button.rc-row { cursor: pointer }
+/* A folded field is one line; open it for its values */
+button.rc-row[aria-expanded=false] .rc-what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 button.rc-row:hover .rc-what { color: var(--vp-c-text-1) }
 .rc-bits { font-family: var(--vp-font-family-mono); font-size: 11.5px; color: var(--vp-c-text-3); white-space: nowrap }
 .rc-field { font-weight: 600 }
@@ -246,8 +276,11 @@ button.rc-row[aria-expanded=true] .rc-chev { transform: rotate(180deg) }
 .rc-values dt { color: var(--vp-c-text-2) }
 .rc-values dd { margin: 0; color: var(--vp-c-text-2); font-size: 12.5px }
 .rc-desc { margin: 0 0 8px 48px; color: var(--vp-c-text-2); font-size: 12.5px }
-.rc-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; font-weight: 500; color: var(--vp-c-brand-1); text-decoration: none }
+.rc-link { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--vp-c-brand-1); text-decoration: none }
 .rc-link:hover { text-decoration: underline }
+/* Pinned to the bottom of the scrolling card while more is hidden below */
+.rc-fade { position: sticky; bottom: -12px; display: flex; align-items: flex-end; justify-content: center; height: 44px; margin: -44px -16px 0; padding-bottom: 6px; background: linear-gradient(transparent, var(--vp-c-bg-elv) 70%); pointer-events: none }
+.rc-fade span { font-size: 11.5px; font-weight: 500; color: var(--vp-c-text-3) }
 .rc-link svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round }
 @media (max-width: 480px) { .rc-row { grid-template-columns: 34px auto minmax(0, 1fr) auto } .rc-values, .rc-desc { margin-inline-start: 0 } }
 </style>
