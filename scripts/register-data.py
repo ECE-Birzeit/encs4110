@@ -10,7 +10,8 @@ The output, per mnemonic:
 
     t title, s what it does (the first sentences of the section), o offset, a access type,
     r reset, p page, b [[base label, base address]],
-    f [[hi, lo, name, type, reset, what it is, [[value, meaning]] or a sentence]]
+    f [[hi, lo, name, type, reset, what it is, [[value, meaning]] or a sentence,
+       and with a value list, the sentence that leads into it ("A read of this register returns…")]]
 
 Reserved fields keep only their bits. Printed page numbers equal PDF page indexes (front matter
 ends at page 44, as in datasheet-pages.py).
@@ -114,8 +115,11 @@ def tidy(reg):
         item = [f[0], f[1], f[2], f[3], f[4], f[5]]
         text = f[7] if len(f) > 7 else ""
         text = re.sub(r"^The \S+ (values|bits?) (are|is) defined as follows:?\s*", "", text)
+        text = re.sub(r"\.(?=[A-Z])", ". ", text)  # "access.A write" in the datasheet
         if f[6]:
             item.append([[v, short(d, 160)] for v, d in f[6][:8]])
+            if text:
+                item.append(short(text, 320))
         elif text:
             item.append(short(text, 220))
         out.append(item)

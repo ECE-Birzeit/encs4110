@@ -8,7 +8,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, withBase } from 'vitepress'
 
 type Value = [string, string]
-type Field = [number, number, string, string?, string?, string?, (Value[] | string)?]
+// [hi, lo, name, type, reset, what, values or a sentence, the sentence leading into the values]
+type Field = [number, number, string, string?, string?, string?, (Value[] | string)?, string?]
 interface Reg { t: string; s?: string; o: string; a: string; r: string; p: number; f: Field[] }
 
 const route = useRoute()
@@ -197,6 +198,7 @@ watch(() => route.path, hide)
             <span class="rc-bits">{{ span(f) }}</span><code class="rc-field">{{ f[2] }}</code><span class="rc-what">{{ f[5] }}</span>
             <span v-if="used(f) && !perPin" class="rc-tag">this line</span>
           </div>
+          <p v-if="f[7] && showValues(f)" class="rc-desc">{{ f[7] }}</p>
           <dl v-if="Array.isArray(f[6]) && showValues(f)" class="rc-values">
             <div v-for="v in f[6]" :key="v[0]"><dt><code>{{ v[0] }}</code></dt><dd>{{ v[1] }}</dd></div>
           </dl>
