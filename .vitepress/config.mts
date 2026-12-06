@@ -8,6 +8,7 @@ import { withPwa } from '@vite-pwa/vitepress'
 import { linkPreviews } from "./og.mts"
 import { all, redirects, sidebar } from "./lab.mts"
 import { registerDiagrams, datasheetRefs } from "./registers.mts"
+import { registerHover } from "./register-hover.mts"
 import { folderGroup, merge, groupEdges } from "./extras.mts"
 
 // The experiment parts and the extras go under one Experiments group, as subgroups. Lab Notes,
@@ -85,6 +86,8 @@ export default withPwa(defineConfig({
       })
     },
     math: true,
+    // Register names in code listings get hover cards (register-hover.mts, theme/components/RegisterCard.vue)
+    codeTransformers: [registerHover(fileURLToPath(new URL("../public/registers.json", import.meta.url)))],
     // Shiki has no "h" grammar, so C headers fell back to plain text.
     languageAlias: { h: 'c' },
   },
@@ -238,7 +241,7 @@ export default withPwa(defineConfig({
       ],
     },
     workbox: {
-      globPatterns: ["**/*.{css,js,html,svg,png,jpg,jpeg,ico,txt,woff2,pdf}"],
+      globPatterns: ["**/*.{css,js,html,svg,png,jpg,jpeg,ico,txt,woff2,pdf}", "registers.json"],
       // The site links only the full manual; the per-experiment PDFs from the submodule are unused.
       // Link-preview images are for chat apps and search engines, not for reading offline.
       globIgnores: ["manual/encs4110_[0-9]*.pdf", "og/**"],

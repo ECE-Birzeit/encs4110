@@ -11,6 +11,7 @@ import Screenshot from './components/Screenshot.vue'
 import PinoutPanel from './components/PinoutPanel.vue'
 import Checklist from './components/Checklist.vue'
 import PrelabQuiz from './components/PrelabQuiz.vue'
+import RegisterCard from './components/RegisterCard.vue'
 import { useCodeTabSync } from './codeTabs'
 import { useAnalytics } from './analytics'
 
@@ -20,7 +21,7 @@ export default {
     return h(DefaultTheme.Layout, null, {
       'home-hero-actions-after': () => h(ContinueReading, { lab: 'encs4110', mode: 'card' }),
       'doc-before': () => h(JumpToProcedure),
-      'layout-bottom': () => [h(RegisterSW), h(ContinueReading, { lab: 'encs4110', mode: 'track' }), h(PinoutPanel, { boards: [{ key: 'launchpad', label: 'LaunchPad' }], width: 2200 })],
+      'layout-bottom': () => [h(RegisterSW), h(ContinueReading, { lab: 'encs4110', mode: 'track' }), h(PinoutPanel, { boards: [{ key: 'launchpad', label: 'LaunchPad' }], width: 2200 }), h(RegisterCard)],
     })
   },
   setup() {
