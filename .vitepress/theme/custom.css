@@ -133,16 +133,18 @@
   overflow-wrap: anywhere;
 }
 
-/* Home hero image: the course icon (favicon.svg), tilted, floating gently.
-   No glow behind it. */
+/* Home hero image: the LaunchPad (public/images/launchpad-hero.svg, drawn by
+   scripts/draw-hero-board.mjs), tilted, floating gently. No glow behind it. */
 .VPHero .image-bg {
   display: none;
 }
 .VPHero .image-src {
-  max-width: 10rem;
-  max-height: 10rem;
-  transform: translate(-50%, -50%) rotate(-10deg);
-  filter: drop-shadow(0 20px 32px rgba(0, 0, 0, 0.3));
+  width: auto;
+  max-width: none;
+  height: 13rem;
+  max-height: none;
+  transform: translate(-50%, -50%) rotate(-8deg);
+  filter: drop-shadow(0 24px 32px rgba(0, 0, 0, 0.35));
   animation: hero-float 6s ease-in-out infinite;
 }
 @keyframes hero-float {
@@ -154,11 +156,15 @@
     animation: none;
   }
 }
+/* Below 960px VitePress pulls the text up under its square image box; the tilted board needs more room */
+@media (max-width: 959px) {
+  .VPHero.has-image .image { margin-bottom: -28px; }
+}
 @media (min-width: 640px) {
-  .VPHero .image-src { max-width: 12.5rem; max-height: 12.5rem; }
+  .VPHero .image-src { height: 16rem; }
 }
 @media (min-width: 960px) {
-  .VPHero .image-src { max-width: 15rem; max-height: 15rem; }
+  .VPHero .image-src { height: 24rem; }
 }
 
 /* Register bit diagrams, drawn at build time from | Bits | Field | tables (.vitepress/registers.mts).

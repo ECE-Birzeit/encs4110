@@ -96,65 +96,68 @@ if (props.mode === 'track') {
 
 <template>
   <div v-if="mode === 'card' && last" class="continue">
-    <a class="continue-link" :href="last.url">
-      <span class="continue-kicker">Continue where you left off</span>
+    <a class="continue-link" :href="last.url" :title="last.section ? `Continue at ${last.section}` : undefined">
+      <span class="continue-kicker">Continue</span>
       <span class="continue-title">Exp {{ last.n }} · {{ last.title }}</span>
-      <span v-if="last.section" class="continue-section">{{ last.section }}</span>
-      <svg class="continue-arrow" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="continue-arrow" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </a>
   </div>
 </template>
 
 <style scoped>
+/* One line under the hero buttons, pill-shaped like them, so it adds a row and not a block */
 .continue {
-  position: relative;
   display: flex;
-  max-width: 520px;
-  margin-top: 24px;
+  margin-top: 16px;
 }
 .continue-link {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  column-gap: 16px;
-  row-gap: 2px;
-  padding: 14px 20px 14px 18px;
-  border: 1px solid var(--vp-c-brand-2);
-  border-radius: 12px;
-  background: var(--vp-c-brand-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 4px 14px 4px 4px;
+  border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 35%, transparent);
+  border-radius: 20px;
   color: var(--vp-c-text-1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 24px;
   text-decoration: none;
-  transition: background-color 0.2s;
+  transition: border-color 0.2s, background-color 0.2s;
 }
 .continue-link:hover {
-  background: color-mix(in srgb, var(--vp-c-brand-soft) 60%, var(--vp-c-brand-2) 15%);
+  border-color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
 }
 .continue-kicker {
-  grid-column: 1;
-  font-size: 12px;
-  font-weight: 500;
+  flex: none;
+  padding: 2px 10px;
+  border-radius: 16px;
+  background: var(--vp-c-brand-soft);
   color: var(--vp-c-brand-1);
+  font-size: 12px;
+  font-weight: 600;
 }
 .continue-title {
-  grid-column: 1;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-.continue-section {
-  grid-column: 1;
-  font-size: 13px;
-  color: var(--vp-c-text-2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .continue-arrow {
-  grid-column: 2;
-  grid-row: 1 / span 3;
-  align-self: center;
+  flex: none;
   color: var(--vp-c-brand-1);
+  transition: transform 0.2s;
+}
+.continue-link:hover .continue-arrow {
+  transform: translateX(2px);
 }
 @media (max-width: 959px) {
   .continue {
-    margin-inline: auto;
+    justify-content: center;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .continue-arrow { transition: none; }
 }
 </style>

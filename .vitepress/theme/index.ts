@@ -12,6 +12,9 @@ import PinoutPanel from './components/PinoutPanel.vue'
 import Checklist from './components/Checklist.vue'
 import PrelabQuiz from './components/PrelabQuiz.vue'
 import RegisterCard from './components/RegisterCard.vue'
+import SiteFooter from './components/SiteFooter.vue'
+import PageIndex from './components/PageIndex.vue'
+import HomeSections from './components/HomeSections.vue'
 import { useCodeTabSync } from './codeTabs'
 import { useAnalytics } from './analytics'
 
@@ -20,8 +23,9 @@ export default {
   Layout() {
     return h(DefaultTheme.Layout, null, {
       'home-hero-actions-after': () => h(ContinueReading, { lab: 'encs4110', mode: 'card' }),
+      'home-features-after': () => h(HomeSections),
       'doc-before': () => h(JumpToProcedure),
-      'layout-bottom': () => [h(RegisterSW), h(ContinueReading, { lab: 'encs4110', mode: 'track' }), h(PinoutPanel, { boards: [{ key: 'launchpad', label: 'LaunchPad' }], width: 2200 }), h(RegisterCard)],
+      'layout-bottom': () => [h(RegisterSW), h(ContinueReading, { lab: 'encs4110', mode: 'track' }), h(PinoutPanel, { boards: [{ key: 'launchpad', label: 'LaunchPad' }], width: 2200 }), h(RegisterCard), h(SiteFooter)],
     })
   },
   setup() {
@@ -32,5 +36,6 @@ export default {
     app.component('Screenshot', Screenshot)
     app.component('Checklist', Checklist)
     app.component('PrelabQuiz', PrelabQuiz)
+    app.component('PageIndex', PageIndex)
   },
 }

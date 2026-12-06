@@ -167,10 +167,7 @@ export default withPwa(defineConfig({
   themeConfig: {
     logo: "/favicon.svg",
 
-    footer: {
-      message: 'ENCS4110 · Computer Design Laboratory<br>This site collects anonymous usage statistics (pages, searches, code copies) to improve the labs.',
-      copyright: 'Developed by <a href="https://mabushelbaia.com" target="_blank">Mohammad Abu-Shelbaia</a>'
-    }, 
+    // The footer is theme/components/SiteFooter.vue (home page only)
     siteTitle: "ENCS4110-BZU",
 
     nav: [
