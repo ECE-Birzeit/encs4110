@@ -1,5 +1,5 @@
 // Every experiment, extra experiment, lab note and training assignment, read from the pages' front
-// matter at build time, for the Experiment Navigator and the home page (PageIndex.vue,
+// matter at build time, for the Lab Overview and the home page (PageIndex.vue,
 // HomeSections.vue). Adding a page is enough for it to be listed: nothing here to update.
 import { createContentLoader } from 'vitepress'
 

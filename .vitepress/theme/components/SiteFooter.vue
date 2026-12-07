@@ -1,40 +1,23 @@
 <script setup lang="ts">
-// The site footer, on the home page (doc pages have the sidebar and their own prev/next): the
-// course and department, links to the main parts of the site and the PDFs, and a bottom bar with
-// the credit, the analytics notice and the licences. Replaces VitePress's default footer, which
-// was three grey centred lines.
+// The site footer, on the home page only (doc pages have the sidebar and their own prev/next): the
+// course and department, columns of links, and a bottom bar with the credit, the analytics notice
+// and the licences. Replaces VitePress's default footer. The same file on every lab site; what
+// differs comes in as props from theme/index.ts.
 import { computed } from 'vue'
 import { useData, withBase } from 'vitepress'
+
+interface FooterLink { text: string; href: string; ext?: boolean }
+const props = defineProps<{
+  code: string // ENCS4110
+  name: string // Computer Design Laboratory
+  repo: string // ECE-Birzeit/encs4110
+  columns: { title: string; links: FooterLink[] }[]
+  analytics?: string // what the anonymous statistics count
+}>()
 
 const { frontmatter } = useData()
 const show = computed(() => frontmatter.value.layout === 'home')
 const year = new Date().getFullYear()
-
-const columns = [
-  {
-    title: 'Course',
-    links: [
-      { text: 'Experiments', href: '/experiments/' },
-      { text: 'Setup guide', href: '/setup/' },
-      { text: 'Board pinout', href: '/setup/pinout' },
-    ],
-  },
-  {
-    title: 'Downloads',
-    links: [
-      { text: 'Lab manual (PDF)', href: '/manual/encs4110_manual.pdf', ext: true },
-      { text: 'TM4C123 datasheet (PDF)', href: '/datasheets/tm4c123gh6pm.pdf', ext: true },
-    ],
-  },
-  {
-    title: 'Project',
-    links: [
-      { text: 'All ECE labs', href: 'https://birzeit.me/', ext: true },
-      { text: 'Source on GitHub', href: 'https://github.com/ECE-Birzeit/encs4110', ext: true },
-      { text: 'Report a problem', href: 'https://github.com/ECE-Birzeit/encs4110/issues', ext: true },
-    ],
-  },
-]
 const href = (h: string) => (h.startsWith('/') ? withBase(h) : h)
 </script>
 
@@ -44,11 +27,11 @@ const href = (h: string) => (h.startsWith('/') ? withBase(h) : h)
       <div class="sf-brand">
         <img :src="withBase('/favicon.svg')" alt="" width="40" height="40" />
         <div>
-          <p class="sf-course">ENCS4110 <span>Computer Design Laboratory</span></p>
+          <p class="sf-course">{{ code }} <span>{{ name }}</span></p>
           <p class="sf-dept">Department of Electrical &amp; Computer Engineering<br />Birzeit University</p>
         </div>
       </div>
-      <nav class="sf-cols" aria-label="Footer">
+      <nav class="sf-cols" :style="{ '--sf-cols': columns.length }" aria-label="Footer">
         <div v-for="c in columns" :key="c.title" class="sf-col">
           <h2>{{ c.title }}</h2>
           <ul>
@@ -62,8 +45,8 @@ const href = (h: string) => (h.startsWith('/') ? withBase(h) : h)
     <div class="sf-bar">
       <div class="sf-bar-inner">
         <p>Developed by <a href="https://mabushelbaia.com" target="_blank" rel="noopener">Mohammad Abu-Shelbaia</a> · {{ year }}</p>
-        <p>Anonymous usage statistics (pages, searches, code copies) help improve the labs.</p>
-        <p>Text <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · Code <a href="https://github.com/ECE-Birzeit/encs4110/blob/main/LICENSE-CODE" target="_blank" rel="noopener">MIT</a></p>
+        <p>Anonymous usage statistics{{ analytics ? ` (${analytics})` : '' }} help improve the labs.</p>
+        <p>Text <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · Code <a :href="`https://github.com/${repo}/blob/main/LICENSE-CODE`" target="_blank" rel="noopener">MIT</a></p>
       </div>
     </div>
   </footer>
@@ -79,7 +62,7 @@ const href = (h: string) => (h.startsWith('/') ? withBase(h) : h)
 .sf-course { margin: 0; font-size: 17px; font-weight: 700; color: var(--vp-c-text-1); line-height: 1.3 }
 .sf-course span { display: block; font-weight: 500; color: var(--vp-c-text-1) }
 .sf-dept { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: var(--vp-c-text-2) }
-.sf-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px }
+.sf-cols { display: grid; grid-template-columns: repeat(var(--sf-cols, 3), minmax(0, 1fr)); gap: 24px }
 .sf-col h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--vp-c-text-1) }
 .sf-col ul { margin: 0; padding: 0; list-style: none }
 .sf-col li + li { margin-top: 8px }

@@ -1,7 +1,7 @@
 // The shared lab-site conventions, the same file in every ECE lab site and in lab-template:
 //
 //   experiments/expN-slug.md   one page per experiment; N orders them, the slug is free
-//   experiments/index.md       the Experiment Navigator
+//   experiments/index.md       the Lab Overview
 //   setup/index.md             the Setup Guide; setup/<tool>.md one page per tool or project
 //
 // The sidebar is built from those files, so adding a page is the only step: no sidebar to edit.
@@ -67,10 +67,10 @@ export interface SidebarOptions {
   docs?: Item[] // datasheets and references
 }
 
-// Same order on every lab site: Experiment Navigator, Getting Started, the experiments (grouped by
+// Same order on every lab site: Lab Overview, Getting Started, the experiments (grouped by
 // part when they have one), then Downloads and Documentation (pushed to the bottom by custom.css).
 export function sidebar(srcDir: string, o: SidebarOptions = {}): Item[] {
-  const out: Item[] = [{ text: 'Experiment Navigator', link: '/experiments/' }]
+  const out: Item[] = [{ text: 'Lab Overview', link: '/experiments/' }]
   if (existsSync(join(srcDir, 'setup', 'index.md'))) {
     const items = setupPages(srcDir)
     out.push({ text: 'Getting Started', link: '/setup/', collapsed: items.length ? false : undefined, items: items.length ? items : undefined })

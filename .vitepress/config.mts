@@ -11,11 +11,24 @@ import { registerDiagrams, datasheetRefs } from "./registers.mts"
 import { registerHover } from "./register-hover.mts"
 import { folderGroup, merge, groupEdges } from "./extras.mts"
 
-// The experiment parts and the extras go under one Experiments group, as subgroups. Lab Notes,
-// Training Assignments, Downloads and Documentation stay groups of their own.
+// Five top-level groups: Getting Started, Experiments (the parts, then the extras, its header is
+// the Lab Overview), Lab Notes, Training Assignments, Resources (Downloads and
+// Documentation). Only the experiment parts start open: VitePress opens a
+// collapsed group by itself when the current page is in it, so a notes or training page still
+// shows its own group.
 function groupSidebar(items: DefaultTheme.SidebarItem[]) {
   const parts = items.filter((i) => i.text?.startsWith('Part ')).map((i) => i.text!)
-  return merge(items, 'Experiments', [...parts, 'Extra Experiments'])
+  let out = merge(items, 'Experiments', [...parts, 'Extra Experiments'])
+  out = merge(out, 'Resources', ['Downloads', 'Documentation'], true)
+  out = out.filter((i) => i.text !== 'Lab Overview')
+  for (const g of out) {
+    if (g.text === 'Experiments') {
+      g.link = '/experiments/'
+      for (const sub of g.items ?? []) if (sub.text === 'Extra Experiments') sub.collapsed = true
+    }
+    if (['Getting Started', 'Lab Notes', 'Training Assignments'].includes(g.text!)) g.collapsed = true
+  }
+  return out
 }
 import { asmRegions } from "./asm-regions.mts"
 

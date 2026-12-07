@@ -1,14 +1,16 @@
 ---
+title: Lab Overview
+description: Every experiment, extra experiment, training assignment and lab note in ENCS4110.
 outline: [2, 3]
 ---
 
-# Experiment Navigator
+# Lab Overview
 
 Everything in the ENCS4110 Computer Design Laboratory, on the **TM4C123GXL LaunchPad**. Work through the experiments in order: they build from the processor's registers and assembly to complete interrupt-driven programs. Each one has its chapter in the <a href="/manual/encs4110_manual.pdf" target="_blank">lab manual</a> for the full theory, and the page here for the code, the steps and the tasks.
 
 ## Experiments
 
-<PageIndex section="experiments" />
+<ExperimentIndex lab="encs4110" />
 
 ## Extra Experiments
 

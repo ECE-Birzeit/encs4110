@@ -31,7 +31,7 @@ Already cloned without the submodule? Run `git submodule update --init`.
 |:--|:--|
 | `index.md` | Home page |
 | `setup/` | Setup Guide (`index.md`) and one page per tool or project: Keil and Tiva support, the assembly project, the LaunchPad project |
-| `experiments/` | One page per experiment (`exp1-assembly-basics.md` … `exp10-uart.md`) and the Experiment Navigator. The sidebar is built from these files (`.vitepress/lab.mts`) |
+| `experiments/` | One page per experiment (`exp1-assembly-basics.md` … `exp10-uart.md`) and the Lab Overview. The sidebar is built from these files (`.vitepress/lab.mts`) |
 | `snippets/` | Code included into pages |
 | `public/manual/` | Submodule: the `pdf` branch of [encs4110-manual](https://github.com/ECE-Birzeit/encs4110-manual) |
 | `.vitepress/config.mts` | Site config: nav, sidebar, PWA, analytics, link previews |

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // A list of one part of the site, built from the pages' front matter (../pages.data.ts), for the
-// Experiment Navigator. section="experiments" gives numbered cards under each part, with the lab
-// manual chapter and a mark on the experiment last opened (the ContinueReading cookie);
-// "extras" gives cards with the theory PDF; "notes" and "training" give rows under each subgroup.
+// Lab Overview (the experiments themselves are ExperimentIndex.vue, shared by every lab site).
+// section="extras" gives cards with the theory PDF; "notes" and "training" give rows under each subgroup.
 import { computed, onMounted, ref } from 'vue'
 import { withBase } from 'vitepress'
 import { data as pages, type PageEntry } from '../pages.data'

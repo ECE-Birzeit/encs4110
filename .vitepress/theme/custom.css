@@ -50,15 +50,15 @@
   mask: var(--icon-book) no-repeat center / contain;
 }
 
-/* Push the last two sidebar groups (Downloads, Documentation) to the bottom,
-   as on the ENCS4101 and ENCS5101 sites. */
+/* Push the last sidebar group (Resources: Downloads and Documentation) to the
+   bottom, as on the ENCS4101 and ENCS5101 sites. */
 .VPSidebar .nav {
   display: flex;
   flex-direction: column;
   min-height: 100%;
 }
 
-.VPSidebar .nav > .group:nth-last-child(2) {
+.VPSidebar .nav > .group:last-child {
   margin-top: auto;
 }
 
