@@ -6,9 +6,11 @@
 //   transformHead: (ctx) => [...og.transformHead(ctx), ...]
 //   buildEnd: og.buildEnd
 //
-// Experiment pages (experiments/<name>.md, not the index) get /og/<name>.png; every other page
-// keeps the site's og.png. Titles come from the pages themselves, so a new experiment gets its
-// preview on the next build with nothing else to do.
+// Experiment pages (experiments/<name>.md) get /og/<name>.png, the big label being "Exp N". Extras,
+// notes, training assignments, setup pages, the Lab Overview and the top-level pages (simulator,
+// news) get /og/<section>-<name>.png with a label of their own (SECTIONS below). The home page and
+// anything else keeps the site's og.png. Titles come from the pages themselves, so a new page gets
+// its preview on the next build with nothing else to do.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -24,19 +26,34 @@ export interface PreviewOptions {
   platform: string // shown bottom left, e.g. "STM32 · CubeIDE · HAL"
 }
 
-interface Page { title: string; number: string; path: string }
+interface Page { title: string; number: string; path: string; url: string }
 
 const EXPERIMENT = /(^|\/)experiments\/(?!index\.md$)([^/]+)\.md$/
+
+// The big label of every other kind of page, by folder (or by file name for top-level pages)
+const SECTIONS: Record<string, string> = {
+  extras: 'Extra', notes: 'Note', training: 'Training', setup: 'Setup', experiments: 'Labs',
+  simulator: 'Tool', news: 'News',
+}
 
 export function linkPreviews(o: PreviewOptions) {
   const pages = new Map<string, Page>()
   const image = (file: string) => `https://${o.host}/${file}`
 
   function forPage(relativePath: string, title: string): Page | null {
+    if (!title) return null
     const m = relativePath.match(EXPERIMENT)
-    if (!m || !title) return null
-    const num = m[2].match(/\d+/)
-    return { title, number: num ? `Exp ${Number(num[0])}` : '', path: `og/${m[2]}.png` }
+    if (m) {
+      const num = m[2].match(/\d+/)
+      return { title, number: num ? `Exp ${Number(num[0])}` : '', path: `og/${m[2]}.png`, url: `experiments/${m[2]}` }
+    }
+    const parts = relativePath.replace(/\.md$/, '').split('/')
+    const section = parts[0]
+    const label = SECTIONS[section]
+    if (!label || (parts.length === 1 && section !== 'simulator' && section !== 'news')) return null
+    const name = parts.length === 1 ? section : parts[parts.length - 1]
+    const url = parts.length === 1 ? name : name === 'index' ? `${section}/` : `${section}/${name}`
+    return { title, number: label, path: parts.length === 1 ? `og/${name}.png` : `og/${section}-${name}.png`, url }
   }
 
   return {
@@ -85,7 +102,7 @@ const MONO = 'JetBrains Mono'
 const dot = () => el({ width: 14, height: 14, borderRadius: 7, background: '#3a3b39' })
 
 function card(o: PreviewOptions, page: Page): Node {
-  const url = `${o.host}/${page.path.replace(/^og\//, 'experiments/').replace(/\.png$/, '')}`
+  const url = `${o.host}/${page.url}`
   return el({ width: 1200, height: 630, boxSizing: 'border-box', padding: 44, background: '#0b0c0b', fontFamily: MONO }, [
     el({ flex: 1, flexDirection: 'column', border: '1px solid #2a2b29', borderRadius: 18, background: '#121312', overflow: 'hidden' }, [
       el({ alignItems: 'center', gap: 10, height: 58, padding: '0 24px', borderBottom: '1px solid #2a2b29', background: '#171816' }, [
