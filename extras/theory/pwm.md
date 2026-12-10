@@ -26,6 +26,20 @@ A 25% duty cycle on a 3.3 V pin averages about 0.83 V. An LED switched at 1 kHz 
 | Hobby servo | 50 Hz (20 ms period) | Angle: a 1 ms pulse is one end, 2 ms the other |
 | Buzzer / tone | 100 Hz to 5 kHz | Pitch comes from the frequency; 50% duty is loudest |
 
+### Brightness is not linear: gamma correction
+
+The eye does not see brightness in proportion to light power: it is far more sensitive to changes in dim light than in bright light. Roughly, the perceived brightness is the light power raised to $1/2.2$, so a 22% duty cycle already looks half as bright as 100%. A fade in equal duty-cycle steps therefore looks bright for most of its length and then drops quickly into darkness.
+
+**Gamma correction** chooses the duty cycle from the brightness the eye should see, a level from 0 to 100:
+
+$$
+D = \left(\frac{\text{level}}{100}\right)^{\gamma} \times 100\%, \qquad \gamma \approx 2.2
+$$
+
+![Duty cycle against brightness level, without and with gamma correction](/images/extras/pwm/gamma-curve.svg)
+
+Computing a power at run time is slow and always gives the same answers, so the values are worked out once on a PC and stored as a `const` lookup table in flash. The dark end of the curve needs very fine steps (level 1 is 0.004% duty), so gamma correction needs a high-resolution PWM: a 16-bit timer half at 1 kHz has 50,000 counts per period, while an 8-bit PWM's 256 steps would make the bottom of a fade jump.
+
 ### Two ways to make PWM on the TM4C123
 
 The TM4C123GH6PM has two kinds of hardware that can generate PWM:

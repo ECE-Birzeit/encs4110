@@ -200,7 +200,7 @@ Make the knob a **dimmer** for the blue LED, using the PWM from the [PWM experim
 **Wiring:** as in the examples, plus **`SW` to PC4**. PF2 is the blue LED's PWM output, so the direction LEDs aren't used.
 
 ::: details Hints
-- The PWM is the PWM experiment's Example 1, with a `pwm_set(percent)` function as in its Example 2.
+- The PWM is the [PWM experiment's example](/extras/pwm#example-a-breathing-led-with-gamma-correction) without SysTick: Timer1A on PF2, set with its gamma-corrected `pwm_set(level)`, so 1% steps look even.
 - Set `MAXPOS` to `0xFFFFFFFF` so the count never wraps within reach of a hand, and keep the last position you used. Each loop, the change is `(int32_t)(QEI1->POS - last) / 4` clicks: signed, and still right when the count passes 0.
 - Use the speed from Example 2 to pick 1% or 5% per click.
 - PC4 is a button like SW1 in Experiment 6, on Port C: input, pull-up, falling-edge interrupt, `GPIOC_Handler`, `NVIC_EnableIRQ(GPIOC_IRQn)`. Change only bit 4 of Port C. Debounce as in [Debouncing with SysTick](/notes/debouncing).
