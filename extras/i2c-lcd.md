@@ -63,25 +63,70 @@ Before driving the LCD, check that I2C works: the program blinks the backlight b
 ::: details Code explanation
 **Step 1: A millisecond clock**
 
-@@extras/i2c-lcd/ex1.c:3-14@@
+```c
+volatile uint32_t ms;                               // Milliseconds since reset, counted by SysTick
+
+void SysTick_Handler(void)
+{
+	ms++;
+}
+
+void delay_ms(uint32_t n)                           // Never call it from an interrupt handler
+{
+	uint32_t start = ms;
+	while (ms - start < n);
+}
+```
 
 Once `main` starts SysTick with an interrupt every millisecond, `ms` counts up by itself. `delay_ms(n)` notes `ms` and waits until it has moved on by `n`. See [Non-blocking timing](/notes/non-blocking-timing) for more on this clock.
 
 **Step 2: Set up I2C0**
 
-@@extras/i2c-lcd/ex1.c:18-29@@
+```c
+SYSCTL->RCGCI2C  |= (1 << 0);                   // Clock to I2C0
+SYSCTL->RCGCGPIO |= (1 << 1);                   // Clock to Port B
+while ((SYSCTL->PRGPIO & (1 << 1)) == 0);       // Wait until both are ready
+while ((SYSCTL->PRI2C  & (1 << 0)) == 0);
+
+GPIOB->AFSEL |= (1 << 2) | (1 << 3);            // PB2 (SCL) and PB3 (SDA): a peripheral...
+GPIOB->PCTL   = (GPIOB->PCTL & ~(0xFF << 8)) | (0x33 << 8);   // ...I2C0: 3 in both pins' fields
+GPIOB->ODR   |= (1 << 3);                       // SDA open drain (not SCL)
+GPIOB->DEN   |= (1 << 2) | (1 << 3);
+
+I2C0->MCR  = (1 << 4);                          // MFE: I2C0 is a master
+I2C0->MTPR = 24;                                // SCL at 100 kHz: 50 MHz / (20 * 100 kHz) - 1
+```
 
 After the clocks, PB2 and PB3 are handed to a peripheral (`AFSEL`), and 3 in both `PCTL` fields (bits 15:8) picks I2C0. `ODR` makes **SDA** open drain; SCL must not be. `MCR = (1 << 4)` makes I2C0 a master, and `MTPR = 24` sets SCL to 100 kHz.
 
 **Step 3: Send one byte**
 
-@@extras/i2c-lcd/ex1.c:35-42@@
+```c
+I2C0->MSA = addr << 1;                          // Address in bits 7:1; bit 0 = 0: write
+I2C0->MDR = data;
+I2C0->MCS = (1 << 2) | (1 << 1) | (1 << 0);     // STOP, START, RUN: START, address, data, STOP
+
+while ((I2C0->MCS & (1 << 0)) == 0);            // BUSY rises a few cycles after the write...
+while (I2C0->MCS & (1 << 0));                   // ...and falls when the byte is done
+
+return (I2C0->MCS & (1 << 1)) ? -1 : 0;         // ERROR: the device didn't answer
+```
 
 `MSA` gets the address shifted left by one, with bit 0 = 0 for a write, and `MDR` the byte. Writing STOP, START and RUN to `MCS` makes the module do the whole transfer by itself. `BUSY` takes a few cycles to rise, so the function waits for it to rise and then to fall. Then `ERROR` says whether the device answered: 0 for an ACK, −1 for none.
 
 **Step 4: Blink the backlight**
 
-@@extras/i2c-lcd/ex1.c:55-63@@
+```c
+while (1)
+{
+	if (I2C0_Write(0x27, (1 << 3)) != 0)        // Backpack pin P3 high: backlight on
+		GPIOF->DATA |= (1 << 1);                // No answer at 0x27: red LED on
+	delay_ms(500);
+
+	I2C0_Write(0x27, 0);                        // All pins low: backlight off
+	delay_ms(500);
+}
+```
 
 `(1 << 3)` sets the backpack's P3, the backlight, and `0` clears all eight pins. If the first write gets no ACK, the red LED comes on: check the wiring and the address.
 :::
@@ -98,31 +143,120 @@ Line 1 shows **ENCS4110 Lab** and line 2 counts up twice a second. The I2C funct
 ::: details Code explanation
 **Step 1: One nibble, three bytes**
 
-@@extras/i2c-lcd/ex2.c:47-54@@
+```c
+void LCD_SendNibble(uint8_t nibble, uint8_t rs)
+{
+	uint8_t out = (nibble << 4) | rs | (1 << 3);    // Backlight (P3) stays on in every byte
+
+	I2C0_Write(0x27, out);                          // Data and RS settle, EN low
+	I2C0_Write(0x27, out | (1 << 2));               // EN (P2) high
+	I2C0_Write(0x27, out);                          // EN low: the LCD latches the nibble
+}
+```
 
 The nibble goes in bits 7:4 (the LCD's D4 to D7), with RS in bit 0 and the backlight bit 3 in every byte: the PCF8574 shows the whole last byte, so a byte without bit 3 would switch the backlight off. The byte goes three times: EN low, EN high (bit 2), EN low. The LCD reads the nibble when EN falls.
 
 **Step 2: Commands and characters**
 
-@@extras/i2c-lcd/ex2.c:56-68@@
+```c
+void LCD_Command(uint8_t cmd)
+{
+	LCD_SendNibble(cmd >> 4,   0);                  // Upper nibble, RS = 0
+	LCD_SendNibble(cmd & 0x0F, 0);                  // Lower nibble
+	if (cmd <= 0x02)                                // Clear and Home take 1.6 ms
+		delay_ms(2);
+}
+
+void LCD_Data(uint8_t ch)
+{
+	LCD_SendNibble(ch >> 4,   (1 << 0));            // Upper nibble, RS (P0) = 1
+	LCD_SendNibble(ch & 0x0F, (1 << 0));            // Lower nibble
+}
+```
 
 A byte is two nibbles, the upper one first (`>> 4`, then `& 0x0F`). Commands go with RS = 0 and characters with RS = 1. Clear and Home take 1.6 ms, so `LCD_Command` waits after them; everything else is slower than the LCD already, because one nibble is three I2C bytes, about 0.6 ms.
 
 **Step 3: Start the LCD**
 
-@@extras/i2c-lcd/ex2.c:70-87@@
+```c
+void LCD_Init(void)
+{
+	delay_ms(50);                                   // Let the LCD power up
+
+	LCD_SendNibble(0x03, 0);                        // Three 0x3s...
+	delay_ms(5);
+	LCD_SendNibble(0x03, 0);
+	delay_ms(1);
+	LCD_SendNibble(0x03, 0);
+	delay_ms(1);
+	LCD_SendNibble(0x02, 0);                        // ...then 0x2: 4-bit mode
+	delay_ms(1);
+
+	LCD_Command(0x28);                              // 4-bit, 2 lines, 5x8 dots
+	LCD_Command(0x0C);                              // Display on, cursor off
+	LCD_Command(0x06);                              // Cursor moves right
+	LCD_Command(0x01);                              // Clear
+}
+```
 
 The HD44780 start-up from Experiment 8: wait for power-up, three `0x3` nibbles and a `0x2` to reach 4-bit mode, then 2 lines, display on, cursor moving right, and clear.
 
 **Step 4: Cursor, text, and numbers**
 
-@@extras/i2c-lcd/ex2.c:89-112@@
+```c
+void LCD_SetCursor(uint8_t row, uint8_t col)
+{
+	LCD_Command((row == 0 ? 0x80 : 0xC0) + col);
+}
+
+void LCD_Print(const char *str)
+{
+	while (*str)
+		LCD_Data(*str++);
+}
+
+void LCD_PrintNumber(uint32_t n)
+{
+	char digits[10];
+	int  i = 0;
+
+	do {                                            // Collect the digits, last one first
+		digits[i++] = '0' + n % 10;
+		n /= 10;
+	} while (n > 0);
+
+	while (i > 0)                                   // Send them first one first
+		LCD_Data(digits[--i]);
+}
+```
 
 `LCD_SetCursor` is the DDRAM address command, and `LCD_Print` sends characters until the string's `'\0'`. `LCD_PrintNumber` collects the digits from the last one (`n % 10`, then `n /= 10`) and sends them in reverse, so the first digit comes out first.
 
 **Step 5: `main`**
 
-@@extras/i2c-lcd/ex2.c:123-143@@
+```c
+SysTick_Config(SystemCoreClock / 1000);         // SysTick every 1 ms: the clock for delay_ms()
+I2C0_Init();
+
+if (I2C0_Write(0x27, (1 << 3)) != 0)            // Backlight on. No answer: nothing at 0x27
+{
+	GPIOF->DATA |= (1 << 1);
+	while (1);                                  // Stop here: check the wiring and the address
+}
+
+LCD_Init();
+LCD_SetCursor(0, 0);
+LCD_Print("ENCS4110 Lab");
+LCD_SetCursor(1, 0);
+LCD_Print("Count: ");
+
+while (1)
+{
+	LCD_SetCursor(1, 7);                        // Just after "Count: "
+	LCD_PrintNumber(count++);
+	delay_ms(500);
+}
+```
 
 SysTick must start before the first `delay_ms`, which is in `LCD_Init`. One byte with the backlight bit checks the bus first: no ACK means an I2C problem, so the red LED comes on and the program stops. Then the LCD is started, both lines are printed, and only the number is rewritten every 500 ms.
 :::
