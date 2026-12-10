@@ -31,10 +31,12 @@ const href = (h: string) => (h.startsWith('/') ? withBase(h) : h)
 .hn-head h2 { margin: 0; padding: 0; border: 0; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--vp-c-text-2) }
 .hn-head a { font-size: 13px; font-weight: 500 }
 .home-news ul { list-style: none; margin: 0; padding: 0 }
-.home-news li { display: flex; align-items: baseline; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--vp-c-divider); margin: 0 }
+/* The whole row is the link: the title link's ::after stretches over it */
+.home-news li { position: relative; display: flex; align-items: baseline; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--vp-c-divider); margin: 0 }
 .home-news time { flex: none; width: 52px; font-size: 13px; color: var(--vp-c-text-3); font-variant-numeric: tabular-nums }
 .hn-title { font-size: 14.5px; font-weight: 500; color: var(--vp-c-text-1); text-decoration: none !important }
-.hn-title:hover { color: var(--vp-c-brand-1) }
+.hn-title::after { content: ''; position: absolute; inset: 0 }
+.home-news li:hover .hn-title { color: var(--vp-c-brand-1) }
 .hn-tag { margin-left: auto; font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 8px; border-radius: 9px; background: var(--vp-c-default-soft); color: var(--vp-c-text-2) }
 .hn-tag[data-tag="New"] { background: var(--vp-c-brand-soft); color: var(--vp-c-brand-1) }
 @media (min-width: 640px) { .home-news { padding-inline: 48px } }

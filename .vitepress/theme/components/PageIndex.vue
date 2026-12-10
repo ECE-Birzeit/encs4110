@@ -90,7 +90,8 @@ onMounted(() => {
 .pidx-top { display: flex; align-items: center; justify-content: space-between; min-height: 20px }
 .pidx-n { font-family: var(--vp-font-family-mono); font-size: 13px; font-weight: 600; color: var(--vp-c-brand-1) }
 .pidx-tag { padding: 0 8px; border-radius: 999px; background: var(--vp-c-brand-soft); color: var(--vp-c-brand-1); font-size: 12px; font-weight: 500; line-height: 20px }
-.vp-doc .pidx-card h4 { margin: 6px 0 0; font-size: 15px; line-height: 1.4 }
+/* static, not VitePress's relative h4, so the title link's ::after stretches over the whole card */
+.vp-doc .pidx-card h4 { position: static; margin: 6px 0 0; font-size: 15px; line-height: 1.4 }
 .vp-doc .pidx-card h4 a { color: var(--vp-c-text-1); text-decoration: none }
 .pidx-main::after { content: ''; position: absolute; inset: 0; border-radius: inherit }
 .vp-doc .pidx-card p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--vp-c-text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
