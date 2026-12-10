@@ -29,6 +29,9 @@ onBeforeUnmount(() => stop?.disconnect())
 
 <iframe ref="frame" :src="src" title="TM4C123 circuit simulator" class="sim-frame" @load="push" allow="fullscreen"></iframe>
 
+<p class="sim-credit">Simulator built by <a href="https://github.com/Raneemqadi" target="_blank" rel="noopener">Raneem Alqadi</a>. Found a bug or have an idea? <a href="https://github.com/ECE-Birzeit/encs4110/issues" target="_blank" rel="noopener">Open an issue</a>.</p>
+
 <style>
-.sim-frame { display: block; width: 100%; height: calc(100vh - var(--vp-nav-height)); border: 0; }
+.sim-frame { display: block; width: 100%; height: calc(100vh - var(--vp-nav-height) - 36px); border: 0; }
+.sim-credit { margin: 0; height: 36px; line-height: 36px; text-align: center; font-size: 13px; color: var(--vp-c-text-2); border-top: 1px solid var(--vp-c-divider); }
 </style>
