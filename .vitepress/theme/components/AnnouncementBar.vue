@@ -67,7 +67,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
-.ann-bar { position: fixed; top: 0; left: 0; right: 0; z-index: var(--vp-z-index-layout-top, 40); display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 44px; background: var(--vp-c-brand-soft); border-bottom: 1px solid var(--vp-c-divider); font-size: 13.5px; line-height: 20px }
+.ann-bar { position: fixed; top: 0; left: 0; right: 0; z-index: var(--vp-z-index-layout-top, 40); display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 44px; background: linear-gradient(var(--vp-c-brand-soft), var(--vp-c-brand-soft)), var(--vp-c-bg); border-bottom: 1px solid var(--vp-c-divider); font-size: 13.5px; line-height: 20px }
 .ann-link { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; color: var(--vp-c-text-1); text-decoration: none !important }
 .ann-tag { font-size: 11px; font-weight: 700; line-height: 18px; padding: 0 8px; border-radius: 9px; background: var(--vp-c-brand-1); color: var(--vp-c-white) }
 .ann-title { font-weight: 600 }
