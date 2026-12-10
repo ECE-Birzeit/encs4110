@@ -75,9 +75,19 @@ $$
 
 **Worked example:** 1 kHz at 50 MHz with 25% duty. $N = 50{,}000{,}000 / 1{,}000 = 50{,}000$, so `TAILR = 49,999`. The high time is $0.25 \times 50{,}000 = 12{,}500$ counts, so `TAMATCHR = 49,999 − 12,500 = 37,499`.
 
-::: tip Keep the match inside the period
-Choose `TAMATCHR` strictly between 0 and `TAILR`. A fully-on or fully-off output (0% or 100%) is an edge case for this hardware; if you need one, it's simpler to set the duty to 1% or 99%, or to switch the pin back to plain GPIO.
-:::
+#### The inverted output: the match is the high time
+
+Setting **`TAPWML`** (bit 6 of `GPTMCTL`; `TBPWML`, bit 14, for Timer B) inverts the output: the pin is **low** from the reload and goes **high** at the match, staying high down to 0. The high time is then the distance from the match to 0, so
+
+$$
+\text{TAMATCHR} = D \times N
+$$
+
+and a bigger duty cycle is a bigger match value. With the same 1 kHz and 25% duty as above, `TAMATCHR = 12,500`: the high time in counts, written directly. This is the form the experiment uses, because a gamma table of high times can go straight into the match register.
+
+#### 0% and 100%: hand the pin to GPIO
+
+At the two ends the match would have to sit on 0 or on `TAILR`, and Figures 11-6 to 11-8 of the datasheet show that the output there depends on other bits (`TnPLO`, `TnMRSU`) and is easy to get wrong: a 1-clock glitch, or the match ignored. The clean way is to take the pin away from the timer. With its `AFSEL` bit cleared, the pin is plain GPIO again, and `DATA` holds it low (0%) or high (100%). For any duty in between, set `AFSEL` again and the timer drives it. The timer keeps running throughout, so the switch is instant. `DIR` must make the pin an output for this to work.
 
 #### The prescaler is a timer extension in PWM mode
 
@@ -189,7 +199,7 @@ Besides `TAEN` (bit 0), PWM mode uses:
 - **Bit 6 (TAPWML)**: PWM output level. 0 = as described above (high, then low at the match); 1 = inverted (low, then high at the match).
 - **Bit 14 (TBPWML)**: the same for Timer B.
 
-The activity leaves `TAPWML` at 0.
+The experiment sets both bits, so the match value is the high time.
 
 ### Routing the Timer to a Pin
 

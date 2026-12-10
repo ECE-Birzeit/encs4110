@@ -9,14 +9,15 @@
 #define PCTL_PF2_T1CCP0  (0x7 << 8)     // 7 selects T1CCP0
 
 #define CTL_TAEN         (1 << 0)       // CTL: Timer A enable
+#define CTL_TAPWML       (1 << 6)       // CTL: Timer A PWM output inverted
 #define CFG_16BIT        0x4            // CFG: split into two 16-bit timers
 #define TAMR_PWM         0x0A           // TAMR: TAAMS = 1 (PWM), TACMR = 0, TAMR = 2 (periodic)
 
 #define PERIOD           50000          // Counts per period: 50 MHz / 50,000 = 1 kHz
-#define START_LEVEL      1              // Starting brightness level: dark
+#define LEVEL_FULL       100            // Brightness levels run from 0 (off) to 100 (fully on)
+#define STEP_MS          10             // Time per level while fading
 
-volatile int32_t level = START_LEVEL;   // Brightness level now, 1 to 99
-volatile int32_t step  = 1;             // +1 getting brighter, -1 dimming
+volatile uint32_t ms = 0;               // Milliseconds since start, counted by SysTick
 
 // High time in counts for each brightness level 0-100: PERIOD * (level / 100)^GAMMA,
 // with GAMMA = 2.2, computed once on a PC. Recompute it if you change PERIOD.
@@ -34,21 +35,30 @@ const uint16_t gamma_table[101] = {
 	50000
 };
 
-// Show a brightness level from 1 to 99, as the eye sees it: the table turns it into a high time
-void pwm_set(int32_t percent)
+void SysTick_Handler(void)              // Every 1 ms
 {
-	if (percent < 1)  percent = 1;
-	if (percent > 99) percent = 99;
-	TIMER1->TAMATCHR = (PERIOD - 1) - gamma_table[percent];
+	ms++;
 }
 
-// Every 10 ms: one level brighter or dimmer, about 2 s per breath
-void SysTick_Handler(void)
+void delay_ms(uint32_t n)               // Wait n milliseconds
 {
-	level += step;
-	if (level >= 99) step = -1;
-	if (level <= 1)  step = +1;
-	pwm_set(level);
+	uint32_t start = ms;
+	while (ms - start < n);
+}
+
+// Set the blue LED to a brightness level from 0 (off) to LEVEL_FULL (fully on)
+void pwm_set(uint32_t level)
+{
+	if (level == 0) {                               // Off: take PF2 from the timer, hold it low
+		GPIOF->DATA  &= ~BLUE_LED;
+		GPIOF->AFSEL &= ~BLUE_LED;
+	} else if (level >= LEVEL_FULL) {               // Fully on: take PF2 from the timer, hold it high
+		GPIOF->DATA  |= BLUE_LED;
+		GPIOF->AFSEL &= ~BLUE_LED;
+	} else {                                        // In between: inverted PWM, high for TAMATCHR counts
+		TIMER1->TAMATCHR = gamma_table[level];
+		GPIOF->AFSEL |= BLUE_LED;                   // Give PF2 (back) to the timer
+	}
 }
 
 int main(void)
@@ -58,21 +68,30 @@ int main(void)
 	while ((SYSCTL->PRGPIO  & RCGC_GPIOF)  == 0);   // Wait until both are ready
 	while ((SYSCTL->PRTIMER & RCGC_TIMER1) == 0);
 
-	GPIOF->AFSEL |= BLUE_LED;                       // PF2 driven by a peripheral...
-	GPIOF->PCTL   = (GPIOF->PCTL & ~PCTL_PF2_MASK) | PCTL_PF2_T1CCP0;   // ...Timer1A
-	GPIOF->DEN   |= BLUE_LED;                       // Digital pin
+	GPIOF->PCTL = (GPIOF->PCTL & ~PCTL_PF2_MASK) | PCTL_PF2_T1CCP0;
+	GPIOF->DIR |= BLUE_LED;                         // Output, for when pwm_set() drives it as a GPIO
+	GPIOF->DEN |= BLUE_LED;                         // Digital pin; AFSEL is left to pwm_set()
 
-	TIMER1->CTL      &= ~CTL_TAEN;                  // Stop Timer1A while configuring
-	TIMER1->CFG       = CFG_16BIT;
-	TIMER1->TAMR      = TAMR_PWM;
-	TIMER1->TAPR      = 0;                          // No extension: the period fits in 16 bits
-	TIMER1->TAILR     = PERIOD - 1;
-	pwm_set(level);                                 // Starting brightness
-	TIMER1->CTL      |= CTL_TAEN;                   // Start; the pin toggles by itself
+	TIMER1->CTL  &= ~CTL_TAEN;                      // Stop Timer1A while configuring
+	TIMER1->CFG   = CFG_16BIT;
+	TIMER1->TAMR  = TAMR_PWM;
+	TIMER1->CTL  |= CTL_TAPWML;                     // Inverted: high from the match
+	TIMER1->TAPR  = 0;                              // No prescaler: the period fits in 16 bits
+	TIMER1->TAILR = PERIOD - 1;
+	pwm_set(0);                                     // Start off
+	TIMER1->CTL  |= CTL_TAEN;                       // Start; the pin toggles by itself
 
-	SysTick_Config(SystemCoreClock / 100);          // SysTick interrupt every 10 ms
+	SysTick_Config(SystemCoreClock / 1000);         // SysTick interrupt every 1 ms, for delay_ms()
 
-	while (1)                                       // The timer makes the signal, SysTick changes it
+	while (1)                                       // Fade up, then down: about 2 s per breath
 	{
+		for (uint32_t level = 0; level < LEVEL_FULL; level++) {
+			pwm_set(level);
+			delay_ms(STEP_MS);
+		}
+		for (uint32_t level = LEVEL_FULL; level > 0; level--) {
+			pwm_set(level);
+			delay_ms(STEP_MS);
+		}
 	}
 }
