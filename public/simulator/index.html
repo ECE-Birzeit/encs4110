@@ -1,9 +1,8 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TM4C Lab: Circuit Simulator</title>
-<script>try{var th=localStorage.getItem('tm4c-theme');if(th==='dark'||th==='light')document.documentElement.setAttribute('data-theme',th);}catch(e){}</script>
+<script>try{var th=localStorage.getItem('tm4c-theme'),q=/[?&]theme=(dark|light)/.exec(location.search);if(q)th=q[1];if(th==='dark'||th==='light')document.documentElement.setAttribute('data-theme',th);}catch(e){}</script>
 <style>
 :root{--bg:#e6eef6;--grid:#d3dfeb;--grid2:#c3d2e1;--panel:#ffffff;--ink:#1d2733;--muted:#64748b;--line:#d9e1ea;--brand:#1b72e8;--go:#1f9d63;--stop:#d64545;--sel:#e8590c;--pin:#d9b44a;--board:#c3202a;--boardInk:#fff5f3;--bb:#ece6d4;--bbch:#d6cdb2;--bbh:#5b594c;--bbr:#d64545;--bbb:#3e63dd;--bbink:#8a8670;--code:#f6f8fb;--kw:#a626a4;--num:#b76b01;--cm:#8a94a3;--pp:#0b7285;--reg:#1b72e8;--warn:#b7791f;--err:#c92a2a;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -17,7 +16,7 @@ header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(
 .tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.sp{flex:1}
 button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
 button:hover{border-color:var(--brand)}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
-#run{background:var(--go);border-color:var(--go);color:#fff;font-weight:650;padding:6px 14px}#run.on{background:var(--stop);border-color:var(--stop)}
+#run svg,.logo i svg{display:inline-block;background:none}#run svg{width:12px;height:12px}.logo i svg{width:16px;height:16px}#run{background:var(--go);border-color:var(--go);color:#fff;font-weight:650;padding:6px 14px}#run.on{background:var(--stop);border-color:var(--stop)}
 #wc{display:flex;gap:4px;align-items:center;padding:0 6px;border-left:1px solid var(--line)}#wc[hidden]{display:none}#rvw{display:flex;gap:6px;align-items:center;padding:0 6px;border-left:1px solid var(--line)}#rvw[hidden]{display:none}#pw{display:flex;gap:6px;align-items:center;padding:0 6px;border-left:1px solid var(--line)}#pw[hidden]{display:none}#pw b{font-size:12px;color:var(--muted);font-weight:500}#pr{width:76px}#pv{font:600 12px ui-monospace,Menlo,Consolas,monospace;color:var(--muted);min-width:112px}#rvw b{font-size:12px;color:var(--muted);font-weight:500}#wc b{font-size:12px;color:var(--muted);font-weight:500;margin-right:2px}
 #wc button{width:20px;height:20px;border-radius:50%;padding:0;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
 .chip{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 10px}#clock{font:600 13px ui-monospace,Menlo,Consolas,monospace;color:var(--muted);min-width:64px;text-align:right}
@@ -44,12 +43,12 @@ svg{width:100%;height:100%;display:block;touch-action:none;background:var(--bg)}
 @media (max-width:820px){#vs{display:none}main{flex-direction:column}#wrap{min-height:55vh}#side{width:auto;min-width:0;border-left:0;border-top:1px solid var(--line);max-height:50vh}#msg{left:12px;top:auto;bottom:12px}#pal{flex-direction:row;width:auto;right:10px;overflow:auto}#pal h2{display:none}#pal svg{width:34px;height:26px}}
 </style></head><body>
 <header>
-<div class="logo"><i>&#9889;</i>TM4C Lab</div><input id="title" value="Untitled circuit" aria-label="Project name">
+<div class="logo"><i><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></i>TM4C Lab</div><input id="title" value="Untitled circuit" aria-label="Project name">
 <div class="tools"><button id="rot" title="Rotate (R)">Rotate</button><button id="del" title="Delete">Delete</button>
 <span id="wc" hidden><b>Wire</b></span><span id="rvw" hidden><b>Value</b><select id="rv" aria-label="Resistor value"></select></span><span id="pw" hidden><b>Knob</b><input type="range" id="pr" min="0" max="100" value="50" aria-label="Potentiometer position"><span id="pv"></span></span>
 <button id="zo" aria-label="Zoom out">&minus;</button><button id="zi" aria-label="Zoom in">+</button><button id="zr">Fit</button></div>
 <span class="sp"></span><button id="theme" aria-label="Switch between light and dark mode" title="Switch between light and dark mode"></button><span class="chip" id="cpu" hidden></span><span class="chip" id="mode" title="The Run button executes a small C subset in JavaScript. It is not compiled ARM firmware.">Limited mode</span><span id="clock">0.000 s</span>
-<button id="run">&#9654; Start Simulation</button>
+<button id="run"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true" style="vertical-align:-1px;margin-right:6px"><path d="M6 4l14 8-14 8z"/></svg>Start Simulation</button>
 </header>
 <main>
 <div id="wrap">
@@ -1517,7 +1516,7 @@ window.addEventListener('keydown',function(e){var tg=e.target.tagName;if(tg==='T
  else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();del();}
  else if(e.key==='r'||e.key==='R')rot();});
 /* run */
-function setRun(on){running=on;var b=$('#run');b.textContent=on?'\u25A0 Stop Simulation':'\u25B6 Start Simulation';b.className=on?'on':'';}
+function setRun(on){running=on;var b=$('#run');b.innerHTML=on?'<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true" style="vertical-align:-1px;margin-right:6px"><rect x="5" y="5" width="14" height="14" rx="1"/></svg>Stop Simulation':'<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true" style="vertical-align:-1px;margin-right:6px"><path d="M6 4l14 8-14 8z"/></svg>Start Simulation';b.className=on?'on':'';}
 function stopSim(){lcdCtl=null;armSys=null;burnt={};$('#cpu').hidden=true;if(runner)runner.stop();runner=null;dev=null;lastEval=null;pressed={};sw={};dirty=true;setRun(false);render();renderWatch();}
 function startArm(){var fw=cur.fw,bin=Uint8Array.from(atob(fw.bin),function(c){return c.charCodeAt(0);}),hz=+$('#hz').value,sys;pend=null;pendPts=[];
  try{sys=Tm4c.create(bin,env,hz);}catch(e){log('Cannot start: '+(e.msg||e.message),'err');return;}
@@ -1571,7 +1570,8 @@ $('#auto').onclick=autoPot;$('#rebuild').onclick=function(){if(running)stopSim()
  var sw=+load('tm4c-sw'),ch=+load('tm4c-ch');if(sw)setW(sw,false);if(ch)setH(ch,false);
  if(window.ResizeObserver)new ResizeObserver(syncScroll).observe($('.ed'));window.addEventListener('resize',syncScroll);})();
 function curTheme(){var t=document.documentElement.getAttribute('data-theme');if(t==='dark'||t==='light')return t;return window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}
-function paintTheme(){var d=curTheme()==='dark';$('#theme').textContent=d?'\u2600 Light mode':'\u263E Dark mode';}
+function paintTheme(){var d=curTheme()==='dark';$('#theme').textContent=d?'Light mode':'Dark mode';}
+window.addEventListener('message',function(e){var d=e.data;if(e.origin===location.origin&&d&&d.tm4cTheme&&(d.tm4cTheme==='dark'||d.tm4cTheme==='light')){document.documentElement.setAttribute('data-theme',d.tm4cTheme);paintTheme();}});
 $('#theme').onclick=function(){var n=curTheme()==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',n);try{localStorage.setItem('tm4c-theme',n);}catch(e){}paintTheme();};
 paintTheme();
 setInterval(function(){if(runner){$('#clock').textContent=(runner.time()/1e6).toFixed(3)+' s';if(runner.pc){$('#cpu').hidden=false;$('#cpu').textContent='PC 0x'+(runner.pc()>>>0).toString(16).toUpperCase().padStart(8,'0')+(runner.isr&&runner.isr()?' \u00B7 '+runner.isr():'');}}},100);
@@ -1579,5 +1579,3 @@ setFiles({'main.c':EX.blink});paintEditor();Model.addComp(S,'bb',240,500);builtS
 window.__sim={S:S,Model:Model,Sim:Sim,state:function(){return {running:running,rgb:lastEval&&lastEval.rgb,leds:lastEval&&lastEval.leds,console:con.textContent,dev:dev};},ev:ev,setSrc:function(t){src.value=t;files[active]=t;paintEditor();}};
 })();
 </script></body></html>
-
-</body></html>
