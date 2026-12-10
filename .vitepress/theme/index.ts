@@ -16,6 +16,9 @@ import RegisterCard from './components/RegisterCard.vue'
 import SiteFooter from './components/SiteFooter.vue'
 import PageIndex from './components/PageIndex.vue'
 import HomeSections from './components/HomeSections.vue'
+import HomeNews from './components/HomeNews.vue'
+import AnnouncementBar from './components/AnnouncementBar.vue'
+import NewsList from './components/NewsList.vue'
 import { useCodeTabSync } from './codeTabs'
 import { useAnalytics } from './analytics'
 import { data as pages } from './pages.data'
@@ -56,7 +59,8 @@ export default {
   Layout() {
     return h(DefaultTheme.Layout, null, {
       'home-hero-actions-after': () => h(ContinueReading, { lab: 'encs4110', mode: 'card' }),
-      'home-features-after': () => h(HomeSections, { items: sections }),
+      'home-features-after': () => [h(HomeNews), h(HomeSections, { items: sections })],
+      'layout-top': () => h(AnnouncementBar),
       'doc-before': () => h(JumpToProcedure),
       'layout-bottom': () => [h(RegisterSW), h(ContinueReading, { lab: 'encs4110', mode: 'track' }), h(PinoutPanel, { boards: [{ key: 'launchpad', label: 'LaunchPad' }], width: 2200 }), h(RegisterCard), h(SiteFooter, footer)],
     })
@@ -71,5 +75,6 @@ export default {
     app.component('Checklist', Checklist)
     app.component('PrelabQuiz', PrelabQuiz)
     app.component('PageIndex', PageIndex)
+    app.component('NewsList', NewsList)
   },
 }
