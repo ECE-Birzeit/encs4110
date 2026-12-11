@@ -291,12 +291,12 @@ In the handler: `temp = adc_value * 330.0f / 4096 - 50;`
 
 ### Lab work 2: Two Channels on One ADC
 
-Read two analog inputs, **AIN0 (PE3)** and **AIN1 (PE2)**, with **ADC0 only**, and compare them. Wire a second potentiometer like the first, with its wiper on **PE2** (J3 pin 8). (The TMP36 from Lab work 1 on PE3 and one potentiometer on PE2 works too.)
+Read two analog inputs, **AIN0 (PE3)** and **AIN1 (PE2)**, and compare them. Wire a second potentiometer like the first, with its wiper on **PE2** (J3 pin 8). (The TMP36 from Lab work 1 on PE3 and one potentiometer on PE2 works too.)
 
-There are two ways to read two channels with one ADC. **Choose either:**
+There are two ways to read two channels. **Choose either:**
 
-- **Option A: two sample sequencers.** Sequencer 3 samples AIN0 and sequencer 2 samples AIN1. Each has its own interrupt and its own handler (`ADC0SS3_Handler`, `ADC0SS2_Handler`).
-- **Option B: one sequencer, two steps.** Sequencer 2 samples AIN0, then AIN1, in one sequence. It interrupts once, after the second sample, and the handler reads its FIFO twice: AIN0 first, then AIN1.
+- **Option A: two ADC modules.** The TM4C123 has two ADCs. **ADC0** samples AIN0 and **ADC1** samples AIN1, each with its sequencer 3 and its own interrupt handler (`ADC0SS3_Handler`, `ADC1SS3_Handler`). The two modules convert at the same time.
+- **Option B: one module, one sequencer that reads both.** In ADC0, use a sequencer that holds more than one sample, **SS0, SS1 or SS2**, and give it two steps: AIN0, then AIN1. It interrupts once, after the second sample, and the handler reads its FIFO twice. (SS3 can't do this: it holds only one sample.)
 
 **Requirements:**
 - Both inputs are sampled continuously (trigger: always), and each result goes in its own variable, `ain0` and `ain1`.
@@ -304,23 +304,24 @@ There are two ways to read two channels with one ADC. **Choose either:**
 - The LEDs show which input is higher: **green** if `ain0` is higher, **red** if `ain1` is higher, and **yellow** (red and green) when they are within 50 of each other.
 - Add `ain0` and `ain1` to the Watch window, and turn each knob to check.
 
-::: details Hint: Option A, two sequencers
+::: details Hint: Option A, ADC0 and ADC1
+Set up ADC1 exactly like ADC0 in Example 2, with its own clock bit and its own channel:
 ```c
-ADC0->ACTSS &= ~((1 << 3) | (1 << 2));          // Sequencers 3 and 2 off while configuring
-ADC0->EMUX  |= 0xFF00;                          // SS3 (bits 15:12) and SS2 (bits 11:8): always
-ADC0->SSMUX3 = 0;                               // SS3: AIN0
-ADC0->SSCTL3 = (1 << 1) | (1 << 2);             // END0, IE0
-ADC0->SSMUX2 = 1;                               // SS2: AIN1, as its only step
-ADC0->SSCTL2 = (1 << 1) | (1 << 2);             // END0, IE0
-ADC0->IM    |= (1 << 3) | (1 << 2);             // Both interrupts...
-NVIC_EnableIRQ(ADC0SS3_IRQn);                   // ...interrupt 17
-NVIC_EnableIRQ(ADC0SS2_IRQn);                   // ...and interrupt 16
-ADC0->ACTSS |= (1 << 3) | (1 << 2);
+SYSCTL->RCGCADC |= (1 << 0) | (1 << 1);         // Clocks to ADC0 and ADC1
+while ((SYSCTL->PRADC & 0x3) != 0x3);           // Wait until both are ready
+
+ADC0->SSMUX3 = 0;                               // ADC0, SS3: AIN0 (PE3)
+ADC1->SSMUX3 = 1;                               // ADC1, SS3: AIN1 (PE2)
+// EMUX, SSCTL3, IM and ACTSS: the same lines as Example 2, once for ADC0 and once for ADC1
+
+NVIC_EnableIRQ(ADC0SS3_IRQn);                   // Interrupt 17
+NVIC_EnableIRQ(ADC1SS3_IRQn);                   // Interrupt 51
 ```
-`ADC0SS2_Handler` reads `SSFIFO2` and clears with `ISC = (1 << 2)`; `ADC0SS3_Handler` does the same with `SSFIFO3` and bit 3.
+`ADC0SS3_Handler` reads `ADC0->SSFIFO3` into `ain0` and clears `ADC0->ISC`; `ADC1SS3_Handler` does the same with `ADC1` into `ain1`.
 :::
 
 ::: details Hint: Option B, one sequencer with two steps
+With SS2:
 ```c
 ADC0->ACTSS &= ~(1 << 2);                       // Sequencer 2 off while configuring
 ADC0->EMUX  |= 0x0F00;                          // SS2 trigger (bits 11:8): always
@@ -337,6 +338,15 @@ ain1 = ADC0->SSFIFO2 & 0xFFF;                   // Step 1
 ADC0->ISC = (1 << 2);
 ```
 Each step has its own 4 bits in `SSMUX2` and in `SSCTL2`: step 0 uses bits 3:0, step 1 bits 7:4. Only the **last** step gets `END` and `IE`.
+
+SS1 and SS0 work the same way with their own registers and bit: `SSMUX1`/`SSCTL1`/`SSFIFO1`, `EMUX` bits 7:4, bit 1 in `ACTSS`, `IM` and `ISC`, `ADC0SS1_IRQn` (15); or `SSMUX0`/`SSCTL0`/`SSFIFO0`, `EMUX` bits 3:0, bit 0, `ADC0SS0_IRQn` (14).
+
+| Sequencer | Samples it can hold |
+| --- | --- |
+| SS0 | 8 |
+| SS1 | 4 |
+| SS2 | 4 |
+| SS3 | 1 |
 :::
 
 <Checklist id="labwork" title="Lab work checklist">
@@ -344,7 +354,7 @@ Each step has its own 4 bits in `SSMUX2` and in `SSCTL2`: step 0 uses bits 3:0, 
 - Lab work 1: is the TMP36 wired with +Vs on 3.3 V, and does it stay cool?
 - Is the ADC triggered by Timer0A once a second, with no software start?
 - Does `temp` come out near room temperature, and rise when you hold the sensor?
-- Lab work 2: which option did you choose, and can you say how the other one would differ?
+- Lab work 2: did you use two ADC modules or one sequencer with two steps, and can you say how the other way would differ?
 - Do `ain0` and `ain1` follow their own knobs, and do the LEDs show which is higher?
 
 </Checklist>
