@@ -6,6 +6,7 @@
   exp8/lcd-wiring.svg     the 16x2 LCD: 5 V and GND rails, the contrast potentiometer, and every
                           signal straight up to its LaunchPad pin (header locations: setup/pinout)
   exp9/pot-wiring.svg     the potentiometer on AIN0 (PE3), between 3.3 V and GND
+  exp9/tmp36-wiring.svg   the TMP36 (TO-92, flat side facing you): +Vs to 3.3 V, Vout to PE3, GND to GND
 
 Run from the repo root:  python3 scripts/draw-figures.py"""
 from html import escape
@@ -174,6 +175,35 @@ def pot_wiring(path):
     s.save(path)
 
 
+# ------------------------------------------------------------------ Experiment 9: TMP36 on AIN0
+def tmp36_wiring(path):
+    s = Svg(820, 470, 'The TMP36 temperature sensor seen from its flat side, legs down. Pin 1 on the left, +Vs, goes to 3.3 V on J1 pin 1; '
+                      'pin 2 in the middle, Vout, goes to PE3, which is AIN0, on J3 pin 9; pin 3 on the right goes to GND on J3 pin 2.')
+    cx, top = 410, 40
+    legs = (cx - 26, cx, cx + 26)
+    # TO-92 body, flat side towards you: a rounded top, a flat bottom
+    s.add(f"<path d='M{cx - 46},{top + 110} L{cx - 46},{top + 40} A46,40 0 0 1 {cx + 46},{top + 40} L{cx + 46},{top + 110} Z' fill='#2d333b'/>")
+    s.text(cx, top + 62, 'TMP36', 14, '#ffffff', weight='700', mono=True)
+    s.text(cx, top + 86, 'flat side', 10.5, '#c9d1d9')
+    s.text(cx, top + 100, 'facing you', 10.5, '#c9d1d9')
+    bx0, by0, bx1, by1 = 80, 330, 740, 440
+    s.rect(bx0, by0, bx1 - bx0, by1 - by0, '#f4d6d6', '#c99a9a', r=12)
+    s.text(bx1 - 20, by1 - 22, 'LaunchPad', 15, INK, anchor='end', weight='700')
+    pads = [(180, '3.3V', 'J1.1', WIRE['p33'], '1  +Vs'), (410, 'PE3 (AIN0)', 'J3.9', WIRE['pot'], '2  Vout'), (640, 'GND', 'J3.2', WIRE['gnd'], '3  GND')]
+    for (px, name, where, color, leg_name), lx in zip(pads, legs):
+        s.rect(lx - 3, top + 110, 6, 70, '#9aa4ae', r=1)
+        y_bend = 250 if lx != cx else None
+        pts = [(lx, top + 180)] + ([(lx, y_bend), (px, y_bend)] if y_bend else []) + [(px, by0 - 6)]
+        s.line(pts, color)
+        s.rect(px - 6, by0 - 6, 12, 12, '#d9a400', r=2)
+        s.text(px, by0 + 22, name, 13, INK, weight='700', mono=True)
+        s.text(px, by0 + 40, where, 11.5, DIM, mono=True)
+        s.text(lx + (-12 if lx < cx else 12), top + 250 if lx == cx else top + 160,
+               leg_name, 11.5, DIM, anchor='end' if lx < cx else 'start', weight='700', mono=True)
+    s.text(410, 462, 'Use 3.3V, not VBUS: PE3 must never see more than 3.3 V. Swapping +Vs and GND makes the sensor hot.', 12.5, DIM)
+    s.save(path)
+
+
 # ------------------------------------------------------------------ state diagrams (Experiments 6 and 7)
 SW1C, SW2C, TIMC = '#c2410c', '#7c3aed', '#0f766e'   # an arrow colour per kind of event
 
@@ -283,3 +313,4 @@ if __name__ == '__main__':   # Importable: scripts/draw-training.py reuses the h
     reaction_game('public/images/exp7/reaction-game.svg')
     lcd_wiring('public/images/exp8/lcd-wiring.svg')
     pot_wiring('public/images/exp9/pot-wiring.svg')
+    tmp36_wiring('public/images/exp9/tmp36-wiring.svg')

@@ -223,3 +223,79 @@ Replace the `COM` port with the one assigned to your TM4C123G LaunchPad. You can
 - Can you say what you'd see if PuTTY and the board used different baud rates?
 
 </Checklist>
+
+## Lab work
+### Lab work 1: Keyboard-Controlled LEDs
+
+Control the RGB LED from the keyboard, and have the board report button presses back to PuTTY.
+
+**Requirements:**
+- Start from the echo example: keep `UART0_Init()` and the driver in `uart.c`.
+- In the main loop, read **one character** with `UART0_ReadChar()`:
+  - `r`, `g` or `b` toggles the red, green or blue LED, and the board replies with the new state, for example `Red ON` or `Red OFF`, followed by `"\r\n"`.
+  - Any other key gets the reply `Use r, g or b`.
+- SW1 (PF4) is interrupt-driven, as in [Experiment 6](./exp6-gpio-interrupts). Each press sends `SW1 pressed` to PuTTY from `GPIOF_Handler`.
+
+::: details Hint
+`UART0_ReadChar()` waits for a key, so the main loop can't check the button as well: that's why SW1 needs its interrupt. The main loop:
+```c
+char c = UART0_ReadChar();
+
+switch (c)
+{
+	case 'r':
+		GPIOF->DATA ^= (1 << 1);                        // Toggle red
+		UART0_WriteString((GPIOF->DATA & (1 << 1)) ? "Red ON\r\n" : "Red OFF\r\n");
+		break;
+	// 'g' (PF3) and 'b' (PF2) the same way
+	default:
+		UART0_WriteString("Use r, g or b\r\n");
+}
+```
+In `GPIOF_Handler`: clear the flag with `GPIOF->ICR = (1 << 4);`, then `UART0_WriteString("SW1 pressed\r\n");`.
+:::
+
+### Lab work 2: A Temperature Logger
+
+Turn the board into a logger that sends the temperature to PuTTY once a second, using the TMP36 from [Experiment 9, Lab work 1](./exp9-adc#lab-work-1-timer-triggered-temperature-with-the-tmp36) on AIN0 (PE3):
+
+```
+T = 24.6 C
+T = 24.7 C
+T = 24.7 C
+```
+
+**Requirements:**
+- Timer0A interrupts once a second (32-bit periodic, `TAILR = 50000000 - 1`).
+- Each second, read the TMP36 with the ADC (polling in the timer handler is fine) and send one line: `T = 24.6 C`, with one decimal place, followed by `"\r\n"`.
+- Print the decimal **without `float`**: work in tenths of a degree, as in the [Printing Numbers](/notes/printing-numbers#decimals-without-float) Lab Note.
+- SW1 pauses and resumes the logging; send `Paused` or `Logging` when it changes.
+
+::: details Hint: tenths of a degree
+$T = 330 \times \text{ADCCODE} / 4096 - 50$, so ten times that is
+
+$$
+10\,T = \frac{3300 \times \text{ADCCODE}}{4096} - 500
+$$
+
+```c
+#include <stdio.h>
+
+char line[20];
+int t10 = (int)(adc_value * 3300 / 4096) - 500;    // 246 means 24.6 C
+snprintf(line, sizeof line, "T = %d.%d C\r\n", t10 / 10, t10 % 10);
+UART0_WriteString(line);
+```
+`t10 / 10` is the whole degrees and `t10 % 10` the tenth. (Below 0 °C this needs a sign check, which a lab bench won't reach.)
+:::
+
+<Checklist id="labwork" title="Lab work checklist">
+
+- Lab work 1: do `r`, `g` and `b` each toggle their LED, with a reply that matches the LED?
+- Does any other key get `Use r, g or b`?
+- Does each SW1 press print `SW1 pressed`, even while the board is waiting for a key?
+- Lab work 2: does a new `T = ...` line arrive every second, near room temperature?
+- Is the decimal printed with whole numbers only, no `float` or `%f`?
+- Does SW1 pause and resume the logging?
+
+</Checklist>

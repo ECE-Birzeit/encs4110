@@ -39,6 +39,11 @@ The short version of the theory. The full background, with every register and it
 $$
 \text{TEMP} = 147.5 - \frac{75 \times 3.3 \times \text{ADCCODE}}{4096}\ ^\circ\text{C}
 $$
+- **TMP36 (an external sensor on a pin):** its output is 0.5 V at 0 °C and rises 10 mV per °C, so
+
+$$
+T = \frac{V_{\text{out}} - 0.5}{0.01} = \frac{330 \times \text{ADCCODE}}{4096} - 50\ ^\circ\text{C}
+$$
 :::
 
 **Lab Notes for this experiment:** [Noisy ADC readings](/notes/adc-noise), [Printing numbers](/notes/printing-numbers), [Timer maths](/notes/timer-maths).
@@ -240,17 +245,106 @@ It runs after every conversion. `& 0xFFF` keeps the 12-bit result, the datasheet
 </Checklist>
 
 ## Lab work
-### Lab work 1: Timer-Based Temperature Measurement
-Modify Example 2 so that the ADC sampling is triggered by a timer every second, instead of using continuous sampling mode. Connect an analog temperature sensor (e.g., TMP36) to an ADC input channel (such as AIN0 on PE3). Configure the ADC to read the sensor voltage on each timer trigger and calculate the corresponding temperature. Monitor the temperature values in real time by adding the variable `temp` to the Watch window in the debugger.
+### Lab work 1: Timer-Triggered Temperature with the TMP36
 
-### Lab work 2: Comparing Two ADC Channels Using Dual Modules
-Extend Example 2 to read two different analog inputs using separate ADC modules: use the **ADC0 module** to sample AIN0 (PE3) and the **ADC1 module** to sample AIN1 (PE2), both with sample sequencer 3 (SS3). Configure both ADC modules to use interrupts so that each conversion triggers its respective ISR. In the interrupt handlers, compare the two ADC values and use the result to control LEDs on GPIOF: for example, turn on the green LED if ADC0's value is higher, or turn on the red LED if ADC1's value is higher. This demonstrates simultaneous sampling using both ADC modules. Display both ADC values in the debugger Watch window to observe the comparison in real time.
+Measure the room temperature with an external **TMP36** sensor on AIN0 (PE3), once a second. Instead of starting each conversion in software or sampling continuously, let **Timer0A start the ADC by itself**: the ADC can take its trigger straight from a timer.
+
+**Wiring.** The TMP36 has three legs. Hold it with the flat side facing you and the legs down: the left leg is **+Vs**, the middle one **Vout**, the right one **GND**.
+
+![The TMP36 temperature sensor seen from its flat side, legs down. Pin 1 on the left, +Vs, goes to 3.3 V on J1 pin 1; pin 2 in the middle, Vout, goes to PE3, which is AIN0, on J3 pin 9; pin 3 on the right goes to GND on J3 pin 2.](/images/exp9/tmp36-wiring.svg)
+
+If the sensor gets hot to the touch, +Vs and GND are swapped: unplug it at once and turn it round.
+
+**The equation.** The TMP36 gives 0.5 V at 0 °C and 10 mV more for every degree:
+
+$$
+V_{\text{out}} = 0.5 + 0.01\,T \qquad\Longrightarrow\qquad T = \frac{V_{\text{out}} - 0.5}{0.01} = 100\,V_{\text{out}} - 50
+$$
+
+The ADC gives $V_{\text{out}} = \text{ADCCODE} \times 3.3 / 4096$, so
+
+$$
+T = \frac{330 \times \text{ADCCODE}}{4096} - 50\ ^\circ\text{C}
+$$
+
+At 25 °C the sensor gives 0.75 V, which reads about 931.
+
+**Requirements:**
+- Start from Example 2, but read AIN0 (PE3) instead of the internal sensor: set up PE3 as in Example 1, `SSMUX3 = 0`, and don't set `TS0` in `SSCTL3`.
+- Timer0A runs in 32-bit periodic mode with a 1 s period, and **triggers the ADC**: `EMUX` field for sequencer 3 = `0x5` (timer), and `TAOTE` (bit 5) set in `TIMER0->CTL`.
+- The ADC interrupt handler reads the result, converts it to °C with the equation above, and stores it in `temp`.
+- Add `temp` to the Watch window. Hold the sensor between your fingers: it should rise by a few degrees.
+
+::: details Hint: the new register settings
+```c
+ADC0->EMUX = (ADC0->EMUX & ~0xF000) | 0x5000;   // Sequencer 3 trigger (bits 15:12) = 0x5: timer
+ADC0->SSMUX3 = 0;                               // AIN0 (PE3)
+ADC0->SSCTL3 = (1 << 1) | (1 << 2);             // END0, IE0: no TS0, so the pin is read
+
+TIMER0->TAILR = 50000000 - 1;                   // 1 s at 50 MHz
+TIMER0->CTL  |= (1 << 5) | (1 << 0);            // TAOTE: trigger the ADC; TAEN: start
+```
+The timer needs no interrupt of its own: each time-out starts one conversion, and the ADC's interrupt tells you it's done.
+
+In the handler: `temp = adc_value * 330.0f / 4096 - 50;`
+:::
+
+### Lab work 2: Two Channels on One ADC
+
+Read two analog inputs, **AIN0 (PE3)** and **AIN1 (PE2)**, with **ADC0 only**, and compare them. Wire a second potentiometer like the first, with its wiper on **PE2** (J3 pin 8). (The TMP36 from Lab work 1 on PE3 and one potentiometer on PE2 works too.)
+
+There are two ways to read two channels with one ADC. **Choose either:**
+
+- **Option A: two sample sequencers.** Sequencer 3 samples AIN0 and sequencer 2 samples AIN1. Each has its own interrupt and its own handler (`ADC0SS3_Handler`, `ADC0SS2_Handler`).
+- **Option B: one sequencer, two steps.** Sequencer 2 samples AIN0, then AIN1, in one sequence. It interrupts once, after the second sample, and the handler reads its FIFO twice: AIN0 first, then AIN1.
+
+**Requirements:**
+- Both inputs are sampled continuously (trigger: always), and each result goes in its own variable, `ain0` and `ain1`.
+- PE2 is set up as an analog input exactly like PE3.
+- The LEDs show which input is higher: **green** if `ain0` is higher, **red** if `ain1` is higher, and **yellow** (red and green) when they are within 50 of each other.
+- Add `ain0` and `ain1` to the Watch window, and turn each knob to check.
+
+::: details Hint: Option A, two sequencers
+```c
+ADC0->ACTSS &= ~((1 << 3) | (1 << 2));          // Sequencers 3 and 2 off while configuring
+ADC0->EMUX  |= 0xFF00;                          // SS3 (bits 15:12) and SS2 (bits 11:8): always
+ADC0->SSMUX3 = 0;                               // SS3: AIN0
+ADC0->SSCTL3 = (1 << 1) | (1 << 2);             // END0, IE0
+ADC0->SSMUX2 = 1;                               // SS2: AIN1, as its only step
+ADC0->SSCTL2 = (1 << 1) | (1 << 2);             // END0, IE0
+ADC0->IM    |= (1 << 3) | (1 << 2);             // Both interrupts...
+NVIC_EnableIRQ(ADC0SS3_IRQn);                   // ...interrupt 17
+NVIC_EnableIRQ(ADC0SS2_IRQn);                   // ...and interrupt 16
+ADC0->ACTSS |= (1 << 3) | (1 << 2);
+```
+`ADC0SS2_Handler` reads `SSFIFO2` and clears with `ISC = (1 << 2)`; `ADC0SS3_Handler` does the same with `SSFIFO3` and bit 3.
+:::
+
+::: details Hint: Option B, one sequencer with two steps
+```c
+ADC0->ACTSS &= ~(1 << 2);                       // Sequencer 2 off while configuring
+ADC0->EMUX  |= 0x0F00;                          // SS2 trigger (bits 11:8): always
+ADC0->SSMUX2 = (1 << 4) | 0;                    // Step 0 (bits 3:0): AIN0; step 1 (bits 7:4): AIN1
+ADC0->SSCTL2 = (1 << 5) | (1 << 6);             // END1, IE1: the sequence ends, and interrupts, after step 1
+ADC0->IM    |= (1 << 2);
+NVIC_EnableIRQ(ADC0SS2_IRQn);                   // Interrupt 16
+ADC0->ACTSS |= (1 << 2);
+```
+In `ADC0SS2_Handler`, the FIFO holds the samples in step order:
+```c
+ain0 = ADC0->SSFIFO2 & 0xFFF;                   // Step 0
+ain1 = ADC0->SSFIFO2 & 0xFFF;                   // Step 1
+ADC0->ISC = (1 << 2);
+```
+Each step has its own 4 bits in `SSMUX2` and in `SSCTL2`: step 0 uses bits 3:0, step 1 bits 7:4. Only the **last** step gets `END` and `IE`.
+:::
 
 <Checklist id="labwork" title="Lab work checklist">
 
-- Lab work 1: is the ADC triggered by a timer, once a second?
-- Does the sensor's temperature come out near room temperature?
-- Lab work 2: does ADC0 read PE3 and ADC1 read PE2, each through its own interrupt?
-- Did you compare the two readings in the Watch window?
+- Lab work 1: is the TMP36 wired with +Vs on 3.3 V, and does it stay cool?
+- Is the ADC triggered by Timer0A once a second, with no software start?
+- Does `temp` come out near room temperature, and rise when you hold the sensor?
+- Lab work 2: which option did you choose, and can you say how the other one would differ?
+- Do `ain0` and `ain1` follow their own knobs, and do the LEDs show which is higher?
 
 </Checklist>
