@@ -10,7 +10,7 @@ const props = defineProps<{ section: PageEntry['section'] }>()
 
 const ORDER: Record<string, string[]> = {
   notes: ['Programming Patterns', 'Peripherals', 'C Reference', 'Assembly', 'Lab Skills'],
-  training: ['Level 1', 'Level 2', 'Level 3', 'Challenge Projects'],
+  training: ['Assembly', 'Level 1', 'Level 2', 'Level 3', 'Challenge Projects'],
 }
 
 const list = computed(() => pages.filter((p) => p.section === props.section))

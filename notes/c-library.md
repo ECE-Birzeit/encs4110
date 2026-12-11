@@ -9,6 +9,8 @@ outline: deep
 
 # The C Standard Library
 
+Printable version: [PDF](/notes/encs4110_c-library.pdf), without the quiz.
+
 Keil ships the standard C library, so the functions you know from a PC program work on the Tiva too: include the header and call them. There is no screen and no files, so anything that prints, reads or opens (`printf`, `scanf`, `fopen`) has nowhere to go. Everything else works.
 
 | Header | Gives you | Use it for |
@@ -333,3 +335,44 @@ Every `rand()` call is a new number. `if (rand() % 2 == 0) ... else if (rand() %
 ::: details Comparing `float`s with `==`
 `0.1f + 0.2f == 0.3f` can be false: floats are rounded. Compare with a margin, `fabsf(a - b) < 0.001f`, or keep the value in whole units.
 :::
+
+## Check yourself
+
+<PrelabQuiz id="note-c-library" title="Five questions on the C library">
+
+1. What does `strcmp(a, b)` return when the two strings are equal?
+   - [ ] 1
+   - [x] 0
+   - [ ] −1
+   - [ ] The length of the string
+   > 0 means equal, so the test is `if (strcmp(a, b) == 0)`.
+
+2. `values` is a `uint32_t` array. After `memset(values, 1, sizeof values)`, what is each element?
+   - [ ] 1
+   - [x] `0x01010101`
+   - [ ] `0xFFFFFFFF`
+   - [ ] 0
+   > `memset` fills every **byte** with 1, and each element is four bytes.
+
+3. After `strtol(s, &end, 10)`, `end` equals `s`. What does that mean?
+   - [ ] The number was 0
+   - [ ] The number was too big
+   - [x] There was no number at the start of `s`
+   - [ ] The string was empty
+   > `end` points where reading stopped. If it didn't move, no digit was read.
+
+4. A dice program gives the same rolls after every reset. Why?
+   - [ ] `rand()` only works once
+   - [x] `srand` wasn't called with a value that changes from run to run
+   - [ ] `rand() % 6` is always the same
+   - [ ] The FPU is off
+   > The sequence starts from the seed. Seed it once from a timer at the moment of a button press.
+
+5. Why does `sinf(90)` not give 1?
+   - [ ] `sinf` only takes integers
+   - [x] The angle is in radians, not degrees
+   - [ ] It needs `sin`, not `sinf`
+   - [ ] 90 must be written `90.0`
+   > 90° is π/2 radians: `sinf(90 * M_PI / 180)`.
+
+</PrelabQuiz>

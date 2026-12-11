@@ -38,6 +38,8 @@ The short version of the theory. The full background, with the instruction table
   - `[R1, R2]`: address R1 + R2. `[R1, R2, LSL #2]` scales an index into a word offset.
 :::
 
+**Lab Notes for this experiment:** [Assembly cheat sheet](/notes/assembly), [Bit operations](/notes/bit-operations).
+
 ## Examples
 
 ::: info Setting up the project

@@ -35,6 +35,8 @@ The short version of the theory. The full background, with the stack figures, is
 - **Recursion:** a procedure that calls itself is a nested call. Every level pushes its own `LR`, plus any value it still needs after the inner call.
 :::
 
+**Lab Notes for this experiment:** [Assembly cheat sheet](/notes/assembly).
+
 ## Examples
 
 ::: info Setting up the project

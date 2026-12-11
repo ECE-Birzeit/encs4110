@@ -9,6 +9,8 @@ outline: deep
 
 # Assembly Cheat Sheet
 
+Printable version: [PDF](/notes/encs4110_assembly.pdf), without the quiz.
+
 Everything Experiments 1–4 use, in one place. Each instruction is shown with what it does in C-like terms. For the full story, see [Chapter 1 of the lab manual (PDF)](/manual/encs4110_manual.pdf#nameddest=chapter.1) and the [Cortex-M4 Generic User Guide](https://developer.arm.com/documentation/dui0553/latest/).
 
 ## Registers and flags
@@ -318,3 +320,44 @@ A nested `BL` overwrote LR because it wasn't pushed, or a `PUSH` and `POP` list 
 ::: details Reading RAM before writing it
 `SPACE` reserves RAM but doesn't fill it. In these projects it holds whatever was there at power-up, so write a `READWRITE` variable before you read it.
 :::
+
+## Check yourself
+
+<PrelabQuiz id="note-assembly" title="Five questions on assembly">
+
+1. `SUB R0, R0, #5` leaves R0 = 0. Does a `BEQ` right after it always branch?
+   - [ ] Yes, the result is 0
+   - [x] No: `SUB` doesn't change the flags, so `BEQ` tests whatever set them last
+   - [ ] No: `BEQ` needs a `CMP` with two registers
+   - [ ] Yes, but only in the simulator
+   > Only `SUBS` (with the S) sets Z. Use `SUBS`, or `CMP R0, #0`.
+
+2. R1 and R2 hold signed numbers. After `CMP R1, R2`, which branch jumps when R1 > R2?
+   - [x] `BGT`
+   - [ ] `BHI`
+   - [ ] `BCS`
+   - [ ] `BPL`
+   > `GT` compares as signed; `HI` treats the numbers as unsigned, so −1 would look bigger than everything.
+
+3. R0 holds the address of a word array and R1 an index `i`. Which instruction loads element `i`?
+   - [ ] `LDR R2, [R0, R1]`
+   - [x] `LDR R2, [R0, R1, LSL #2]`
+   - [ ] `LDRB R2, [R0, R1]`
+   - [ ] `LDR R2, [R1, R0, LSL #2]`
+   > Each word is 4 bytes, so the byte offset is `i × 4`: `LSL #2`.
+
+4. A function calls another with `BL`. What must it do first?
+   - [ ] Nothing: `BL` saves everything
+   - [ ] Clear R0–R3
+   - [x] Save LR (and any of R4–R11 it uses) with `PUSH`
+   - [ ] Move SP to a new address
+   > The inner `BL` overwrites LR. `PUSH {R4, LR}` at the start and `POP {R4, PC}` at the end restore it and return.
+
+5. Which registers may a function you call change without putting them back?
+   - [x] R0–R3 and R12
+   - [ ] R4–R11
+   - [ ] None of them
+   - [ ] All of them except SP
+   > That's the calling convention: R0–R3 and R12 are scratch, so keep anything you need across a call in R4–R11.
+
+</PrelabQuiz>

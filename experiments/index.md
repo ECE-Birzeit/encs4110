@@ -20,7 +20,7 @@ Three more experiments in the same shape: two examples and one bigger task. They
 
 ## Training Assignments
 
-Games and small projects that combine several experiments, at the level of the final exam: external LEDs, interrupt-driven buttons, timers and the ADC. The challenge projects go further and use most of Experiments 5–10 at once.
+Games and small projects that combine several experiments, at the level of the final exam: external LEDs, interrupt-driven buttons, timers and the ADC. The challenge projects go further and use most of Experiments 5–10 at once. The assembly assignments practise Part 1, Experiments 1–4, in the Keil simulator.
 
 <PageIndex section="training" />
 

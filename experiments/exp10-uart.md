@@ -42,6 +42,8 @@ $$
 - **Sending:** wait while `FR` bit 5 (TXFF, transmit FIFO full) is 1, then write `DR`. **Receiving:** wait while `FR` bit 4 (RXFE, receive FIFO empty) is 1, then read `DR`.
 :::
 
+**Lab Notes for this experiment:** [UART receive buffer](/notes/uart-receive), [The C standard library](/notes/c-library), [Printing numbers](/notes/printing-numbers).
+
 ### Pre-lab quiz
 
 Answer these before the lab. Everything you need is in the box above.

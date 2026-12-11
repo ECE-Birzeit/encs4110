@@ -35,6 +35,8 @@ The short version of the theory. The full background, with every register and it
 - **Bouncing:** one press makes several edges. Wait a few milliseconds after a press before accepting the next one.
 :::
 
+**Lab Notes for this experiment:** [Interrupts done right](/notes/interrupts), [Debouncing with SysTick](/notes/debouncing), [Long presses](/notes/long-press).
+
 ### Pre-lab quiz
 
 Answer these before the lab. Everything you need is in the box above.

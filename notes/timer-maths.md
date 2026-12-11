@@ -9,6 +9,8 @@ outline: deep
 
 # Timer Maths
 
+Printable version: [PDF](/notes/encs4110_timer-maths.pdf), without the quiz.
+
 Every timer value on this site comes from one fact: the system clock runs at **50 MHz**, so one clock tick is **20 ns** and one second is **50,000,000 ticks**. Keil's `system_TM4C123.c` sets that clock up before `main`; the variable `SystemCoreClock` holds it.
 
 ## The formula
@@ -147,3 +149,44 @@ A `for` loop "delay" depends on the compiler and its optimisation level, so it's
 ::: details 16-bit mode without a prescaler
 With `CFG = 0x4` and `TAPR = 0`, the longest period is 1.31 ms. Set `TAPR`, or use 32-bit mode.
 :::
+
+## Check yourself
+
+<PrelabQuiz id="note-timer-maths" title="Five questions on timer maths">
+
+1. An LED must blink at 2 Hz (on, off, on, off: two full blinks a second) by toggling in a 32-bit timer's handler. What goes in `TAILR`?
+   - [ ] 24,999,999
+   - [x] 12,499,999
+   - [ ] 12,500,000
+   - [ ] 6,249,999
+   > A 2 Hz blink has a 0.5 s period, so the LED toggles every 0.25 s: 12,500,000 ticks, minus 1.
+
+2. What is the longest period SysTick can give at 50 MHz?
+   - [ ] 1.31 ms
+   - [x] About 0.335 s
+   - [ ] About 1 s
+   - [ ] About 85.9 s
+   > SysTick is 24-bit: 16,777,216 ticks at 20 ns each is 0.335 s.
+
+3. Which 16-bit-mode values give exactly 0.1 s?
+   - [x] `TAPR` = 99, `TAILR` = 49,999
+   - [ ] `TAPR` = 100, `TAILR` = 50,000
+   - [ ] `TAPR` = 0, `TAILR` = 4,999,999
+   - [ ] `TAPR` = 49, `TAILR` = 99,999
+   > 0.1 s is 5,000,000 ticks = 100 × 50,000, so both registers hold their count minus 1. `TAILR` can't go above 65,535 in 16-bit mode.
+
+4. Why does the potentiometer-to-period formula cast to `uint64_t`?
+   - [ ] So the result can be negative
+   - [x] Because `raw * (T_MAX - T_MIN)` is bigger than 32 bits can hold
+   - [ ] Because `TAILR` is a 64-bit register
+   - [ ] To make the division round up
+   > 4095 × 45,000,000 is about 184 billion; a 32-bit product would wrap round and give a wrong period.
+
+5. What goes in `IBRD` for 9600 baud at 50 MHz?
+   - [ ] 27
+   - [ ] 5208
+   - [x] 325
+   - [ ] 33
+   > 50,000,000 / (16 × 9600) = 325.52: the whole part is `IBRD`, and 0.52 × 64 rounds to 33 for `FBRD`.
+
+</PrelabQuiz>

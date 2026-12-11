@@ -39,6 +39,8 @@ The short version of the theory. The full background, with the condition code ta
 - **While loop over a string:** `LDRB R2, [R0], #1` reads a character and moves the pointer on. Stop at the `0` byte. `0` and `'0'` (48) are different values.
 :::
 
+**Lab Notes for this experiment:** [Assembly cheat sheet](/notes/assembly).
+
 ## Examples
 
 ::: info Setting up the project

@@ -37,6 +37,8 @@ The short version of the theory. The full background, with every register and it
 - **Delays** in this experiment are a loop counting a register down to 0. 1,000,000 loops is about 60 ms at 50 MHz.
 :::
 
+**Lab Notes for this experiment:** [Bit operations](/notes/bit-operations), [Macros and hacks](/notes/macros-and-hacks), [Reading the datasheet](/notes/reading-the-datasheet), [Breadboard wiring](/notes/breadboard).
+
 ### Pre-lab quiz
 
 Answer these before the lab. Everything you need is in the box above.

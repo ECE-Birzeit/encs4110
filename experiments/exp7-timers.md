@@ -40,6 +40,8 @@ $$
 - **Interrupt numbers:** Timer0A is 19, Timer1A 21, Timer2A 23. For Timer1A: `NVIC->ISER[0] = (1 << 21)`, or `NVIC_EnableIRQ(TIMER1A_IRQn)`. The handler is `TIMER1A_Handler`, and it starts with `TIMER1->ICR = (1 << 0);`.
 :::
 
+**Lab Notes for this experiment:** [Timer maths](/notes/timer-maths), [Non-blocking timing](/notes/non-blocking-timing), [State machines](/notes/state-machines).
+
 ### Pre-lab quiz
 
 Answer these before the lab. Everything you need is in the box above.

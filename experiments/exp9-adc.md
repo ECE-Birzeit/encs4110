@@ -41,6 +41,8 @@ $$
 $$
 :::
 
+**Lab Notes for this experiment:** [Noisy ADC readings](/notes/adc-noise), [Printing numbers](/notes/printing-numbers), [Timer maths](/notes/timer-maths).
+
 ### Pre-lab quiz
 
 Answer these before the lab. Everything you need is in the box above.

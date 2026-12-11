@@ -9,6 +9,8 @@ outline: deep
 
 # Bit Operations Cheat Sheet
 
+Printable version: [PDF](/notes/encs4110_bit-operations.pdf).
+
 Every peripheral is set up by changing particular bits of particular registers, and leaving the others alone. These are the patterns, with `GPIOF->DATA` and PF1 (bit 1) as the example.
 
 ## One bit

@@ -12,6 +12,10 @@
   morse-timing.svg    Morse timing: HI A on the LED, with dots, dashes and the three gaps in units
   morse-keying.svg    reading SW1: press lengths against 2 units, gaps against 3 and 7
   battleship.svg      a Battleship game in PuTTY, and what the LEDs and buttons do
+  asm-bits.svg        Bit Counter: one word's 1 bits counted, and the COUNTS and PARITY results
+  asm-sort.svg        Sorting: bubble-sort passes on a small array, swapped pairs marked
+  asm-palindrome.svg  Palindrome: two pointers moving inward, skipping spaces, comparing letters
+  asm-bases.svg       Number bases: dividing 2026 by 16, remainders pushed, then popped as "7EA"
 
 Run from the repo root:  python3 scripts/draw-training.py
 Header pins from scripts/draw-pinout.py (TI SPMU296): PD0-PD3 = J3.3-J3.6, PC4-PC7 = J4.4-J4.7,
@@ -515,6 +519,152 @@ def battleship():
     s.text(bx, 428, 'The knob: 10 to 15 shots, read when SW1 starts a game', 12.5, ADCC, anchor='start', weight='700')
     save(s, 'battleship.svg')
 
+# ---------------------------------------------------------------- assembly: bit counter and parity
+ASMW = [0x0000000F, 0x80000001, 0x12345678, 0x00000007, 0xFFFFFFFF, 0x00000000, 0xF0000001]
+HIL, LOWC, BOX = '#0f766e', '#f6f8fa', '#d0d7de'
+
+
+def asm_bits():
+    w = 0x12345678
+    s = Svg(1000, 430, 'Top: the word 0x12345678 as 32 bits, bit 31 on the left; its 13 one bits are highlighted, '
+                       '13 is odd, so its parity bit is 1. Bottom: the results for the seven test words, the count of one bits '
+                       'stored as a byte in COUNTS, and each word\'s parity as one bit of PARITY: word 0 in bit 0.')
+    s.text(40, 30, '1. Count the 1 bits of one word: 0x12345678', 14, INK, anchor='start', weight='700')
+    x0, bw = 44, 28.5
+    for i in range(32):
+        bit = (w >> (31 - i)) & 1
+        x = x0 + i * bw + (i // 4) * 4
+        s.rect(x, 52, bw - 3, 36, HIL if bit else LOWC, BOX, r=4)
+        s.text(x + (bw - 3) / 2, 70, str(bit), 14, '#fff' if bit else DIM, mono=True, weight='700')
+        if i % 4 == 0:
+            s.text(x + 2 * bw - 4, 100, f'{(w >> (28 - i)) & 0xF:X}', 12, DIM, mono=True)
+    s.text(x0, 122, 'bit 31', 11, DIM, anchor='start', mono=True)
+    s.text(x0 + 32 * bw + 28, 122, 'bit 0', 11, DIM, anchor='end', mono=True)
+    s.text(500, 150, '13 ones: an odd number, so this word\'s parity bit is 1', 13, HIL, weight='700')
+    s.text(40, 196, '2. The results for the seven test words', 14, INK, anchor='start', weight='700')
+    heads = ['word', 'value', 'ones', 'parity']
+    xs = [70, 220, 380, 500]
+    for x, h in zip(xs, heads):
+        s.text(x, 222, h, 12.5, DIM, weight='700')
+    for k, v in enumerate(ASMW):
+        y = 246 + k * 24
+        n = bin(v).count('1')
+        s.text(xs[0], y, str(k), 12.5, INK, mono=True)
+        s.text(xs[1], y, f'0x{v:08X}', 12.5, INK, mono=True)
+        s.text(xs[2], y, str(n), 12.5, INK, mono=True)
+        s.text(xs[3], y, str(n % 2), 12.5, HIL if n % 2 else INK, mono=True, weight='700' if n % 2 else '400')
+    par = sum((bin(v).count('1') % 2) << k for k, v in enumerate(ASMW))
+    bx = 610
+    s.text(bx, 222, 'PARITY: one bit per word', 12.5, DIM, anchor='start', weight='700')
+    for i in range(7):
+        bit = (par >> (6 - i)) & 1
+        s.rect(bx + i * 44, 240, 38, 38, HIL if bit else LOWC, BOX, r=5)
+        s.text(bx + i * 44 + 19, 259, str(bit), 15, '#fff' if bit else DIM, mono=True, weight='700')
+        s.text(bx + i * 44 + 19, 292, f'w{6 - i}', 11, DIM, mono=True)
+    s.text(bx, 324, f'PARITY = 0x{par:02X}   (bits 31–7 are 0)', 13, INK, anchor='start', mono=True)
+    s.text(bx, 352, f'TOTAL  = {sum(bin(v).count("1") for v in ASMW)}   (all the ones added up)', 13, INK, anchor='start', mono=True)
+    save(s, 'asm-bits.svg')
+
+
+# ---------------------------------------------------------------- assembly: bubble sort
+def asm_sort():
+    a = [5, -2, 9, 0, 3]
+    rows = [('start', a[:], set())]
+    n = len(a)
+    for p in range(n - 1):
+        sw = set()
+        for j in range(n - 1 - p):
+            if a[j] > a[j + 1]:
+                a[j], a[j + 1] = a[j + 1], a[j]
+                sw |= {j, j + 1}
+        rows.append((f'pass {p + 1}', a[:], sw, n - 1 - p))
+    s = Svg(900, 90 + 62 * len(rows), 'Bubble sort on 5, -2, 9, 0, 3, smallest first. Each pass compares neighbours left to right and swaps '
+                                       'a pair that is in the wrong order (marked), so the biggest remaining value moves to the end, where it stays '
+                                       '(shaded). Pass 1 gives -2 5 0 3 9, pass 2 gives -2 0 3 5 9, passes 3 and 4 swap nothing.')
+    s.text(40, 32, 'Each pass walks the array once and swaps neighbours that are out of order (signed: -2 is smaller than 0)', 13.5, INK, anchor='start', weight='700')
+    for r, row in enumerate(rows):
+        y = 70 + r * 62
+        s.text(110, y + 22, row[0], 13, DIM, anchor='end', weight='700')
+        vals, sw = row[1], row[2]
+        done = n - row[3] + 1 if len(row) > 3 else n + 1
+        for i, v in enumerate(vals):
+            x = 140 + i * 74
+            fill = '#ffedd5' if i in sw else ('#e6f4ea' if i >= (row[3] if len(row) > 3 else n) else LOWC)
+            s.rect(x, y, 64, 44, fill, '#c2410c' if i in sw else BOX, r=6, sw=2 if i in sw else 1.2)
+            s.text(x + 32, y + 22, str(v), 16, INK, mono=True, weight='700')
+        if len(row) > 3:
+            s.text(140 + 5 * 74 + 20, y + 22, 'swapped: ' + (', '.join(str(vals[i]) for i in sorted(sw)) if sw else 'nothing'), 12.5, DIM, anchor='start')
+    y = 70 + len(rows) * 62
+    s.rect(140, y, 18, 18, '#ffedd5', '#c2410c', r=3, sw=2)
+    s.text(166, y + 9, 'moved in this pass', 12, DIM, anchor='start')
+    s.rect(330, y, 18, 18, '#e6f4ea', BOX, r=3)
+    s.text(356, y + 9, 'in its final place', 12, DIM, anchor='start')
+    save(s, 'asm-sort.svg')
+
+
+# ---------------------------------------------------------------- assembly: palindrome
+def asm_palindrome():
+    t = 'Never odd or even'
+    s = Svg(1000, 330, 'The string "Never odd or even" as bytes with their indexes. A left pointer starts at the first character '
+                       'and a right pointer at the last; each step skips spaces, turns both letters into capitals, and compares them: '
+                       'N with N, E with E, V with V, and so on. They meet in the middle with every pair equal, so it is a palindrome.')
+    s.text(40, 30, 'Two pointers, one from each end: skip spaces, compare the letters as capitals, move inward', 14, INK, anchor='start', weight='700')
+    x0, bw = 40, 53
+    for i, c in enumerate(t + '\0'):
+        x = x0 + i * bw
+        sp = c == ' '
+        s.rect(x, 70, bw - 5, 44, '#f6f8fa' if not sp else '#ffffff', BOX, r=5, dash='4 3' if sp else None)
+        s.text(x + (bw - 5) / 2, 92, '0' if c == '\0' else ('space' if sp else c), 11 if sp or c == '\0' else 17, DIM if sp or c == '\0' else INK, mono=True, weight='700')
+        s.text(x + (bw - 5) / 2, 128, str(i), 11, DIM, mono=True)
+    letters = [i for i, c in enumerate(t) if c != ' ']
+    pairs = [(letters[k], letters[-1 - k]) for k in range(len(letters) // 2)]
+    cols = ['#c2410c', '#7c3aed', '#0f766e', '#2563eb', '#be185d', '#a16207', '#4d7c0f']
+    for k, (l, r) in enumerate(pairs):
+        xl, xr = x0 + l * bw + (bw - 5) / 2, x0 + r * bw + (bw - 5) / 2
+        y = 152 + k * 18
+        s.line([(xl, 132 + 6), (xl, y), (xr, y), (xr, 132 + 6)], cols[k % len(cols)], w=2)
+        s.rect(xr + 6, y - 8, 46, 16, '#ffffff')
+        s.text(xr + 8, y, f'{t[l].upper()} = {t[r].upper()}', 11, cols[k % len(cols)], anchor='start', weight='700', mono=True)
+    s.text(500, 300, 'Every pair matches and the pointers meet: R0 = 1. One mismatch anywhere: R0 = 0.', 13, INK, weight='700')
+    save(s, 'asm-palindrome.svg')
+
+
+# ---------------------------------------------------------------- assembly: number bases
+def asm_bases():
+    s = Svg(1000, 360, 'Converting 2026 to base 16. Left: divide by 16 again and again; 2026 / 16 = 126 remainder 10, which is the digit A; '
+                       '126 / 16 = 7 remainder 14, the digit E; 7 / 16 = 0 remainder 7; stop at 0. Each digit is pushed as it is found, '
+                       'last digit first. Right: popping them gives 7, E, A, so the text is "7EA" followed by a 0 byte.')
+    s.text(40, 30, '1. Divide by the base until the value is 0; each remainder is one digit', 14, INK, anchor='start', weight='700')
+    steps = [(2026, 126, 10, 'A'), (126, 7, 14, 'E'), (7, 0, 7, '7')]
+    for k, (v, q, r, d) in enumerate(steps):
+        y = 74 + k * 58
+        s.text(60, y, f'{v} / 16', 15, INK, anchor='start', mono=True)
+        s.text(190, y, f'= {q}', 15, INK, anchor='start', mono=True)
+        s.text(270, y, f'remainder {r}', 15, INK, anchor='start', mono=True)
+        arrow(s, 428, y, 462, y, DIM, 2)
+        s.rect(470, y - 18, 40, 36, '#ffedd5', '#c2410c', r=6, sw=2)
+        s.text(490, y, d, 17, INK, mono=True, weight='700')
+        s.text(526, y, f'PUSH', 12.5, '#c2410c', anchor='start', weight='700', mono=True)
+    s.text(60, 250, 'Quotient 0: stop. Digits come out last first: A, then E, then 7.', 12.5, DIM, anchor='start')
+    s.text(60, 274, "Remainders 0–9 become '0'–'9' (add 48); 10–15 become 'A'–'F' (add 55)", 12.5, DIM, anchor='start')
+    sx = 660
+    s.text(sx, 30, '2. The stack, then POP', 14, INK, anchor='start', weight='700')
+    for k, d in enumerate(['7', 'E', 'A']):
+        y = 60 + k * 44
+        s.rect(sx, y, 90, 38, '#f6f8fa', BOX, r=5)
+        s.text(sx + 45, y + 19, d, 17, INK, mono=True, weight='700')
+    arrow(s, sx + 140, 79, sx + 100, 79, DIM, 2)
+    s.text(sx + 148, 79, 'SP: popped first', 12, DIM, anchor='start')
+    s.text(sx + 100, 167, 'pushed first', 12, DIM, anchor='start')
+    s.text(sx, 210, 'Popped in order, stored with STRB:', 12.5, DIM, anchor='start')
+    for k, c in enumerate(['7', 'E', 'A', '0']):
+        x = sx + k * 52
+        s.rect(x, 228, 46, 40, '#e6f4ea' if c != '0' else '#ffffff', BOX, r=5)
+        s.text(x + 23, 248, c, 17 if c != '0' else 12, INK if c != '0' else DIM, mono=True, weight='700')
+    s.text(sx, 290, 'BUF = "7EA", then a 0 byte; R0 = 3', 13, INK, anchor='start', mono=True, weight='700')
+    save(s, 'asm-bases.svg')
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     four_leds()
@@ -531,3 +681,7 @@ if __name__ == '__main__':
     morse_timing()
     morse_keying()
     battleship()
+    asm_bits()
+    asm_sort()
+    asm_palindrome()
+    asm_bases()

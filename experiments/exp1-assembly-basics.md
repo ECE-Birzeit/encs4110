@@ -38,6 +38,8 @@ The short version of the theory. The full background, with the memory map and ev
 - **Memory:** flash at `0x00000000`, SRAM at `0x20000000`, peripherals at `0x40000000`. `READWRITE` data is not initialized in these projects: reserve it with `SPACE` and write it before reading. Constants go in a `READONLY` area.
 :::
 
+**Lab Notes for this experiment:** [Assembly cheat sheet](/notes/assembly), [Debugging in Keil](/notes/debugging).
+
 ## Example: Simple Arithmetic Operations and Flag Manipulation
 
 ::: info Setting up the project

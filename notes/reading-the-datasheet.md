@@ -171,3 +171,44 @@ Timer A and Timer B, Sequencer 0 and Sequencer 3, UART0 and UART1 have separate 
 ::: details Reading the reset value as a hint
 The reset value is what the register holds after power-up, not the value you need. `GPTMTAILR` resets to `0xFFFF.FFFF`; you still set it.
 :::
+
+## Check yourself
+
+<PrelabQuiz id="note-datasheet" title="Five questions on the datasheet">
+
+1. You need to set up a module you haven't used before. Which part of its chapter do you start with?
+   - [ ] The Register Map
+   - [ ] The block diagram
+   - [x] Initialization and Configuration
+   - [ ] The first register description
+   > It lists the register writes in order. The Register Map and the descriptions are where you look each one up.
+
+2. A register's type is W1C. How do you clear bit 0?
+   - [ ] `REG &= ~(1 << 0);`
+   - [x] `REG = (1 << 0);`
+   - [ ] `REG |= (1 << 0);` is the only safe way
+   - [ ] You can't: it's read only
+   > Write 1 to clear: a 1 clears that flag and a 0 does nothing, so a plain `=` clears only bit 0.
+
+3. How is the datasheet's `GPTMTAILR` written in C for Timer1?
+   - [ ] `GPTM1->TAILR`
+   - [x] `TIMER1->TAILR`
+   - [ ] `TIMER1->GPTMTAILR`
+   - [ ] `SYSCTL->TAILR1`
+   > The C names drop the module prefix (`GPTM`) and use the module's copy: `TIMER0` to `TIMER5`.
+
+4. Where do you find a module's interrupt number for the NVIC?
+   - [ ] In its Register Map
+   - [x] In Table 2-9, Interrupts
+   - [ ] In the `IMR` register's description
+   - [ ] In Table 23-5, pins and alternate functions
+   > Table 2-9 on page 104 lists every interrupt: Timer0A is 19, UART0 5, GPIO Port F 30.
+
+5. What should your code do with **reserved** bits?
+   - [ ] Write 0 to them at start-up
+   - [ ] Write 1 to them at start-up
+   - [x] Leave them as they are
+   - [ ] Use them for your own flags
+   > Change only your own bits with `|=` and `&= ~`, and the reserved bits keep their values.
+
+</PrelabQuiz>

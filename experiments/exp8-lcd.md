@@ -38,6 +38,8 @@ The short version of the theory. The full background, with every register and it
 - **Delays:** about 2 ms after clear or home, 1 to 2 ms after other commands. The driver uses SysTick for `delay_us()` and `delay_ms()`.
 :::
 
+**Lab Notes for this experiment:** [Printing numbers](/notes/printing-numbers), [Splitting code into files](/notes/multiple-files).
+
 ### Pre-lab quiz
 
 Answer these before the lab. Everything you need is in the box above.
