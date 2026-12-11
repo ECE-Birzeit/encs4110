@@ -245,7 +245,7 @@ LCD_Print(line);
 
 `%f` works too, but pulls in a lot of code. For one decimal place, print whole numbers: `snprintf(line, sizeof line, "%d.%d V", mv / 1000, (mv % 1000) / 100);`.
 
-Compare strings with `strcmp(a, b) == 0` from `<string.h>`, never with `==`.
+Compare strings with `strcmp(a, b) == 0` from `<string.h>`, never with `==`. The rest of `<string.h>`, `<math.h>` and the other headers are in [The C Standard Library](./c-library).
 
 ## Pointers
 
