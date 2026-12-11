@@ -255,38 +255,62 @@ switch (c)
 In `GPIOF_Handler`: clear the flag with `GPIOF->ICR = (1 << 4);`, then `UART0_WriteString("SW1 pressed\r\n");`.
 :::
 
-### Lab work 2: A Temperature Logger
+### Lab work 2: A Password Lock
 
-Turn the board into a logger that sends the temperature to PuTTY once a second, using the TMP36 from [Experiment 9, Lab work 1](./exp9-adc#lab-work-1-timer-triggered-temperature-with-the-tmp36) on AIN0 (PE3):
+Turn the board into a lock that opens only for the right password typed in PuTTY:
 
 ```
-T = 24.6 C
-T = 24.7 C
-T = 24.7 C
+Password: ****
+Wrong password, 2 tries left
+Password: ******
+Access granted
 ```
 
 **Requirements:**
-- Timer0A interrupts once a second (32-bit periodic, `TAILR = 50000000 - 1`).
-- Each second, read the TMP36 with the ADC (polling in the timer handler is fine) and send one line: `T = 24.6 C`, with one decimal place, followed by `"\r\n"`.
-- Print the decimal **without `float`**: work in tenths of a degree, as in the [Printing Numbers](/notes/printing-numbers#decimals-without-float) Lab Note.
-- SW1 pauses and resumes the logging; send `Paused` or `Logging` when it changes.
+- Pick a password and keep it in the program: `const char password[] = "tiva42";`.
+- The board sends `Password: ` and reads a line. While you type, it echoes a `*` for every character, so the password never shows on screen. Enter ends the line.
+- **Right password:** send `Access granted`, turn the **green** LED on for 3 seconds, then ask again.
+- **Wrong password:** send `Wrong password, N tries left`, and flash the **red** LED.
+- **After 3 wrong passwords in a row:** send `Locked for 10 s`, keep the red LED on, and ignore anything typed for 10 seconds. Then the tries start again from 3.
 
-::: details Hint: tenths of a degree
-$T = 330 \times \text{ADCCODE} / 4096 - 50$, so ten times that is
-
-$$
-10\,T = \frac{3300 \times \text{ADCCODE}}{4096} - 500
-$$
-
+::: details Hint: reading with stars
+`UART0_ReadString()` doesn't echo anything, so write a version that sends a `*` for each character it stores:
 ```c
-#include <stdio.h>
+void ReadPassword(char *buf, int maxLen)
+{
+	int i = 0;
+	char c;
 
-char line[20];
-int t10 = (int)(adc_value * 3300 / 4096) - 500;    // 246 means 24.6 C
-snprintf(line, sizeof line, "T = %d.%d C\r\n", t10 / 10, t10 % 10);
-UART0_WriteString(line);
+	while (i < maxLen - 1)
+	{
+		c = UART0_ReadChar();
+		if (c == '\r' || c == '\n')                 // Enter: done
+			break;
+		buf[i++] = c;
+		UART0_WriteChar('*');                       // Show a star, not the character
+	}
+	buf[i] = '\0';
+	UART0_WriteString("\r\n");
+}
 ```
-`t10 / 10` is the whole degrees and `t10 % 10` the tenth. (Below 0 °C this needs a sign check, which a lab bench won't reach.)
+:::
+
+::: details Hint: checking it
+Compare the strings with `strcmp` from `<string.h>`, never with `==` (see [The C Standard Library](/notes/c-library#strcmp-and-strncmp-are-two-strings-equal)):
+```c
+if (strcmp(typed, password) == 0)
+{
+	UART0_WriteString("Access granted\r\n");
+	tries = 3;
+	// green on, wait 3 s, green off
+}
+else
+{
+	tries--;
+	// "Wrong password, N tries left", or the 10 s lock when tries reaches 0
+}
+```
+To print the number of tries, use `snprintf` (see [Printing Numbers](/notes/printing-numbers)). For the 3 s and 10 s waits, a delay function is fine here: nothing else has to run meanwhile. Characters typed during the lock pile up in the receive FIFO; throw them away afterwards with `while ((UART0->FR & (1 << 4)) == 0) (void)UART0->DR;`.
 :::
 
 <Checklist id="labwork" title="Lab work checklist">
@@ -294,8 +318,8 @@ UART0_WriteString(line);
 - Lab work 1: do `r`, `g` and `b` each toggle their LED, with a reply that matches the LED?
 - Does any other key get `Use r, g or b`?
 - Does each SW1 press print `SW1 pressed`, even while the board is waiting for a key?
-- Lab work 2: does a new `T = ...` line arrive every second, near room temperature?
-- Is the decimal printed with whole numbers only, no `float` or `%f`?
-- Does SW1 pause and resume the logging?
+- Lab work 2: does typing show only stars, and does the right password give `Access granted` and 3 s of green?
+- Does a wrong password report the tries left, counting down from 2?
+- After 3 wrong passwords, is the lock 10 s long, and is what you type meanwhile ignored?
 
 </Checklist>
