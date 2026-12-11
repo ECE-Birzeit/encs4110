@@ -9,7 +9,7 @@ import { data as pages, type PageEntry } from '../pages.data'
 const props = defineProps<{ section: PageEntry['section'] }>()
 
 const ORDER: Record<string, string[]> = {
-  notes: ['Programming Patterns', 'C Reference', 'Lab Skills'],
+  notes: ['Programming Patterns', 'Peripherals', 'C Reference', 'Assembly', 'Lab Skills'],
   training: ['Level 1', 'Level 2', 'Level 3', 'Challenge Projects'],
 }
 

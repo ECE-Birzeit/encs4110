@@ -167,7 +167,7 @@ if (abs((int)raw - (int)last) > 40)     // Ignore ADC noise smaller than 40 step
 }
 ```
 
-Cast to `int` first: `raw - last` with two `uint32_t` values is never negative, it wraps to a huge number.
+Cast to `int` first: `raw - last` with two `uint32_t` values is never negative, it wraps to a huge number. More ways to steady a reading are in [Noisy ADC Readings](./adc-noise).
 
 ### Text to a number: `atoi` and `strtol`
 

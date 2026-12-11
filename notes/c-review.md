@@ -350,7 +350,7 @@ while (1)
 
 ## Header files
 
-Bigger programs split into files: `lcd.c` holds the code, `lcd.h` the prototypes that other files need.
+Bigger programs split into files: `lcd.c` holds the code, `lcd.h` the prototypes that other files need. The full how-to, with `extern`, `static` and the Keil steps, is in [Splitting Code into Files](./multiple-files).
 
 ```c
 // lcd.h
