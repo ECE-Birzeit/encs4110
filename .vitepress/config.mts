@@ -179,6 +179,8 @@ export default withPwa(defineConfig({
 
   themeConfig: {
     logo: "/favicon.svg",
+    // Footer date as "Dec 11, 2026", not "12/11/26" (theme/components/PageUpdated.vue shows it at the top)
+    lastUpdated: { text: "Last updated", formatOptions: { dateStyle: "medium" } },
 
     // The footer is theme/components/SiteFooter.vue (home page only)
     siteTitle: "ENCS4110-BZU",

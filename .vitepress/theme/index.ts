@@ -6,6 +6,7 @@ import './custom.css'
 
 import RegisterSW from './components/RegisterSW.vue'
 import JumpToProcedure from './components/JumpToProcedure.vue'
+import PageUpdated from './components/PageUpdated.vue'
 import ContinueReading from './components/ContinueReading.vue'
 import ExperimentIndex from './components/ExperimentIndex.vue'
 import Screenshot from './components/Screenshot.vue'
@@ -61,7 +62,7 @@ export default {
       'home-hero-actions-after': () => h(ContinueReading, { lab: 'encs4110', mode: 'card' }),
       'home-features-after': () => [h(HomeNews), h(HomeSections, { items: sections })],
       'layout-top': () => h(AnnouncementBar),
-      'doc-before': () => h(JumpToProcedure),
+      'doc-before': () => [h(PageUpdated), h(JumpToProcedure)],
       'layout-bottom': () => [h(RegisterSW), h(ContinueReading, { lab: 'encs4110', mode: 'track' }), h(PinoutPanel, { boards: [{ key: 'launchpad', label: 'LaunchPad' }], width: 2200 }), h(RegisterCard), h(SiteFooter, footer)],
     })
   },
