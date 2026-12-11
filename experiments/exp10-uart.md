@@ -255,62 +255,39 @@ switch (c)
 In `GPIOF_Handler`: clear the flag with `GPIOF->ICR = (1 << 4);`, then `UART0_WriteString("SW1 pressed\r\n");`.
 :::
 
-### Lab work 2: A Password Lock
+### Lab work 2: Echo in Capitals
 
-Turn the board into a lock that opens only for the right password typed in PuTTY:
+Change the echo example so that the board sends each line back **in capitals**, with the number of characters in it:
 
 ```
-Password: ****
-Wrong password, 2 tries left
-Password: ******
-Access granted
+hello tiva
+HELLO TIVA (10 characters)
 ```
 
 **Requirements:**
-- Pick a password and keep it in the program: `const char password[] = "tiva42";`.
-- The board sends `Password: ` and reads a line. While you type, it echoes a `*` for every character, so the password never shows on screen. Enter ends the line.
-- **Right password:** send `Access granted`, turn the **green** LED on for 3 seconds, then ask again.
-- **Wrong password:** send `Wrong password, N tries left`, and flash the **red** LED.
-- **After 3 wrong passwords in a row:** send `Locked for 10 s`, keep the red LED on, and ignore anything typed for 10 seconds. Then the tries start again from 3.
+- Keep reading a line with `UART0_ReadString()`, as the example does.
+- Turn every small letter (`'a'`–`'z'`) into its capital. Everything else (spaces, digits, capitals) stays as it is.
+- Send the result, then ` (N characters)` and `"\r\n"`.
 
-::: details Hint: reading with stars
-`UART0_ReadString()` doesn't echo anything, so write a version that sends a `*` for each character it stores:
+::: details Hint
+A small letter becomes its capital by subtracting 32 (`'a'` is 97, `'A'` is 65). Walk through the string until the `'\0'`, and count as you go:
 ```c
-void ReadPassword(char *buf, int maxLen)
-{
-	int i = 0;
-	char c;
+int n = 0;
 
-	while (i < maxLen - 1)
-	{
-		c = UART0_ReadChar();
-		if (c == '\r' || c == '\n')                 // Enter: done
-			break;
-		buf[i++] = c;
-		UART0_WriteChar('*');                       // Show a star, not the character
-	}
-	buf[i] = '\0';
-	UART0_WriteString("\r\n");
+while (buff[n] != '\0')
+{
+	if (buff[n] >= 'a' && buff[n] <= 'z')
+		buff[n] = buff[n] - 32;                     // Small letter: make it a capital
+	n++;
 }
 ```
-:::
-
-::: details Hint: checking it
-Compare the strings with `strcmp` from `<string.h>`, never with `==` (see [The C Standard Library](/notes/c-library#strcmp-and-strncmp-are-two-strings-equal)):
+Then send `buff`, and the count with `snprintf` (see [Printing Numbers](/notes/printing-numbers)):
 ```c
-if (strcmp(typed, password) == 0)
-{
-	UART0_WriteString("Access granted\r\n");
-	tries = 3;
-	// green on, wait 3 s, green off
-}
-else
-{
-	tries--;
-	// "Wrong password, N tries left", or the 10 s lock when tries reaches 0
-}
+char tail[24];
+snprintf(tail, sizeof tail, " (%d characters)\r\n", n);
+UART0_WriteString(buff);
+UART0_WriteString(tail);
 ```
-To print the number of tries, use `snprintf` (see [Printing Numbers](/notes/printing-numbers)). For the 3 s and 10 s waits, a delay function is fine here: nothing else has to run meanwhile. Characters typed during the lock pile up in the receive FIFO; throw them away afterwards with `while ((UART0->FR & (1 << 4)) == 0) (void)UART0->DR;`.
 :::
 
 <Checklist id="labwork" title="Lab work checklist">
@@ -318,8 +295,7 @@ To print the number of tries, use `snprintf` (see [Printing Numbers](/notes/prin
 - Lab work 1: do `r`, `g` and `b` each toggle their LED, with a reply that matches the LED?
 - Does any other key get `Use r, g or b`?
 - Does each SW1 press print `SW1 pressed`, even while the board is waiting for a key?
-- Lab work 2: does typing show only stars, and does the right password give `Access granted` and 3 s of green?
-- Does a wrong password report the tries left, counting down from 2?
-- After 3 wrong passwords, is the lock 10 s long, and is what you type meanwhile ignored?
+- Lab work 2: does every line come back in capitals, with spaces and digits unchanged?
+- Is the character count right, spaces included?
 
 </Checklist>
