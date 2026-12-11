@@ -255,39 +255,62 @@ switch (c)
 In `GPIOF_Handler`: clear the flag with `GPIOF->ICR = (1 << 4);`, then `UART0_WriteString("SW1 pressed\r\n");`.
 :::
 
-### Lab work 2: Echo in Capitals
+### Lab work 2: A Serial Control Panel
 
-Change the echo example so that the board sends each line back **in capitals**, with the number of characters in it:
+Use PuTTY as a control panel for what you built in earlier experiments: a potentiometer read by the ADC ([Experiment 9](./exp9-adc)) and an LED blinked by a timer ([Experiment 7](./exp7-timers)).
 
 ```
-hello tiva
-HELLO TIVA (10 characters)
+a
+ADC = 2730, 2199 mV
+b
+Blinking ON
++
+Period = 250 ms
 ```
 
 **Requirements:**
-- Keep reading a line with `UART0_ReadString()`, as the example does.
-- Turn every small letter (`'a'`–`'z'`) into its capital. Everything else (spaces, digits, capitals) stays as it is.
-- Send the result, then ` (N characters)` and `"\r\n"`.
+- Wire the potentiometer to **PE3 (AIN0)** as in Experiment 9, Example 1.
+- The main loop reads one character and replies with one line:
 
-::: details Hint
-A small letter becomes its capital by subtracting 32 (`'a'` is 97, `'A'` is 65). Walk through the string until the `'\0'`, and count as you go:
+| Key | What it does | Reply |
+| --- | --- | --- |
+| `a` | One ADC reading of the potentiometer | `ADC = 2730, 2199 mV` |
+| `b` | Starts or stops the **blue** LED blinking | `Blinking ON` / `Blinking OFF` |
+| `+` | Halves the blink period, down to 125 ms | `Period = 250 ms` |
+| `-` | Doubles the blink period, up to 2000 ms | `Period = 1000 ms` |
+| anything else | | `Keys: a, b, +, -` |
+
+- The blinking is done by **Timer0A** in 32-bit periodic mode: its handler toggles PF2. Start with a 500 ms period.
+- Work out the millivolts with whole numbers only: `mv = adc_value * 3300 / 4096`.
+
+::: details Hint: the timer
+Set Timer0A up as in Experiment 7, but leave `TAEN` off: `b` turns it on and off. The period in ms gives `TAILR` directly, since the clock makes 50,000 ticks per ms:
 ```c
-int n = 0;
-
-while (buff[n] != '\0')
+TIMER0->TAILR = period_ms * 50000 - 1;
+```
+For `b`, flip `TAEN` and report it:
+```c
+TIMER0->CTL ^= (1 << 0);                            // Start or stop Timer0A
+if (TIMER0->CTL & (1 << 0))
+	UART0_WriteString("Blinking ON\r\n");
+else
 {
-	if (buff[n] >= 'a' && buff[n] <= 'z')
-		buff[n] = buff[n] - 32;                     // Small letter: make it a capital
-	n++;
+	GPIOF->DATA &= ~(1 << 2);                       // Leave the LED off when stopped
+	UART0_WriteString("Blinking OFF\r\n");
 }
 ```
-Then send `buff`, and the count with `snprintf` (see [Printing Numbers](/notes/printing-numbers)):
+`TAILR` can be changed while the timer runs; the new period starts with the next count.
+:::
+
+::: details Hint: the replies
+Build each line with `snprintf` (see [Printing Numbers](/notes/printing-numbers)):
 ```c
-char tail[24];
-snprintf(tail, sizeof tail, " (%d characters)\r\n", n);
-UART0_WriteString(buff);
-UART0_WriteString(tail);
+char line[32];
+
+snprintf(line, sizeof line, "ADC = %d, %d mV\r\n", adc_value, mv);
+UART0_WriteString(line);
 ```
+Use `int` for `adc_value` and `mv` so `%d` matches. The ADC reading is the four lines of Step 4 in Experiment 9, Example 1.
 :::
 
 <Checklist id="labwork" title="Lab work checklist">
@@ -295,7 +318,8 @@ UART0_WriteString(tail);
 - Lab work 1: do `r`, `g` and `b` each toggle their LED, with a reply that matches the LED?
 - Does any other key get `Use r, g or b`?
 - Does each SW1 press print `SW1 pressed`, even while the board is waiting for a key?
-- Lab work 2: does every line come back in capitals, with spaces and digits unchanged?
-- Is the character count right, spaces included?
+- Lab work 2: does `a` give about 0 mV and 3300 mV at the two ends of the potentiometer?
+- Does `b` start and stop the blue LED, leaving it off when stopped?
+- Do `+` and `-` change the blink speed, and stop at 125 ms and 2000 ms?
 
 </Checklist>
