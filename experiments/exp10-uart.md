@@ -257,60 +257,67 @@ In `GPIOF_Handler`: clear the flag with `GPIOF->ICR = (1 << 4);`, then `UART0_Wr
 
 ### Lab work 2: A Serial Control Panel
 
-Use PuTTY as a control panel for what you built in earlier experiments: a potentiometer read by the ADC ([Experiment 9](./exp9-adc)) and an LED blinked by a timer ([Experiment 7](./exp7-timers)).
+Use PuTTY as a control panel for an LED blinked by a timer, as in [Experiment 7](./exp7-timers):
 
 ```
-a
-ADC = 2730, 2199 mV
 b
 Blinking ON
+c
+Colour = green
 +
 Period = 250 ms
 ```
 
 **Requirements:**
-- Wire the potentiometer to **PE3 (AIN0)** as in Experiment 9, Example 1.
 - The main loop reads one character and replies with one line:
 
 | Key | What it does | Reply |
 | --- | --- | --- |
-| `a` | One ADC reading of the potentiometer | `ADC = 2730, 2199 mV` |
-| `b` | Starts or stops the **blue** LED blinking | `Blinking ON` / `Blinking OFF` |
+| `b` | Starts or stops the blinking | `Blinking ON` / `Blinking OFF` |
+| `c` | Changes the blinking colour: red, then green, then blue, then red again | `Colour = green` |
 | `+` | Halves the blink period, down to 125 ms | `Period = 250 ms` |
 | `-` | Doubles the blink period, up to 2000 ms | `Period = 1000 ms` |
-| anything else | | `Keys: a, b, +, -` |
+| anything else | | `Keys: b, c, +, -` |
 
-- The blinking is done by **Timer0A** in 32-bit periodic mode: its handler toggles PF2. Start with a 500 ms period.
-- Work out the millivolts with whole numbers only: `mv = adc_value * 3300 / 4096`.
+- The blinking is done by **Timer0A** in 32-bit periodic mode: its handler toggles the LED of the current colour. Start with red and a 500 ms period.
+- When it stops, or the colour changes, no LED should be left on.
 
 ::: details Hint: the timer
 Set Timer0A up as in Experiment 7, but leave `TAEN` off: `b` turns it on and off. The period in ms gives `TAILR` directly, since the clock makes 50,000 ticks per ms:
 ```c
 TIMER0->TAILR = period_ms * 50000 - 1;
 ```
-For `b`, flip `TAEN` and report it:
+`TAILR` can be changed while the timer runs; the new period starts with the next count. For `b`, flip `TAEN` and report it:
 ```c
 TIMER0->CTL ^= (1 << 0);                            // Start or stop Timer0A
 if (TIMER0->CTL & (1 << 0))
 	UART0_WriteString("Blinking ON\r\n");
 else
 {
-	GPIOF->DATA &= ~(1 << 2);                       // Leave the LED off when stopped
+	GPIOF->DATA &= ~0x0E;                           // All three LEDs off
 	UART0_WriteString("Blinking OFF\r\n");
 }
 ```
-`TAILR` can be changed while the timer runs; the new period starts with the next count.
 :::
 
-::: details Hint: the replies
-Build each line with `snprintf` (see [Printing Numbers](/notes/printing-numbers)):
+::: details Hint: the colour
+Keep the current LED's pin as a variable that the handler toggles:
 ```c
-char line[32];
+volatile uint32_t led = (1 << 1);                   // PF1 red, PF3 green, PF2 blue
 
-snprintf(line, sizeof line, "ADC = %d, %d mV\r\n", adc_value, mv);
+void TIMER0A_Handler(void)
+{
+	TIMER0->ICR = (1 << 0);
+	GPIOF->DATA ^= led;
+}
+```
+`volatile` because both `main` and the handler use it (see [Interrupts](/notes/interrupts)). For `c`, turn all three LEDs off, move `led` to the next pin, and reply. The period reply needs a number, so build it with `snprintf` (see [Printing Numbers](/notes/printing-numbers)):
+```c
+char line[24];
+
+snprintf(line, sizeof line, "Period = %d ms\r\n", period_ms);
 UART0_WriteString(line);
 ```
-Use `int` for `adc_value` and `mv` so `%d` matches. The ADC reading is the four lines of Step 4 in Experiment 9, Example 1.
 :::
 
 <Checklist id="labwork" title="Lab work checklist">
@@ -318,8 +325,8 @@ Use `int` for `adc_value` and `mv` so `%d` matches. The ADC reading is the four 
 - Lab work 1: do `r`, `g` and `b` each toggle their LED, with a reply that matches the LED?
 - Does any other key get `Use r, g or b`?
 - Does each SW1 press print `SW1 pressed`, even while the board is waiting for a key?
-- Lab work 2: does `a` give about 0 mV and 3300 mV at the two ends of the potentiometer?
-- Does `b` start and stop the blue LED, leaving it off when stopped?
+- Lab work 2: does `b` start and stop the blinking, leaving every LED off when stopped?
+- Does `c` go red, green, blue and back to red, with no LED left on from the old colour?
 - Do `+` and `-` change the blink speed, and stop at 125 ms and 2000 ms?
 
 </Checklist>
