@@ -41,12 +41,11 @@ The short version. The theory (what PWM is, the timer's counter and output, gamm
 The blue LED fades from off to fully on over about a second, back to off over another, and repeats. Timer1A drives PF2 in inverted PWM mode, a gamma table makes the fade look even, and the two ends, 0 and 100, are a true off and a true on.
 
 1. Make a project as in the [Tiva LaunchPad Project](/setup/tiva-project) guide, choosing **C**, and check that its blinking-LED test works. Nothing needs wiring: the LED is on the board.
-2. Replace everything in `main.c` with one of the two tabs below. They are the same program: **main.c** writes the register values as numbers, **main_defines.c** gives each one a name.
+2. Replace everything in `main.c` with the program below.
 3. Build (<kbd>F7</kbd>), download (<kbd>F8</kbd>), and press **RESET** on the board.
 
 ::: code-group
 <<< @/snippets/extras/pwm/ex1.c{c} [main.c]
-<<< @/snippets/extras/pwm/ex1_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation

@@ -111,7 +111,6 @@ This example configures the SysTick timer to generate interrupts every 100 ms an
 
 ::: code-group
 <<< @/snippets/timers/systick.c{c} [main.c]
-<<< @/snippets/timers/systick_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation
@@ -160,7 +159,6 @@ This example configures TIMER1 in 16-bit periodic mode with maximum prescaler to
 
 ::: code-group
 <<< @/snippets/timers/timers.c{c} [main.c]
-<<< @/snippets/timers/timers_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation

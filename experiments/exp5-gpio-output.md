@@ -113,66 +113,80 @@ Address Masking for PF1:
 
 ::: code-group
 <<< @/snippets/gpio/example1.asm{asm} [main.s]
-<<< @/snippets/gpio/example1_defines.asm{asm} [main_equ.s]
 :::
 
 ::: details Code explanation
-**Step 1: Turn on Port F's clock**
+**Step 1: Name the addresses and bits**
 
 ```asm
-LDR     R1, =0x400FE608
+RCGCGPIO    EQU     0x400FE608
+GPIOF_DIR   EQU     0x40025400
+GPIOF_DEN   EQU     0x4002551C
+GPIOF_PF1   EQU     0x40025008
+
+PORTF       EQU     (1 << 5)
+RED         EQU     (1 << 1)
+DELAY_COUNT EQU     1000000
+```
+
+`EQU` gives a number a name and takes no memory: the assembler puts the number wherever the name is used. The first four are register addresses, the rest are bits and the delay count. `GPIOF_PF1` is the masked `DATA` address, `0x40025000 + (0x02 << 2)`: a write there changes PF1 only.
+
+**Step 2: Turn on Port F's clock**
+
+```asm
+LDR     R1, =RCGCGPIO
 LDR     R0, [R1]
-ORR     R0, R0, #(1 << 5)
+ORR     R0, R0, #PORTF
 STR     R0, [R1]
 NOP
 NOP
 ```
 
-`RCGCGPIO` (`0x400FE608`) has one bit per port, and a port's registers can't be used until its bit is 1. The three lines are a read-modify-write: `LDR R0, [R1]` reads the register, `ORR` sets bit 5 (Port F) without touching the other ports, and `STR` writes it back. The two `NOP`s give the clock a few cycles to start.
+`RCGCGPIO` has one bit per port, and a port's registers can't be used until its bit is 1. The three lines are a read-modify-write: `LDR R0, [R1]` reads the register, `ORR` sets the `PORTF` bit (bit 5) without touching the other ports, and `STR` writes it back. The two `NOP`s give the clock a few cycles to start.
 
-**Step 2: Make PF1 a digital output**
+**Step 3: Make PF1 a digital output**
 
 ```asm
-LDR     R1, =0x40025400
+LDR     R1, =GPIOF_DIR
 LDR     R0, [R1]
-ORR     R0, R0, #(1 << 1)
+ORR     R0, R0, #RED
 STR     R0, [R1]
 
-LDR     R1, =0x4002551C
+LDR     R1, =GPIOF_DEN
 LDR     R0, [R1]
-ORR     R0, R0, #(1 << 1)
+ORR     R0, R0, #RED
 STR     R0, [R1]
 ```
 
-The same read-modify-write, twice: bit 1 in `GPIODIR` makes PF1 an output, and bit 1 in `GPIODEN` turns on its digital function.
+The same read-modify-write, twice: the `RED` bit in `GPIOF_DIR` makes PF1 an output, and the same bit in `GPIOF_DEN` turns on its digital function.
 
-**Step 3: Turn the LED on, then wait**
+**Step 4: Turn the LED on, then wait**
 
 ```asm
-        LDR     R1, =0x40025008
+        LDR     R1, =GPIOF_PF1
 loop
-        MOV     R0, #(1 << 1)
+        MOV     R0, #RED
         STR     R0, [R1]
-        LDR     R0, =1000000
+        LDR     R0, =DELAY_COUNT
         BL      DELAY
 ```
 
-`R1` holds the masked `DATA` address `0x40025008`, which is `0x40025000 + (0x02 << 2)`: a write there changes PF1 only. `MOV R0, #(1 << 1)` and `STR` drive PF1 high. `BL DELAY` calls the delay with the count in `R0`, and saves the way back in `LR`.
+`R1` holds the masked address `GPIOF_PF1`. `MOV R0, #RED` and `STR` drive PF1 high. `BL DELAY` calls the delay with the count in `R0`, and saves the way back in `LR`.
 
-**Step 4: Turn it off, wait, and repeat**
+**Step 5: Turn it off, wait, and repeat**
 
 ```asm
 MOV     R0, #0
 STR     R0, [R1]
-LDR     R0, =1000000
+LDR     R0, =DELAY_COUNT
 BL      DELAY
 
 B       loop
 ```
 
-Writing `0` drives PF1 low. After the same delay, `B loop` jumps back to Step 3, forever.
+Writing `0` drives PF1 low. After the same delay, `B loop` jumps back to Step 4, forever.
 
-**Step 5: The delay**
+**Step 6: The delay**
 
 ```asm
 DELAY   PROC
@@ -196,72 +210,85 @@ Address Masking for PF1, PF2, PF3:
 
 ::: code-group
 <<< @/snippets/gpio/example2.asm{asm} [main.s]
-<<< @/snippets/gpio/example2_defines.asm{asm} [main_equ.s]
 :::
 
 ::: details Code explanation
-**Step 1: Set up Port F, then point `R1` at the three LEDs**
+**Step 1: Name the addresses and bits**
+
+```asm
+GPIOF_RGB   EQU     0x40025038
+
+RED         EQU     (1 << 1)
+BLUE        EQU     (1 << 2)
+GREEN       EQU     (1 << 3)
+RGB_PINS    EQU     (RED + BLUE + GREEN)
+DELAY_COUNT EQU     10000000
+```
+
+`RCGCGPIO`, `GPIOF_DIR`, `GPIOF_DEN` and `PORTF` are the same as in Example 1. `GPIOF_RGB` is the masked address `0x40025000 + (0x0E << 2)`: the mask `0x0E` covers PF1, PF2 and PF3, so a write there changes the three LED pins and nothing else. `RGB_PINS` is the three LED bits together, `0x0E`.
+
+**Step 2: Set up Port F, then point `R1` at the three LEDs**
 
 ```asm
 __main  PROC
         BL      PF_Init
-        LDR     R1, =0x40025038
+        LDR     R1, =GPIOF_RGB
 ```
 
-`BL PF_Init` calls the setup procedure (Step 4). `R1` gets the masked address `0x40025038`, which is `0x40025000 + (0x0E << 2)`: the mask `0x0E` covers PF1, PF2 and PF3, so a write there changes the three LED pins and nothing else.
+`BL PF_Init` calls the setup procedure (Step 5). `R1` gets the masked address `GPIOF_RGB`.
 
-**Step 2: Red, then wait**
+**Step 3: Red, then wait**
 
 ```asm
-MOV     R0, #(1 << 1)
+MOV     R0, #RED
 STR     R0, [R1]
-LDR     R0, =10000000
+LDR     R0, =DELAY_COUNT
 BL      DELAY
 ```
 
-Writing `(1 << 1)` turns PF1 on and PF2 and PF3 off in a single write, because all three pins are in the mask. 10,000,000 delay passes are about 0.6 s.
+Writing `RED` turns PF1 on and PF2 and PF3 off in a single write, because all three pins are in the mask. 10,000,000 delay passes are about 0.6 s.
 
-**Step 3: Blue, green, and round again**
+**Step 4: Blue, green, and round again**
 
 ```asm
-MOV     R0, #(1 << 2)
+MOV     R0, #BLUE
 STR     R0, [R1]
-LDR     R0, =10000000
+LDR     R0, =DELAY_COUNT
 BL      DELAY
 
-MOV     R0, #(1 << 3)
+MOV     R0, #GREEN
 STR     R0, [R1]
-LDR     R0, =10000000
+LDR     R0, =DELAY_COUNT
 BL      DELAY
 B       loop
 ```
 
-The same with `(1 << 2)` for blue and `(1 << 3)` for green. `B loop` goes back to red. `DELAY` is the same procedure as in Example 1.
+The same with `BLUE` and `GREEN`. `B loop` goes back to red. `DELAY` is the same procedure as in Example 1.
 
-**Step 4: `PF_Init`, the Port F setup**
+**Step 5: `PF_Init`, the Port F setup**
 
 ```asm
 PF_Init PROC
-        LDR     R1, =0x400FE608
+        LDR     R1, =RCGCGPIO
         LDR     R0, [R1]
-        ORR     R0, R0, #(1 << 5)
+        ORR     R0, R0, #PORTF
         STR     R0, [R1]
         NOP
         NOP
-        LDR     R1, =0x40025400
+        LDR     R1, =GPIOF_DIR
         LDR     R0, [R1]
-        ORR     R0, R0, #0x0E
+        ORR     R0, R0, #RGB_PINS
         STR     R0, [R1]
 
-        LDR     R1, =0x4002551C
+        LDR     R1, =GPIOF_DEN
         LDR     R0, [R1]
-        ORR     R0, R0, #0x0E
+        ORR     R0, R0, #RGB_PINS
         STR     R0, [R1]
         BX      LR
         ENDP
 ```
 
-The clock lines are Example 1's. `ORR R0, R0, #0x0E` sets bits 1, 2 and 3 at once, so all three LED pins become digital outputs. `BX LR` returns to `__main`.
+The clock lines are Example 1's. `ORR R0, R0, #RGB_PINS` sets bits 1, 2 and 3 at once, so all three LED pins become digital outputs. `BX LR` returns to `__main`.
 :::
 
 <Checklist id="examples" title="Examples checklist">

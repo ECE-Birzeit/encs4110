@@ -57,7 +57,6 @@ Before driving the LCD, check that I2C works: the program blinks the backlight b
 
 ::: code-group
 <<< @/snippets/extras/i2c-lcd/ex1.c{c} [main.c]
-<<< @/snippets/extras/i2c-lcd/ex1_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation
@@ -137,7 +136,6 @@ Line 1 shows **ENCS4110 Lab** and line 2 counts up twice a second. The I2C funct
 
 ::: code-group
 <<< @/snippets/extras/i2c-lcd/ex2.c{c} [main.c]
-<<< @/snippets/extras/i2c-lcd/ex2_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation

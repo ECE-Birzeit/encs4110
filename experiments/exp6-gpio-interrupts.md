@@ -113,7 +113,6 @@ This example continuously polls the state of SW1 (PF4) and turns on the red LED 
 
 ::: code-group
 <<< @/snippets/gpio/polling.c{c} [main.c]
-<<< @/snippets/gpio/polling_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation
@@ -158,7 +157,6 @@ This example configures SW1 and SW2 to generate interrupts on button presses and
 
 ::: code-group
 <<< @/snippets/gpio/interrupt.c{c} [main.c]
-<<< @/snippets/gpio/interrupt_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation

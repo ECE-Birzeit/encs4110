@@ -121,7 +121,6 @@ In this example, you will configure the ADC to read a single analog input channe
 
 ::: code-group
 <<< @/snippets/adc/example1.c{c} [main.c]
-<<< @/snippets/adc/example1_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation
@@ -192,7 +191,6 @@ In this example, you will configure the ADC to read the internal temperature sen
 
 ::: code-group
 <<< @/snippets/adc/example2.c{c} [main.c]
-<<< @/snippets/adc/example2_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation

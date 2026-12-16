@@ -67,7 +67,6 @@ Read the knob's position within one turn, in counts, clicks, and degrees, and sh
 
 ::: code-group
 <<< @/snippets/extras/qei/ex1.c{c} [main.c]
-<<< @/snippets/extras/qei/ex1_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation
@@ -132,7 +131,6 @@ Add the speed, in rpm, measured ten times a second, negative in reverse. Add `rp
 
 ::: code-group
 <<< @/snippets/extras/qei/ex2.c{c} [main.c]
-<<< @/snippets/extras/qei/ex2_defines.c{c} [main_defines.c]
 :::
 
 ::: details Code explanation
