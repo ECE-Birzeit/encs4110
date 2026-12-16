@@ -1,9 +1,11 @@
 <script setup lang="ts">
-// Register hover cards: point at (or tap, or tab to) a register name in a code listing and a card
-// shows what it is: its title, address, access and reset value, its bit fields with what each value
-// means, and a link to its page in the datasheet. The names are marked at build time by
-// ../../register-hover.mts; the card reads /registers.json (scripts/register-data.py) the first time
-// one opens. Fields holding bits the line names, (1 << 4), are marked "this line".
+// Register panel: click (or tap, or tab to) a register name in a code listing and a panel opens on
+// the right, the page making room beside it (a sheet at the bottom on narrow screens). It shows the
+// register's title, address, access and reset value, its bit fields with what each value means, and a
+// link to its page in the datasheet. Another name swaps what it shows; the close button, Esc or the
+// same name again closes it. The names are marked at build time by ../../register-hover.mts; the panel
+// reads /registers.json (scripts/register-data.py) the first time one opens. Fields holding bits the
+// line names, (1 << 4), are marked "this line".
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, withBase } from 'vitepress'
 
@@ -26,13 +28,54 @@ const inst = ref('')
 const at = ref('')
 const pins = ref<number[]>([])
 const bits = ref<number[]>([])
-const pos = ref({ left: 0, top: 0, below: true, maxH: 560 })
 const card = ref<HTMLElement>()
 const expanded = ref<Set<string>>(new Set())
-const more = ref(false)       // content hidden below the card's fold: show the fade
+// Wide enough for the page and the panel side by side; narrower, the panel is a bottom sheet
+const WIDE = '(min-width: 1100px)'
+const wide = ref(false)
+let mq: MediaQueryList | null = null
+const onMq = () => { wide.value = !!mq?.matches; split() }
+// The panel's width: drag its left edge (or focus the edge and use the arrow keys); double-click
+// it to go back to the default. Kept for the next visit. The page keeps the sidebar and 520px
+// beside it.
+const MIN_W = 320, MAX_W = 760, KEY = 'reg-panel-width'
+const width = ref(0)          // 0: the default, set in the CSS
+function setWidth(w: number, save = true) {
+  const root = document.documentElement
+  if (!w) { width.value = 0; root.style.removeProperty('--rc-w'); if (save) try { localStorage.removeItem(KEY) } catch {}; return }
+  const side = document.querySelector('.VPSidebar')?.getBoundingClientRect().right ?? 0
+  w = Math.round(Math.max(MIN_W, Math.min(MAX_W, window.innerWidth - Math.max(side, 0) - 520, w)))
+  width.value = w
+  root.style.setProperty('--rc-w', `max(${MIN_W}px, min(${w}px, calc(100vw - 792px)))`)
+  if (save) try { localStorage.setItem(KEY, String(w)) } catch {}
+}
+const panelWidth = () => card.value?.offsetWidth ?? 0
+function onEdgeDown(e: PointerEvent) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  const edge = e.currentTarget as HTMLElement
+  edge.setPointerCapture(e.pointerId)
+  document.documentElement.classList.add('reg-resizing')
+  const move = (ev: PointerEvent) => setWidth(window.innerWidth - ev.clientX, false)
+  const up = () => {
+    edge.removeEventListener('pointermove', move)
+    document.documentElement.classList.remove('reg-resizing')
+    if (width.value) setWidth(width.value)
+  }
+  edge.addEventListener('pointermove', move)
+  edge.addEventListener('pointerup', up, { once: true })
+  edge.addEventListener('pointercancel', up, { once: true })
+}
+function onEdgeKey(e: KeyboardEvent) {
+  const step = e.shiftKey ? 64 : 16
+  if (e.key === 'ArrowLeft') setWidth(panelWidth() + step)
+  else if (e.key === 'ArrowRight') setWidth(panelWidth() - step)
+  else if (e.key === 'Home') setWidth(0)
+  else return
+  e.preventDefault()
+}
 let anchor: HTMLElement | null = null
-let pinned = false
-let showTimer = 0, hideTimer = 0
+let pointerFocus = false   // the focus a click gives the name: the click itself opens the panel
 
 // GPIOF -> "Port F", TIMER0 -> "Timer 0"
 const where = computed(() => {
@@ -82,40 +125,25 @@ async function show(el: HTMLElement) {
   pins.value = el.dataset.pins ? el.dataset.pins.split(',').map(Number) : []
   bits.value = el.dataset.bits ? el.dataset.bits.split(',').map(Number) : []
   expanded.value = new Set()
-  open.value = true
   el.setAttribute('aria-expanded', 'true')
+  const before = el.getBoundingClientRect().top
+  const wasOpen = open.value
+  open.value = true
+  split()
   await nextTick()
-  place()
+  card.value?.scrollTo({ top: 0 })
+  // The page narrows to make room: keep the clicked line where it was
+  if (!wasOpen && wide.value) window.scrollBy(0, el.getBoundingClientRect().top - before)
   try { window.gtag?.('event', 'register_card', { register: reg.value.name }) } catch {}
 }
-// Below the name if the card fits there, else on whichever side has more room. Its height is capped
-// to that side's space, so a long card scrolls inside itself instead of running off the screen.
-const GAP = 6, MARGIN = 8
-function place() {
-  if (!anchor || !card.value) return
-  const a = anchor.getBoundingClientRect(), el = card.value
-  const vw = window.innerWidth, vh = window.innerHeight
-  const w = Math.min(el.offsetWidth, vw - 2 * MARGIN)
-  const left = Math.max(MARGIN, Math.min(a.left, vw - w - MARGIN))
-  const cap = Math.min(vh * 0.7, 560)
-  const natural = Math.min(el.scrollHeight + 2, cap) // + its 1px borders
-  const roomBelow = vh - a.bottom - GAP - MARGIN, roomAbove = a.top - GAP - MARGIN
-  const below = natural <= roomBelow || roomBelow >= roomAbove
-  const maxH = Math.max(120, Math.min(cap, below ? roomBelow : roomAbove))
-  const h = Math.min(natural, maxH)
-  pos.value = { left, top: below ? a.bottom + GAP : a.top - GAP - h, below, maxH }
-  nextTick(updateMore)
+// The page makes room for the panel while it is open on a wide screen
+function split() {
+  document.documentElement.classList.toggle('reg-split', open.value && wide.value)
 }
-function updateMore() {
-  const el = card.value
-  more.value = !!el && el.scrollTop + el.clientHeight < el.scrollHeight - 4
-}
-// Opening a field's values changes the card's height: place it again
-const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => place())
-watch(card, (el) => { resize?.disconnect(); if (el) resize?.observe(el) })
 function hide() {
+  if (!open.value) return
   open.value = false
-  pinned = false
+  split()
   anchor?.removeAttribute('aria-expanded')
   anchor = null
 }
@@ -123,87 +151,61 @@ function hide() {
 const refOf = (t: EventTarget | null) => (t instanceof Element ? (t.closest('.reg-ref') as HTMLElement | null) : null)
 const inCard = (t: EventTarget | null) => !!(t instanceof Node && card.value?.contains(t))
 
-function onOver(e: PointerEvent) {
-  if (e.pointerType !== 'mouse') return
-  const el = refOf(e.target)
-  if (el) {
-    clearTimeout(hideTimer)
-    if (el !== anchor || !open.value) { clearTimeout(showTimer); showTimer = window.setTimeout(() => show(el), 150) }
-  } else if (inCard(e.target)) clearTimeout(hideTimer)
-}
-function onOut(e: PointerEvent) {
-  if (e.pointerType !== 'mouse') return
-  if (!refOf(e.target) && !inCard(e.target)) return
-  if (refOf(e.relatedTarget) === anchor || inCard(e.relatedTarget)) return
-  clearTimeout(showTimer)
-  if (!pinned) hideTimer = window.setTimeout(hide, 250)
-}
-// A tap or click opens the card and keeps it open until a tap elsewhere or Esc
+function onPointerDown(e: PointerEvent) { pointerFocus = !!refOf(e.target) }
+// A click on a name opens the panel, or closes it if it already shows that name. On a narrow screen
+// a tap outside the sheet closes it too; on a wide one the panel stays until closed.
 function onClick(e: MouseEvent) {
   const el = refOf(e.target)
   if (el) {
-    clearTimeout(showTimer); clearTimeout(hideTimer)
-    if (el === anchor && open.value && pinned) { hide(); return }
-    pinned = true
-    if (el !== anchor || !open.value) show(el)
+    pointerFocus = false
+    if (el === anchor && open.value) { hide(); return }
+    show(el)
     return
   }
-  if (open.value && !inCard(e.target)) hide()
+  if (open.value && !wide.value && !inCard(e.target)) hide()
 }
 function onFocusIn(e: FocusEvent) {
+  if (pointerFocus) return
   const el = refOf(e.target)
-  if (el && el !== anchor) { pinned = true; show(el) }
-}
-// Only when focus moves to something else: a button the card re-renders, or a click on plain page
-// text, also drops focus (relatedTarget null), and clicks outside are handled by onClick
-function onFocusOut(e: FocusEvent) {
-  if (!open.value || !e.relatedTarget || refOf(e.relatedTarget) || inCard(e.relatedTarget)) return
-  if (refOf(e.target) || inCard(e.target)) hide()
+  if (el && el !== anchor) show(el)
 }
 function onKey(e: KeyboardEvent) {
   if (!open.value) return
   if (e.key === 'Escape') { const a = anchor; hide(); a?.focus() }
   else if ((e.key === 'Enter' || e.key === ' ') && refOf(e.target)) { e.preventDefault(); card.value?.querySelector<HTMLElement>('a, button')?.focus() }
 }
-// The page moving closes a hover card (a pinned one follows its name); scrolling inside the card
-// itself is reading it, so it stays
-function onScroll(e: Event) {
-  if (!open.value || e.target === card.value) return
-  pinned ? place() : hide()
-}
-function onResize() { if (open.value) { pinned ? place() : hide() } }
 
 onMounted(() => {
-  document.addEventListener('pointerover', onOver)
-  document.addEventListener('pointerout', onOut)
+  mq = window.matchMedia(WIDE)
+  wide.value = mq.matches
+  try { const w = Number(localStorage.getItem(KEY)); if (w) setWidth(w, false) } catch {}
+  mq.addEventListener('change', onMq)
+  document.addEventListener('pointerdown', onPointerDown)
   document.addEventListener('click', onClick)
   document.addEventListener('focusin', onFocusIn)
-  document.addEventListener('focusout', onFocusOut)
   document.addEventListener('keydown', onKey)
-  window.addEventListener('scroll', onScroll, { passive: true, capture: true })
-  window.addEventListener('resize', onResize)
 })
 onUnmounted(() => {
-  document.removeEventListener('pointerover', onOver)
-  document.removeEventListener('pointerout', onOut)
+  mq?.removeEventListener('change', onMq)
+  document.removeEventListener('pointerdown', onPointerDown)
   document.removeEventListener('click', onClick)
   document.removeEventListener('focusin', onFocusIn)
-  document.removeEventListener('focusout', onFocusOut)
   document.removeEventListener('keydown', onKey)
-  window.removeEventListener('scroll', onScroll, { capture: true })
-  window.removeEventListener('resize', onResize)
-  resize?.disconnect()
+  document.documentElement.classList.remove('reg-split')
 })
 watch(() => route.path, hide)
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="open && reg" ref="card" class="reg-card" role="dialog" :aria-label="`${reg.name}: ${reg.t}`"
-      :style="{ left: pos.left + 'px', top: pos.top + 'px', maxHeight: pos.maxH + 'px' }" @scroll.passive="updateMore">
+    <Transition name="rc-slide">
+    <aside v-if="open && reg" ref="card" class="reg-card" :class="{ sheet: !wide }" role="complementary" :aria-label="`Register ${reg.name}: ${reg.t}`">
       <div class="rc-head">
         <code class="rc-name">{{ reg.name }}</code>
         <span class="rc-title">{{ reg.t }}</span>
+        <button type="button" class="rc-close" aria-label="Close register panel" @click.stop="hide">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+        </button>
       </div>
       <p v-if="reg.s" class="rc-sum">{{ reg.s }}</p>
       <dl class="rc-meta">
@@ -234,20 +236,45 @@ watch(() => route.path, hide)
           <p v-else-if="typeof f[6] === 'string' && showValues(f)" class="rc-desc">{{ f[6] }}</p>
         </li>
       </ul>
-      <div v-if="more" class="rc-fade" aria-hidden="true"><span>Scroll for more</span></div>
-    </div>
+    </aside>
+    </Transition>
+    <div v-if="open && reg && wide" class="rc-edge" role="separator" aria-orientation="vertical" tabindex="0"
+      aria-label="Resize register panel" :aria-valuenow="width || undefined" :aria-valuemin="MIN_W" :aria-valuemax="MAX_W"
+      title="Drag to resize, double-click to reset" @pointerdown="onEdgeDown" @dblclick="setWidth(0)" @keydown="onEdgeKey" @click.stop></div>
   </Teleport>
 </template>
 
 <style>
 /* The names in code listings: a quiet dotted underline says there is more */
-.vp-doc .reg-ref { cursor: help; border-radius: 3px; text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px }
+.vp-doc .reg-ref { cursor: pointer; border-radius: 3px; text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px }
 .vp-doc .reg-ref:hover, .vp-doc .reg-ref[aria-expanded=true] { background: var(--vp-c-default-soft); text-decoration-color: currentColor }
 .vp-doc .reg-ref:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 1px }
 
-.reg-card { position: fixed; z-index: 60; width: min(440px, calc(100vw - 16px)); max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 12px; border: 1px solid var(--vp-c-divider); border-radius: 12px; background: var(--vp-c-bg-elv); box-shadow: var(--vp-shadow-3); font-size: 13px; line-height: 1.5; color: var(--vp-c-text-1) }
+/* A column on the right, below the nav, the full height of the window; the page makes room for it */
+:root { --rc-w: clamp(360px, 30vw, 460px) }
+.reg-card { position: fixed; z-index: 25; top: calc(var(--vp-layout-top-height, 0px) + var(--vp-nav-height)); right: 0; bottom: 0; width: var(--rc-w); overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 24px; border-left: 1px solid var(--vp-c-divider); background: var(--vp-c-bg-elv); font-size: 13px; line-height: 1.5; color: var(--vp-c-text-1) }
+html.reg-split .VPContent { padding-right: var(--rc-w) !important }
+html.reg-split .VPDoc .aside { display: none }
+html.reg-split .VPDoc .content, html.reg-split .VPDoc .content-container { min-width: 0 !important }
+html.reg-split .pinout-fab { right: calc(var(--rc-w) + 24px) }
+/* The panel's left edge: drag it to resize */
+.rc-edge { position: fixed; z-index: 26; top: calc(var(--vp-layout-top-height, 0px) + var(--vp-nav-height)); bottom: 0; right: var(--rc-w); width: 10px; margin-right: -5px; cursor: col-resize; touch-action: none }
+.rc-edge::after { content: ''; position: absolute; inset: 0 4px; background: transparent; transition: background .15s }
+.rc-edge:hover::after, .rc-edge:focus-visible::after, html.reg-resizing .rc-edge::after { background: var(--vp-c-brand-1) }
+.rc-edge:focus-visible { outline: none }
+html.reg-resizing, html.reg-resizing * { cursor: col-resize !important; user-select: none !important }
+/* Narrow screens: a sheet over the bottom of the page */
+.reg-card.sheet { z-index: 60; top: auto; left: 0; width: auto; max-height: 60vh; padding: 14px 16px 20px; border-left: 0; border-top: 1px solid var(--vp-c-divider); border-radius: 14px 14px 0 0; box-shadow: var(--vp-shadow-3) }
+.reg-card.sheet .rc-head { top: -14px; margin: -14px -16px 0; padding: 14px 16px 6px }
+.rc-slide-enter-active, .rc-slide-leave-active { transition: transform .2s ease, opacity .2s ease }
+.rc-slide-enter-from, .rc-slide-leave-to { transform: translateX(24px); opacity: 0 }
+.rc-slide-enter-from.sheet, .rc-slide-leave-to.sheet { transform: translateY(24px) }
+@media (prefers-reduced-motion: reduce) { .rc-slide-enter-active, .rc-slide-leave-active { transition: none } }
+.rc-close { display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -6px 0 auto; border: 0; border-radius: 6px; background: none; color: var(--vp-c-text-2); cursor: pointer }
+.rc-close:hover { background: var(--vp-c-default-soft); color: var(--vp-c-text-1) }
+.rc-close svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round }
 .reg-card code { font-family: var(--vp-font-family-mono); font-size: 12px }
-.rc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px }
+.rc-head { position: sticky; top: -16px; z-index: 1; margin: -16px -20px 0; padding: 16px 20px 6px; background: var(--vp-c-bg-elv); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px }
 .rc-name { font-size: 15px !important; font-weight: 600; color: var(--vp-c-brand-1) }
 .rc-title { font-weight: 500 }
 .rc-sum { margin: 6px 0 0; color: var(--vp-c-text-2) }
@@ -278,9 +305,6 @@ button.rc-row[aria-expanded=true] .rc-chev { transform: rotate(180deg) }
 .rc-desc { margin: 0 0 8px 48px; color: var(--vp-c-text-2); font-size: 12.5px }
 .rc-link { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--vp-c-brand-1); text-decoration: none }
 .rc-link:hover { text-decoration: underline }
-/* Pinned to the bottom of the scrolling card while more is hidden below */
-.rc-fade { position: sticky; bottom: -12px; display: flex; align-items: flex-end; justify-content: center; height: 44px; margin: -44px -16px 0; padding-bottom: 6px; background: linear-gradient(transparent, var(--vp-c-bg-elv) 70%); pointer-events: none }
-.rc-fade span { font-size: 11.5px; font-weight: 500; color: var(--vp-c-text-3) }
 .rc-link svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round }
 @media (max-width: 480px) { .rc-row { grid-template-columns: 34px auto minmax(0, 1fr) auto } .rc-values, .rc-desc { margin-inline-start: 0 } }
 </style>
