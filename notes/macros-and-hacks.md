@@ -2,7 +2,7 @@
 title: "Macros and Hacks"
 short: "Macros and hacks"
 group: "C Reference"
-order: 3
+order: 4
 description: "C macros that save typing and bugs: #define names, bit and field helpers, wait-until-ready, masked GPIO addresses, and the classic macro mistakes."
 outline: deep
 ---

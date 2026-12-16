@@ -2,7 +2,7 @@
 title: "Splitting Code into Files"
 short: "Splitting into files"
 group: "C Reference"
-order: 5
+order: 6
 description: "Move a driver out of main.c into its own .c and .h pair, add it to the Keil project, share variables with extern, hide helpers with static, and fix the linker errors that come with it."
 outline: deep
 ---
