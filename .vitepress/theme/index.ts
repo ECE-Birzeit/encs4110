@@ -20,9 +20,16 @@ import HomeSections from './components/HomeSections.vue'
 import HomeNews from './components/HomeNews.vue'
 import AnnouncementBar from './components/AnnouncementBar.vue'
 import NewsList from './components/NewsList.vue'
+import Feedback from './components/Feedback.vue'
 import { useCodeTabSync } from './codeTabs'
 import { useAnalytics } from './analytics'
 import { data as pages } from './pages.data'
+
+// Page feedback goes to a Google Apps Script web app (scripts/feedback/README.md). Empty: the
+// widget is hidden on the live site.
+const FEEDBACK_URL = 'https://script.google.com/macros/s/AKfycbxptwrcZ6OR1iJQV6WzGExUSvtdtPvP5-9GvVFuO7q0KmQzinaLeR6-JXx_1wvksS3tCw/exec'
+// The lab-session experiments, which also ask about finishing, time and the hardest part
+const LAB_PAGES = /^\/experiments\/exp([5-9]|10)-/
 
 // The home page's section strip, counted from the pages, and the footer (home page only)
 const count = (s: string) => pages.filter((p) => p.section === s).length
@@ -63,6 +70,7 @@ export default {
       'home-features-after': () => [h(HomeNews), h(HomeSections, { items: sections })],
       'layout-top': () => h(AnnouncementBar),
       'doc-before': () => [h(PageUpdated), h(JumpToProcedure)],
+      'doc-footer-before': () => h(Feedback, { endpoint: FEEDBACK_URL, site: 'encs4110', labPages: LAB_PAGES }),
       'layout-bottom': () => [h(RegisterSW), h(ContinueReading, { lab: 'encs4110', mode: 'track' }), h(PinoutPanel, { boards: [{ key: 'launchpad', label: 'LaunchPad' }], width: 2200 }), h(RegisterCard), h(SiteFooter, footer)],
     })
   },
