@@ -2,7 +2,7 @@
 title: "The C Standard Library"
 short: "C library"
 group: "C Reference"
-order: 4
+order: 5
 description: "What the standard C headers give you on the Tiva: string.h, ctype.h, stdlib.h, math.h and stdio.h, the functions worth knowing in each, and what they cost in a 32 KB program."
 outline: deep
 ---

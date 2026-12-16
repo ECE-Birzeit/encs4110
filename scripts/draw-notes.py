@@ -9,6 +9,9 @@
   notes/led-close.svg     close-ups for the LED, button and potentiometer sections: each part
   notes/button-close.svg  on a short piece of breadboard, wired from the LaunchPad
   notes/pot-close.svg
+  notes/pointer-memory.svg  the Pointers note: x and p as boxes in RAM, p holding x's address
+  notes/port-pointers.svg   the Pointers note: GPIOD and GPIOF point at two copies of one register
+                            layout, so port->DIR is the same offset (+0x400) from either base
 
 Run from the repo root:  python3 scripts/draw-notes.py"""
 import importlib.util, os
@@ -371,6 +374,55 @@ def pot_close(path):
     s.save(path)
 
 
+def pointer_memory(path):
+    W, H = 820, 330
+    s = figs.Svg(W, H, 'Memory as numbered boxes. At address 0x2000.0004 is x, holding 10. At address 0x2000.0008 is p, holding 0x2000.0004, the address of x; an arrow goes from p to x. uint32_t x = 10; uint32_t *p = &x; then *p is the box p points at, so *p = 25 changes x to 25.')
+    X, BW, BH, Y0 = 200, 260, 56, 40
+    rows = [('0x2000.0000', '', '', False), ('0x2000.0004', 'x', '10', True),
+            ('0x2000.0008', 'p', '0x2000.0004', True), ('0x2000.000C', '', '', False)]
+    s.text(X + BW / 2, 18, 'RAM', 13, figs.DIM, weight='700')
+    for i, (addr, name, val, used) in enumerate(rows):
+        y = Y0 + i * BH
+        s.rect(X, y, BW, BH, '#ffffff' if used else '#f4f5f7', figs.INK, sw=1.5)
+        s.text(X - 14, y + BH / 2, addr, 13, figs.DIM, anchor='end', mono=True)
+        if used:
+            s.text(X + BW / 2, y + BH / 2, val, 17, figs.TEAL if name == 'p' else figs.INK, weight='700', mono=True)
+            s.text(X + 18, y + BH / 2, name, 17, figs.INK, anchor='start', weight='700', mono=True)
+    # arrow from p's box round the left side up to x's box
+    yp, yx = Y0 + 2 * BH + BH / 2, Y0 + BH + BH / 2
+    s.line([(X + BW + 4, yp), (X + BW + 44, yp), (X + BW + 44, yx), (X + BW + 8, yx)], figs.TEAL, w=3, marker_end=True)
+    s.text(X + BW + 58, (yp + yx) / 2, 'p points to x', 13, figs.TEAL, anchor='start', weight='700')
+    s.text(X - 120, 300, 'uint32_t x = 10;  uint32_t *p = &x;  *p = 25;  // x is now 25', 14, figs.INK, anchor='start', mono=True)
+    s.save(path)
+
+
+def port_pointers(path):
+    W, H = 1000, 380
+    s = figs.Svg(W, H, 'GPIOD and GPIOF are pointers. GPIOD holds 0x4000.7000 and GPIOF holds 0x4002.5000, the base of each port. Both ports have the same register layout: DATA at +0x3FC, DIR at +0x400, PUR at +0x510 and DEN at +0x51C. So port->DIR is the register 0x400 past whichever base the pointer holds: 0x4000.7400 for GPIOD and 0x4002.5400 for GPIOF. One function that takes a port pointer can set up any port.')
+    regs = [('DATA', 0x3FC), ('DIR', 0x400), ('PUR', 0x510), ('DEN', 0x51C)]
+    ports = [('GPIOD', 0x40007000, 300), ('GPIOF', 0x40025000, 690)]
+    BW, BH, Y0 = 250, 46, 120
+    s.text(165, Y0 - 24, 'offset', 13, figs.DIM, weight='700')
+    for i, (name, off) in enumerate(regs):
+        y = Y0 + i * BH
+        s.text(165, y + BH / 2, f'+0x{off:03X}', 14, figs.DIM, mono=True)
+    for pname, base, X in ports:
+        hx = lambda v: f'0x{v >> 16:04X}.{v & 0xFFFF:04X}'
+        # the pointer itself
+        s.rect(X + 10, 20, BW - 20, 40, '#ffffff', figs.TEAL, r=6, sw=2)
+        s.text(X + BW / 2, 40, f'{pname} = {hx(base)}', 14, figs.TEAL, weight='700', mono=True)
+        s.line([(X + BW / 2, 60), (X + BW / 2, Y0 - 8)], figs.TEAL, w=3, marker_end=True)
+        s.rect(X, Y0 - 4, BW, 4, figs.INK)
+        for i, (name, off) in enumerate(regs):
+            y = Y0 + i * BH
+            act = name == 'DIR'
+            s.rect(X, y, BW, BH, '#e6f4f5' if act else '#ffffff', figs.INK, sw=1.5)
+            s.text(X + 16, y + BH / 2, name, 15, figs.INK, anchor='start', weight='700', mono=True)
+            s.text(X + BW - 14, y + BH / 2, hx(base + off), 13, figs.DIM, anchor='end', mono=True)
+    s.text(W / 2, Y0 + 4 * BH + 40, 'port->DIR  =  the register 0x400 past the base in port', 15, figs.INK, weight='700', mono=True)
+    s.save(path)
+
+
 if __name__ == '__main__':
     os.makedirs('public/images/notes', exist_ok=True)
     lamp_states('public/images/notes/lamp-states.svg')
@@ -380,3 +432,5 @@ if __name__ == '__main__':
     led_close('public/images/notes/led-close.svg')
     button_close('public/images/notes/button-close.svg')
     pot_close('public/images/notes/pot-close.svg')
+    pointer_memory('public/images/notes/pointer-memory.svg')
+    port_pointers('public/images/notes/port-pointers.svg')

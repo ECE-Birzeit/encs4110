@@ -273,6 +273,8 @@ read_both(&x, &y);                      // Pass the addresses
 - An array's name is the address of its first element, so passing an array to a function passes a pointer. The function doesn't know the size: pass it as another parameter.
 - Registers are just memory addresses. `GPIOF->DATA` is "the `DATA` field of the struct at address `GPIOF_BASE`", which is why the header can give every register a name.
 
+More on pointers, including passing a struct or a port's registers to one function instead of repeating the code, is in [Pointers](./pointers).
+
 ## Structs
 
 A struct groups related variables under one name:
