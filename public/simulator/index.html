@@ -2,19 +2,20 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TM4C Lab: Circuit Simulator</title>
-<script>try{var th=localStorage.getItem('tm4c-theme'),q=/[?&]theme=(dark|light)/.exec(location.search);if(q)th=q[1];if(th==='dark'||th==='light')document.documentElement.setAttribute('data-theme',th);}catch(e){}</script>
+<meta name="claude:search" content="A browser circuit simulator for the TI TM4C123 LaunchPad (Tiva C) used in embedded-systems labs. You place LEDs, resistors, buttons, a potentiometer and an LCD on a breadboard, wire them to the board, write C in a code editor and watch the LEDs, LCD and variables react. It looks like a red LaunchPad board above a breadboard with a code panel; also called a microcontroller or Arduino-style simulator.">
+<script>try{var th=localStorage.getItem('tm4c-theme');if(th==='dark'||th==='light')document.documentElement.setAttribute('data-theme',th);}catch(e){}</script>
 <style>
-:root{--bg:#e6eef6;--grid:#d3dfeb;--grid2:#c3d2e1;--panel:#ffffff;--ink:#1d2733;--muted:#64748b;--line:#d9e1ea;--brand:#1b72e8;--go:#1f9d63;--stop:#d64545;--sel:#e8590c;--pin:#d9b44a;--board:#c3202a;--boardInk:#fff5f3;--bb:#ece6d4;--bbch:#d6cdb2;--bbh:#5b594c;--bbr:#d64545;--bbb:#3e63dd;--bbink:#8a8670;--code:#f6f8fb;--kw:#a626a4;--num:#b76b01;--cm:#8a94a3;--pp:#0b7285;--reg:#1b72e8;--warn:#b7791f;--err:#c92a2a;
+:root{--bg:#f6f6f7;--grid:#ebebed;--grid2:#dedee1;--panel:#ffffff;--ink:#3c3c43;--muted:#67676c;--line:#e2e2e3;--brand:#dc2626;--brandfill:#dc2626;--go:#1f9d63;--stop:#d64545;--sel:#2563eb;--pin:#d9b44a;--board:#c3202a;--boardInk:#fff5f3;--bb:#ffffff;--bbch:#e2e5ea;--bbh:#6b7280;--bbr:#d64545;--bbb:#3e63dd;--bbink:#6b7280;--code:#f6f6f7;--kw:#a626a4;--num:#b76b01;--cm:#8a8a90;--pp:#0b7285;--reg:#dc2626;--warn:#b7791f;--err:#c92a2a;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17212c;--grid:#1d2a38;--grid2:#26364a;--panel:#1f2a36;--ink:#e6edf5;--muted:#94a3b8;--line:#2f3d4d;--brand:#5aa2ff;--go:#34c38a;--stop:#ff7b7b;--board:#8c1a21;--bb:#3a3932;--bbch:#2a2923;--bbh:#b9b6a4;--bbr:#ff6b6b;--bbb:#6fa0ff;--bbink:#6d6a5c;--code:#16202b;--kw:#d68cf2;--num:#f0b45a;--cm:#6b7b8f;--pp:#63d0e3;--reg:#7db4ff;--warn:#f0b45a;--err:#ff8787;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#17212c;--grid:#1d2a38;--grid2:#26364a;--panel:#1f2a36;--ink:#e6edf5;--muted:#94a3b8;--line:#2f3d4d;--brand:#5aa2ff;--go:#34c38a;--stop:#ff7b7b;--board:#8c1a21;--bb:#3a3932;--bbch:#2a2923;--bbh:#b9b6a4;--bbr:#ff6b6b;--bbb:#6fa0ff;--bbink:#6d6a5c;--code:#16202b;--kw:#d68cf2;--num:#f0b45a;--cm:#6b7b8f;--pp:#63d0e3;--reg:#7db4ff;--warn:#f0b45a;--err:#ff8787;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161618;--grid:#1c1c1f;--grid2:#26262a;--panel:#1b1b1f;--ink:#dfdfd6;--muted:#98989f;--line:#2e2e32;--brand:#f87171;--brandfill:#dc2626;--go:#34c38a;--stop:#ff7b7b;--sel:#60a5fa;--board:#8c1a21;--bb:#ffffff;--bbch:#e2e5ea;--bbh:#6b7280;--bbr:#ff6b6b;--bbb:#6fa0ff;--bbink:#6b7280;--code:#202127;--kw:#d68cf2;--num:#f0b45a;--cm:#6b7b8f;--pp:#63d0e3;--reg:#f87171;--warn:#f0b45a;--err:#ff8787;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161618;--grid:#1c1c1f;--grid2:#26262a;--panel:#1b1b1f;--ink:#dfdfd6;--muted:#98989f;--line:#2e2e32;--brand:#f87171;--brandfill:#dc2626;--go:#34c38a;--stop:#ff7b7b;--sel:#60a5fa;--board:#8c1a21;--bb:#ffffff;--bbch:#e2e5ea;--bbh:#6b7280;--bbr:#ff6b6b;--bbb:#6fa0ff;--bbink:#6b7280;--code:#202127;--kw:#d68cf2;--num:#f0b45a;--cm:#6b7b8f;--pp:#63d0e3;--reg:#f87171;--warn:#f0b45a;--err:#ff8787;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}*{box-sizing:border-box}
-body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 Inter,ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
-.logo{display:flex;align-items:center;gap:8px;font-weight:700}.logo i{width:26px;height:26px;border-radius:6px;background:var(--brand);display:grid;place-items:center;color:#fff;font-style:normal;font-size:15px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700}.logo i{width:26px;height:26px;border-radius:8px;background:var(--brandfill);display:grid;place-items:center;color:#fff;font-style:normal;font-size:15px}
 #title{border:1px solid transparent;border-radius:6px;padding:4px 8px;background:transparent;color:var(--ink);font:inherit;width:118px}#title:hover,#title:focus{border-color:var(--line)}
 .tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.sp{flex:1}
-button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
 button:hover{border-color:var(--brand)}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
 #run svg,.logo i svg{display:inline-block;background:none}#run svg{width:12px;height:12px}.logo i svg{width:16px;height:16px}#run{background:var(--go);border-color:var(--go);color:#fff;font-weight:650;padding:6px 14px}#run.on{background:var(--stop);border-color:var(--stop)}
 #wc{display:flex;gap:4px;align-items:center;padding:0 6px;border-left:1px solid var(--line)}#wc[hidden]{display:none}#rvw{display:flex;gap:6px;align-items:center;padding:0 6px;border-left:1px solid var(--line)}#rvw[hidden]{display:none}#pw{display:flex;gap:6px;align-items:center;padding:0 6px;border-left:1px solid var(--line)}#pw[hidden]{display:none}#pw b{font-size:12px;color:var(--muted);font-weight:500}#pr{width:76px}#pv{font:600 12px ui-monospace,Menlo,Consolas,monospace;color:var(--muted);min-width:112px}#rvw b{font-size:12px;color:var(--muted);font-weight:500}#wc b{font-size:12px;color:var(--muted);font-weight:500;margin-right:2px}
@@ -23,7 +24,7 @@ button:hover{border-color:var(--brand)}button:focus-visible,select:focus-visible
 main{flex:1;display:flex;min-height:0}
 #wrap{flex:1;position:relative;min-width:0}
 svg{width:100%;height:100%;display:block;touch-action:none;background:var(--bg)}
-#pal{position:absolute;left:10px;top:10px;width:116px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;box-shadow:0 2px 8px rgba(20,40,70,.12)}
+#pal{position:absolute;left:10px;top:10px;width:116px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;box-shadow:0 3px 12px rgba(0,0,0,.08)}
 #pal h2{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:2px 2px 0;font-weight:650}
 .tile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;font-size:12px}.tile svg{width:44px;height:34px;background:none}
 #pal select{width:100%;font-size:12px;padding:3px 6px}
@@ -45,7 +46,7 @@ svg{width:100%;height:100%;display:block;touch-action:none;background:var(--bg)}
 <header>
 <div class="logo"><i><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></i>TM4C Lab</div><input id="title" value="Untitled circuit" aria-label="Project name">
 <div class="tools"><button id="rot" title="Rotate (R)">Rotate</button><button id="del" title="Delete">Delete</button>
-<span id="wc" hidden><b>Wire</b></span><span id="rvw" hidden><b>Value</b><select id="rv" aria-label="Resistor value"></select></span><span id="pw" hidden><b>Knob</b><input type="range" id="pr" min="0" max="100" value="50" aria-label="Potentiometer position"><span id="pv"></span></span>
+<span id="wc" hidden><b>Wire</b></span><span id="rvw" hidden><b>Value</b><select id="rv" aria-label="Resistor value"></select></span><span id="lw" hidden><b>Light</b><input type="range" id="lr" min="0" max="100" value="25" aria-label="Light level (log scale, 1 to 10000 lux)"><span id="lv"></span></span><span id="tw" hidden><b>Temp</b><input type="range" id="tr" min="-40" max="125" step="0.5" value="25" aria-label="Sensor temperature in degrees Celsius"><span id="tv"></span></span><span id="pw" hidden><b>Knob</b><input type="range" id="pr" min="0" max="100" value="50" aria-label="Potentiometer position"><span id="pv"></span></span>
 <button id="zo" aria-label="Zoom out">&minus;</button><button id="zi" aria-label="Zoom in">+</button><button id="zr">Fit</button></div>
 <span class="sp"></span><button id="theme" aria-label="Switch between light and dark mode" title="Switch between light and dark mode"></button><span class="chip" id="cpu" hidden></span><span class="chip" id="mode" title="The Run button executes a small C subset in JavaScript. It is not compiled ARM firmware.">Limited mode</span><span id="clock">0.000 s</span>
 <button id="run"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true" style="vertical-align:-1px;margin-right:6px"><path d="M6 4l14 8-14 8z"/></svg>Start Simulation</button>
@@ -59,9 +60,11 @@ svg{width:100%;height:100%;display:block;touch-action:none;background:var(--bg)}
 <button class="tile" draggable="true" data-add="res"><svg viewBox="0 0 44 34"><line x1="3" y1="17" x2="12" y2="17" stroke="currentColor" stroke-width="2"/><rect x="12" y="10" width="20" height="14" rx="5" fill="#e7d3a8" stroke="#8a7a52"/><rect x="16" y="10" width="3" height="14" fill="#d32f2f"/><rect x="21" y="10" width="3" height="14" fill="#d32f2f"/><rect x="26" y="10" width="3" height="14" fill="#8b4513"/><line x1="32" y1="17" x2="41" y2="17" stroke="currentColor" stroke-width="2"/></svg>Resistor</button>
 <select id="ohms" aria-label="Resistor value for new resistors"></select>
 <button class="tile" draggable="true" data-add="pot"><svg viewBox="0 0 44 34"><rect x="7" y="17" width="30" height="7" rx="2" fill="#1f4580"/><circle cx="22" cy="14" r="11" fill="#2b5aa8" stroke="currentColor" stroke-width="1.5"/><circle cx="22" cy="14" r="6" fill="#e8edf3"/><line x1="22" y1="14" x2="27" y2="8" stroke="#2b5aa8" stroke-width="2.5" stroke-linecap="round"/><line x1="11" y1="24" x2="11" y2="31" stroke="currentColor" stroke-width="2"/><line x1="22" y1="24" x2="22" y2="31" stroke="currentColor" stroke-width="2"/><line x1="33" y1="24" x2="33" y2="31" stroke="currentColor" stroke-width="2"/></svg>Potentiometer</button>
+<button class="tile" draggable="true" data-add="ldr"><svg viewBox="0 0 44 34"><circle cx="22" cy="14" r="11" fill="#d9b36a" stroke="currentColor" stroke-width="1.5"/><path d="M13 14H17L19 9L22 19L25 9L27 14H31" fill="none" stroke="#6b4a12" stroke-width="1.6" stroke-linejoin="round"/><line x1="15" y1="24" x2="15" y2="31" stroke="currentColor" stroke-width="2"/><line x1="29" y1="24" x2="29" y2="31" stroke="currentColor" stroke-width="2"/><path d="M4 4L9 8M4 10L9 11" stroke="#e0a800" stroke-width="1.6" stroke-linecap="round"/></svg>LDR (light)</button>
+<button class="tile" draggable="true" data-add="tmp"><svg viewBox="0 0 44 34"><path d="M10 24V13A12 12 0 0 1 34 13V24Z" fill="#2a2d33" stroke="currentColor" stroke-width="1.5"/><path d="M15 24V13A7 7 0 0 1 22 6" fill="none" stroke="#6c717c" stroke-width="1.2"/><line x1="14" y1="24" x2="14" y2="31" stroke="currentColor" stroke-width="2"/><line x1="22" y1="24" x2="22" y2="31" stroke="currentColor" stroke-width="2"/><line x1="30" y1="24" x2="30" y2="31" stroke="currentColor" stroke-width="2"/><text x="22" y="19" font-size="6" fill="#dfe3ea" text-anchor="middle" font-weight="700">TMP36</text></svg>Temp sensor</button>
 <button class="tile" draggable="true" data-add="btn"><svg viewBox="-32 -20 64 40"><g stroke-linecap="round"><line x1="-28" y1="0" x2="-15" y2="0" stroke="currentColor" stroke-width="2.4"/><line x1="15" y1="0" x2="28" y2="0" stroke="currentColor" stroke-width="2.4"/><rect x="-17" y="-16" width="34" height="32" rx="5" fill="#3a3d45" stroke="currentColor" stroke-width="2"/><circle cx="-13" cy="0" r="2.4" fill="#e6e6ea"/><circle cx="13" cy="0" r="2.4" fill="#e6e6ea"/><circle r="10" fill="#9a9ea9" stroke="#1d1f24" stroke-width="2"/><path d="M-5 -5Q-2 -8 3 -7" fill="none" stroke="#fff" stroke-width="1.6" opacity=".6"/></g></svg>Push button</button>
 <button class="tile" draggable="true" data-add="lcd"><svg viewBox="0 0 44 34"><rect x="2" y="6" width="40" height="22" rx="3" fill="#2f7d46" stroke="currentColor" stroke-width="1.5"/><rect x="6" y="11" width="32" height="12" rx="1.5" fill="#a8d34a" stroke="#1d2b12"/><g fill="#1d2b12"><rect x="9" y="14" width="3" height="6"/><rect x="14" y="14" width="3" height="6"/><rect x="19" y="14" width="3" height="6"/><rect x="24" y="14" width="3" height="6"/><rect x="29" y="14" width="3" height="6"/></g></svg>LCD 16&times;2</button>
-<button class="tile" draggable="true" data-add="bb"><svg viewBox="0 0 44 34"><rect x="4" y="5" width="36" height="24" rx="3" fill="#ece6d4" stroke="#8a8670"/><g fill="#5b594c"><circle cx="11" cy="12" r="1.5"/><circle cx="17" cy="12" r="1.5"/><circle cx="23" cy="12" r="1.5"/><circle cx="29" cy="12" r="1.5"/><circle cx="11" cy="22" r="1.5"/><circle cx="17" cy="22" r="1.5"/><circle cx="23" cy="22" r="1.5"/><circle cx="29" cy="22" r="1.5"/></g></svg>Breadboard</button>
+<button class="tile" draggable="true" data-add="bb"><svg viewBox="0 0 44 34"><rect x="4" y="5" width="36" height="24" rx="3" fill="#ffffff" stroke="#8a93a0"/><g fill="#5b594c"><circle cx="11" cy="12" r="1.5"/><circle cx="17" cy="12" r="1.5"/><circle cx="23" cy="12" r="1.5"/><circle cx="29" cy="12" r="1.5"/><circle cx="11" cy="22" r="1.5"/><circle cx="17" cy="22" r="1.5"/><circle cx="23" cy="22" r="1.5"/><circle cx="29" cy="22" r="1.5"/></g></svg>Breadboard</button>
 </div>
 <div id="msg">Wire pins by clicking one, then another. Click empty space in between to bend the wire.</div>
 </div>
@@ -73,7 +76,7 @@ svg{width:100%;height:100%;display:block;touch-action:none;background:var(--bg)}
 <div id="hs" role="separator" aria-orientation="horizontal" aria-label="Resize the console (drag, or use the arrow keys)" tabindex="0" title="Drag to resize the console. Double-click to reset"></div>
 <div class="ch"><span>Console</span><span class="sp"></span><button id="clr">Clear</button></div>
 <div id="con" role="log" aria-live="polite"></div>
-<p class="note" id="note">Limited mode runs C in JavaScript: GPIOA to GPIOF, ADC0/ADC1, SysTick (polling), SYSCTL->RCGCGPIO/RCGCADC, if/while/for, functions and prototypes, #define, string literals and char * parameters, the LCD module, and for Experiment 7: SysTick and TIMER0 to TIMER5 (one-shot, periodic, 16/32-bit, prescaler) with interrupts, NVIC enable/priority, GPIO interrupts. No UART/PWM/capture yet. Handlers run between statements (no entry latency). This is not compiled ARM firmware.</p>
+<p class="note" id="note">Limited mode runs C in JavaScript: GPIOA to GPIOF, ADC0/ADC1, SysTick (polling), SYSCTL->RCGCGPIO/RCGCADC, if/while/for, functions and prototypes, #define, string literals and char * parameters, float/double with sprintf %f and math functions, the LCD module, and for Experiment 7: SysTick and TIMER0 to TIMER5 (one-shot, periodic, 16/32-bit, prescaler) with interrupts, NVIC enable/priority, GPIO interrupts. No UART/PWM/capture yet. Handlers run between statements (no entry latency). This is not compiled ARM firmware.</p>
 </aside>
 </main>
 <script>
@@ -103,16 +106,24 @@ Object.keys(HDR).forEach(function(h){HDR[h].forEach(function(id,k){
 var HOLEY={a:62,b:76,c:90,d:104,e:118,f:160,g:174,h:188,i:202,j:216},RAILY={tp:14,tm:28,bp:258,bm:272};
 function bbHoles(){var h=[],c,i;'abcdefghij'.split('').forEach(function(l){for(c=1;c<=30;c++)h.push(l+c);});['tp','tm','bp','bm'].forEach(function(r){for(i=1;i<=25;i++)h.push(r+i);});return h;}
 var LCDT=['VSS','VDD','V0','RS','RW','E','D0','D1','D2','D3','D4','D5','D6','D7','A','K'];
-var TERMS={led:['A','K'],btn:['1','2'],res:['1','2'],pot:['1','W','2'],lcd:LCDT,bb:bbHoles()};
-var OFF={led:{A:[-7,28],K:[7,28]},btn:{'1':[-28,0],'2':[28,0]},res:{'1':[-42,0],'2':[42,0]},pot:{'1':[-28,0],'W':[0,0],'2':[28,0]},lcd:(function(){var o={};LCDT.forEach(function(n,i){o[n]=[-105+14*i,-38];});return o;})()};
+var TERMS={led:['A','K'],btn:['1','2'],res:['1','2'],pot:['1','W','2'],ldr:['1','2'],tmp:['VS','OUT','GND'],lcd:LCDT,bb:bbHoles()};
+var OFF={led:{A:[-7,28],K:[7,28]},btn:{'1':[-28,0],'2':[28,0]},res:{'1':[-42,0],'2':[42,0]},pot:{'1':[-28,0],'W':[0,0],'2':[28,0]},ldr:{'1':[-14,0],'2':[14,0]},tmp:{VS:[-14,0],OUT:[0,0],GND:[14,0]},lcd:(function(){var o={};LCDT.forEach(function(n,i){o[n]=[-105+14*i,-38];});return o;})()};
 function bbPos(c,p){var m=/^([a-j])(\d+)$/.exec(p);if(m)return {x:c.x+28+(+m[2]-1)*14,y:c.y+HOLEY[m[1]]};
  m=/^(tp|tm|bp|bm)(\d+)$/.exec(p);var i=+m[2]-1;return {x:c.x+49+i*14+Math.floor(i/5)*7,y:c.y+RAILY[m[1]]};}
 function strip(p){var m=/^([a-j])(\d+)$/.exec(p);return m?((m[1]<'f'?'u':'l')+m[2]):p.replace(/\d+$/,'');}
 function create(){return {comps:[],wires:[],seq:1};}
 function addComp(s,type,x,y,o){if(!TERMS[type])throw new Error('Unknown part: '+type);
- var c={id:'c'+(s.seq++),type:type,x:x,y:y,rot:0,color:(o&&o.color)||'red'};if(type==='res')c.ohms=Math.max(1,+(o&&o.ohms)||220);if(type==='pot'){c.ohms=Math.max(1,+(o&&o.ohms)||10000);c.pos=0.5;}s.comps.push(c);return c;}
+ var c={id:'c'+(s.seq++),type:type,x:x,y:y,rot:0,color:(o&&o.color)||'red'};if(type==='res')c.ohms=Math.max(1,+(o&&o.ohms)||220);if(type==='pot'){c.ohms=Math.max(1,+(o&&o.ohms)||10000);c.pos=0.5;}if(type==='ldr')c.light=(o&&o.light!=null)?Math.min(1,Math.max(0,+o.light)):0.25;if(type==='tmp')c.temp=(o&&o.temp!=null)?Math.min(TMAX,Math.max(TMIN,+o.temp)):25;s.comps.push(c);return c;}
 function setOhms(s,id,v){var c=comp(s,id);if(!c||(c.type!=='res'&&c.type!=='pot')||!(+v>0))return false;c.ohms=+v;return true;}
 /* Potentiometer: pos 0..1 is the wiper position from terminal 1 (0) to terminal 2 (1). */
+/* LDR (light-dependent resistor): light 0..1 is a log scale from 1 lux (0) to 10000 lux (1). Resistance model (assumption, GL55xx-like): R = 10 kOhm * (10 lux / lux)^0.7, limited to 100 Ohm .. 2 MOhm. */
+function lux(l){return Math.pow(10,4*Math.min(1,Math.max(0,l==null?0.25:l)));}
+function ldrOhms(l){return Math.min(2e6,Math.max(100,1e4*Math.pow(10/lux(l),0.7)));}
+function setLight(s,id,v){var c=comp(s,id);if(!c||c.type!=='ldr'||!isFinite(+v))return false;c.light=Math.min(1,Math.max(0,+v));return true;}
+/* TMP36-style analog temperature sensor: Vout = 0.5 V + 10 mV/degC (relative to its GND pin), powered from 2.7 V to 5.5 V, -40..125 degC. */
+var TMIN=-40,TMAX=125;
+function tmpVout(t){return 0.5+0.01*t;}
+function setTemp(s,id,v){var c=comp(s,id);if(!c||c.type!=='tmp'||!isFinite(+v))return false;c.temp=Math.min(TMAX,Math.max(TMIN,+v));return true;}
 function setPot(s,id,p){var c=comp(s,id);if(!c||c.type!=='pot'||!isFinite(+p))return false;c.pos=Math.min(1,Math.max(0,+p));return true;}
 function comp(s,id){for(var k=0;k<s.comps.length;k++)if(s.comps[k].id===id)return s.comps[k];return null;}
 function boardPinPos(id){var p=PINS[id];return p?{x:p.x,y:p.y}:null;}
@@ -176,14 +187,14 @@ function removeWaypoint(s,id,idx){var w=wire(s,id);if(!w||!w.pts[idx])return fal
 function wirePoints(s,w){return [epPos(s,w.a)].concat(w.pts,[epPos(s,w.b)]);}
 /* Build an example's external circuit: clears every part except breadboards and all wires, then adds the listed parts and wires (see circuits.js). Throws a readable error if the spec is wrong. */
 function applyCircuit(s,spec){s.comps=s.comps.filter(function(c){return c.type==='bb';});s.wires=[];var ids={};
- (spec.parts||[]).forEach(function(p){if(!TERMS[p.t]||p.t==='bb')throw new Error('Circuit part '+p.id+' has an unknown type '+p.t);var c=addComp(s,p.t,p.x,p.y,{color:p.color,ohms:p.ohms});if(p.rot)c.rot=((p.rot%4)+4)%4;if(p.pos!=null)setPot(s,c.id,p.pos);ids[p.id]=c.id;if(p.plug){var r0=snapInsert(s,c.id);if(!r0.ok)throw new Error('Circuit part '+p.id+' could not be plugged into the breadboard: '+(r0.msg||'its legs do not line up with free holes'));}});
+ (spec.parts||[]).forEach(function(p){if(!TERMS[p.t]||p.t==='bb')throw new Error('Circuit part '+p.id+' has an unknown type '+p.t);var c=addComp(s,p.t,p.x,p.y,{color:p.color,ohms:p.ohms,light:p.light,temp:p.temp});if(p.rot)c.rot=((p.rot%4)+4)%4;if(p.pos!=null)setPot(s,c.id,p.pos);ids[p.id]=c.id;if(p.plug){var r0=snapInsert(s,c.id);if(!r0.ok)throw new Error('Circuit part '+p.id+' could not be plugged into the breadboard: '+(r0.msg||'its legs do not line up with free holes'));}});
  function ep(r){var a=String(r).split(':');if(a[0]==='board')return {c:'board',p:a[1]};
   if(a[0]==='bb'){var bb=s.comps.filter(function(c){return c.type==='bb';})[0];if(!bb)throw new Error('The circuit uses a breadboard hole ('+r+') but there is no breadboard');return {c:bb.id,p:a[1]};}
   if(!(a[0] in ids))throw new Error('The circuit refers to an unknown part "'+a[0]+'"');return {c:ids[a[0]],p:a[1]};}
  (spec.wires||[]).forEach(function(w){var r=connect(s,ep(w.a),ep(w.b),{pts:w.pts,color:w.color});if(!r.ok)throw new Error('Circuit wire '+w.a+' to '+w.b+': '+r.msg);});
  return ids;}
 function epPos(s,e){return e.c==='board'?boardPinPos(e.p):termPos(comp(s,e.c),e.p);}
-return {BOARD:BOARD,HDR:HDR,TIES:TIES,PINS:PINS,FN:FN,TERMS:TERMS,create:create,addComp:addComp,comp:comp,boardPinPos:boardPinPos,termPos:termPos,epPos:epPos,nets:nets,connect:connect,removeWire:removeWire,removeComp:removeComp,moveComp:moveComp,applyCircuit:applyCircuit,setOhms:setOhms,setPot:setPot,wire:wire,setWireColor:setWireColor,addWaypoint:addWaypoint,moveWaypoint:moveWaypoint,removeWaypoint:removeWaypoint,wirePoints:wirePoints,unplug:unplug,snapInsert:snapInsert,rotate:rotate};
+return {lux:lux,ldrOhms:ldrOhms,setLight:setLight,setTemp:setTemp,tmpVout:tmpVout,TMIN:TMIN,TMAX:TMAX,BOARD:BOARD,HDR:HDR,TIES:TIES,PINS:PINS,FN:FN,TERMS:TERMS,create:create,addComp:addComp,comp:comp,boardPinPos:boardPinPos,termPos:termPos,epPos:epPos,nets:nets,connect:connect,removeWire:removeWire,removeComp:removeComp,moveComp:moveComp,applyCircuit:applyCircuit,setOhms:setOhms,setPot:setPot,wire:wire,setWireColor:setWireColor,addWaypoint:addWaypoint,moveWaypoint:moveWaypoint,removeWaypoint:removeWaypoint,wirePoints:wirePoints,unplug:unplug,snapInsert:snapInsert,rotate:rotate};
 })();
 if(typeof module!=='undefined')module.exports=Model;
 
@@ -192,7 +203,7 @@ if(typeof module!=='undefined')module.exports=Model;
    ints, if/while/for/do, functions, macros (#define NAME value), delay_ms()/delay_us(). Not supported: interrupts, SysTick, timers, ADC, UART, arrays, pointers. */
 var Sim=(function(M){
 'use strict';
-var TYPES={void:1,int:1,uint32_t:1,uint16_t:1,uint8_t:1,int32_t:1,int16_t:1,int8_t:1,unsigned:1,signed:1,char:1,short:1,long:1,volatile:1,const:1,static:1,bool:1,_Bool:1,size_t:1};
+var TYPES={void:1,int:1,uint32_t:1,uint16_t:1,uint8_t:1,int32_t:1,int16_t:1,int8_t:1,unsigned:1,signed:1,char:1,short:1,long:1,volatile:1,const:1,static:1,bool:1,_Bool:1,size_t:1,float:1,double:1};
 var PORTS=Object.assign(Object.create(null),{GPIOA:{i:0,m:0xFF},GPIOB:{i:1,m:0xFF},GPIOC:{i:2,m:0xFF},GPIOD:{i:3,m:0xFF},GPIOE:{i:4,m:0x3F},GPIOF:{i:5,m:0x1F}});
 var FIELD={DIR:'dir',DEN:'den',PUR:'pur',PDR:'pdr',AFSEL:'afsel'};
 var OTHER=['AMSEL','PCTL','LOCK','CR','DR2R','DR4R','DR8R','ODR','SLR','IS','IBE','IEV','IM','ICR','RIS','MIS','ADCCTL','DMACTL'];
@@ -201,14 +212,14 @@ var LET='ABCDEF';
 function E(ln,msg){return {user:true,ln:ln,msg:msg};}
 function isU0(w){return w.some(function(x){return /^(unsigned|uint\d+_t|bool|_Bool|size_t)$/.test(x);});}
 /* Storage flag of a declared type: false = int32, true = uint32, 8/16 = unsigned narrow (char on ARM is unsigned), -8/-16 = signed narrow. */
-function isU(w){var u=isU0(w);if(w.some(function(x){return x==='char'||x==='uint8_t'||x==='int8_t';}))return (w.indexOf('int8_t')>=0||w.indexOf('signed')>=0)?-8:8;
+function isU(w){if(w.indexOf('double')>=0)return 'd';if(w.indexOf('float')>=0)return 'f';var u=isU0(w);if(w.some(function(x){return x==='char'||x==='uint8_t'||x==='int8_t';}))return (w.indexOf('int8_t')>=0||w.indexOf('signed')>=0)?-8:8;
  if(w.some(function(x){return x==='short'||x==='uint16_t'||x==='int16_t';}))return u?16:-16;return u;}
-function tsize(w){var f=Math.abs(+isU(w));return f===8?1:f===16?2:4;}
+function tsize(w){var q=isU(w);if(q==='d')return 8;var f=Math.abs(+q);return f===8?1:f===16?2:4;}
 
-function lex(src){var toks=[],ln=1,i=0,m,re=/(\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(0[xX][0-9a-fA-F]+|\d+)[uUlL]*|([A-Za-z_]\w*)|(<<=|>>=|\+\+|--|->|<<|>>|<=|>=|==|!=|&&|\|\||[-+*\/%&|^]=|[-+*\/%&|^~!<>=(){}\[\];,.?:])|("(?:[^"\\\n]|\\.)*")|('(?:[^'\\\n]|\\.)')|([\s\S])/y;
+function lex(src){var toks=[],ln=1,i=0,m,re=/(\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)|((?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?|\d+[eE][-+]?\d+|0[xX][0-9a-fA-F]+|\d+)[uUlLfF]*|([A-Za-z_]\w*)|(<<=|>>=|\+\+|--|->|<<|>>|<=|>=|==|!=|&&|\|\||[-+*\/%&|^]=|[-+*\/%&|^~!<>=(){}\[\];,.?:])|("(?:[^"\\\n]|\\.)*")|('(?:[^'\\\n]|\\.)')|([\s\S])/y;
  while(i<src.length){re.lastIndex=i;m=re.exec(src);i=re.lastIndex;
   if(m[1]!==undefined){ln+=(m[1].match(/\n/g)||[]).length;continue;}
-  if(m[2]!==undefined)toks.push({k:'n',v:Number(m[2]),ln:ln});
+  if(m[2]!==undefined){var isfl=!/^0[xX]/.test(m[2])&&/[.eE]/.test(m[2]);toks.push({k:'n',v:Number(m[2]),fl:isfl?(/[fF]$/.test(m[0])?'f':'d'):undefined,ln:ln});}
   else if(m[3]!==undefined)toks.push({k:'id',v:m[3],ln:ln});
   else if(m[4]!==undefined)toks.push({k:'op',v:m[4],ln:ln});
   else if(m[5]!==undefined)toks.push({k:'s',v:m[5].slice(1,-1).replace(/\\(n|t|r|0|\\|"|')/g,function(_,c){return {n:'\n',t:'\t',r:'\r','0':'\0','\\':'\\','"':'"',"'":"'"}[c];}),ln:ln});
@@ -240,7 +251,7 @@ function parse(toks){var p=0;
   if(t.k==='op'&&/^(!|~|-|\+|\*)$/.test(t.v)){p++;return {t:'un',op:t.v,a:unary(),ln:t.ln};}
   if(t.k==='op'&&(t.v==='++'||t.v==='--')){p++;return {t:'inc',op:t.v,pre:1,a:unary(),ln:t.ln};}
   if(t.k==='id'&&t.v==='sizeof'){p++;need('(');if(isType(pk())){var sw=[];while(isType(pk()))sw.push(nx().v);var sp=false;while(eat('*'))sp=true;need(')');return {t:'num',v:sp?4:tsize(sw),ln:t.ln};}var se=expr();need(')');return {t:'sizeof',a:se,ln:t.ln};}
-  if(is('(')&&isType(toks[p+1]||{})){while(!is(')')&&pk().k!=='eof')p++;need(')');return unary();}
+  if(is('(')&&isType(toks[p+1]||{})){p++;var cw=[];while(isType(pk()))cw.push(nx().v);var cp=false;while(eat('*'))cp=true;need(')');var ce=unary();if(cp)return ce;return {t:'cast',u:(cw.length===1&&cw[0]==='void')?null:isU(cw),a:ce,ln:t.ln};}
   return post();}
  function post(){var e=prim();for(;;){var t=pk();
   if(is('->')||is('.')){p++;var n=nx();if(n.k!=='id')throw E(n.ln,'Expected a register name after '+t.v);e={t:'mem',o:e,p:n.v,ln:t.ln};}
@@ -249,14 +260,14 @@ function parse(toks){var p=0;
   else if(is('++')||is('--')){p++;e={t:'inc',op:t.v,pre:0,a:e,ln:t.ln};}
   else return e;}}
  function prim(){var t=nx();
-  if(t.k==='n')return {t:'num',v:t.v,ln:t.ln};
+  if(t.k==='n')return {t:'num',v:t.v,fl:t.fl,ln:t.ln};
   if(t.k==='s')return {t:'str',v:t.v,ln:t.ln};
   if(t.k==='id')return {t:'id',n:t.v,ln:t.ln};
   if(t.k==='op'&&t.v==='('){var e=expr();need(')');return e;}
   throw E(t.ln,"Unexpected '"+t.v+"' in an expression.");}
  function declStmt(){var t=pk(),w=[];while(isType(pk()))w.push(nx().v);var vs=[];
   do{var ptr=false;while(eat('*'))ptr=true;var n=nx();if(n.k!=='id')throw E(n.ln,"Expected a variable name but found '"+n.v+"'.");
-   var dm=dims();vs.push({n:n.v,dims:dm,u:isU(w),ptr:ptr,i:eat('=')?(dm?initList():expr()):null});}while(eat(','));
+   var dm=dims();vs.push({n:n.v,dims:dm,u:(ptr&&typeof isU(w)==='string')?false:isU(w),ptr:ptr,i:eat('=')?(dm?initList():expr()):null});}while(eat(','));
   need(';','after the declaration');return {t:'decl',vs:vs,u:isU(w),ln:t.ln};}
  function dims(){var d=[];while(is('[')){p++;d.push(is(']')?null:expr());need(']');}return d.length?d:null;}
  function initList(){if(!is('{'))return expr();var t=nx(),els=[];while(!is('}')){els.push(initList());if(!eat(','))break;}need('}','to end the initialiser list');return {t:'list',e:els,ln:t.ln};}
@@ -284,15 +295,15 @@ function parse(toks){var p=0;
  var globals=[],funcs=Object.create(null);
  while(pk().k!=='eof'){var t=pk();
   if(!isType(t))throw E(t.ln,"Expected a function or a variable declaration but found '"+t.v+"'.");
-  var w=[];while(isType(pk()))w.push(nx().v);while(eat('*')){}var nm=nx();if(nm.k!=='id')throw E(nm.ln,'Expected a name after the type.');
+  var w=[];while(isType(pk()))w.push(nx().v);var fptr=false;while(eat('*'))fptr=true;var nm=nx();if(nm.k!=='id')throw E(nm.ln,'Expected a name after the type.');
   if(is('(')){p++;var params=[];
    if(is(')')){}else if(pk().v==='void'&&toks[p+1]&&toks[p+1].v===')'){p++;}
-   else do{var pw=[];while(isType(pk()))pw.push(nx().v);while(eat('*')){}var pn=nx();if(pn.k!=='id')throw E(pn.ln,'Expected a parameter name.');while(is('[')){p++;if(!is(']'))expr();need(']');}params.push({n:pn.v,u:isU(pw)});}while(eat(','));
+   else do{var pw=[];while(isType(pk()))pw.push(nx().v);var pptr=false;while(eat('*'))pptr=true;var pn=nx();if(pn.k!=='id')throw E(pn.ln,'Expected a parameter name.');while(is('[')){p++;if(!is(']'))expr();need(']');}params.push({n:pn.v,u:(pptr&&typeof isU(pw)==='string')?false:isU(pw)});}while(eat(','));
    need(')');if(eat(';'))continue;var body=stmt();if(body.t!=='blk')throw E(nm.ln,'A function body must be inside { }.');
-   funcs[nm.v]={params:params,body:body,ln:nm.ln};}
+   funcs[nm.v]={params:params,body:body,ln:nm.ln,rt:fptr?undefined:(w.length===1&&w[0]==='void')?null:isU(w)};}
   else{var gp=true;
-   (function(nmx,ptrx){var dm=dims();globals.push({n:nmx.v,dims:dm,ptr:ptrx,i:eat('=')?(dm?initList():expr()):null,u:isU(w),ln:nmx.ln});})(nm,false);
-   while(eat(',')){var gq=false;while(eat('*'))gq=true;var n2=nx();(function(nmx,ptrx){var dm=dims();globals.push({n:nmx.v,dims:dm,ptr:ptrx,i:eat('=')?(dm?initList():expr()):null,u:isU(w),ln:nmx.ln});})(n2,gq);}need(';','after the declaration');}}
+   (function(nmx,ptrx){var dm=dims();globals.push({n:nmx.v,dims:dm,ptr:ptrx,i:eat('=')?(dm?initList():expr()):null,u:(ptrx&&typeof isU(w)==='string')?false:isU(w),ln:nmx.ln});})(nm,fptr);
+   while(eat(',')){var gq=false;while(eat('*'))gq=true;var n2=nx();(function(nmx,ptrx){var dm=dims();globals.push({n:nmx.v,dims:dm,ptr:ptrx,i:eat('=')?(dm?initList():expr()):null,u:(ptrx&&typeof isU(w)==='string')?false:isU(w),ln:nmx.ln});})(n2,gq);}need(';','after the declaration');}}
  return {globals:globals,funcs:funcs};}
 
 /* Multi-file projects: #include "x.h" pulls in a project file (once, like a header guard); every other .c file of the project is compiled together with main.c.
@@ -311,7 +322,18 @@ function locate(e,map){if(e&&map&&e.file===undefined&&e.ln>=1&&map[e.ln-1]){var 
 function compile(src,files){var map=null;try{if(files){if(!Object.prototype.hasOwnProperty.call(files,'main.c'))files=Object.assign({'main.c':src},files);var a=assemble(files,'main.c');src=a.text;map=a.map;}
  var prog=parse(lex(pre(src)));prog.map=map;return {ok:true,prog:prog};}catch(e){if(e&&e.user)return {ok:false,err:locate(e,map)};throw e;}}
 
-function bop(op,a,b,ln){switch(op){
+/* Floating point (float = 32-bit, double = 64-bit) is carried as a boxed value so that 3.0/2 is 1.5 while 3/2 stays 1. */
+function Fl(f,d){this.f=f;this.d=d;}
+function isF(v){return v instanceof Fl;}
+function mkF(f,d){return new Fl(d?f:Math.fround(f),!!d);}
+function toInt(v){var x=Math.trunc(v.f);if(x!==x)return 0;return x>4294967295?4294967295:x<-2147483648?-2147483648:x;}
+function fmtF(v){var x=v.f;if(!isFinite(x))return x!==x?'nan':(x<0?'-inf':'inf');return String(Number(x.toPrecision(v.d?15:7)));}
+function fop(op,a,b,ln){var x=isF(a)?a.f:a,y=isF(b)?b.f:b,d=(isF(a)&&a.d)||(isF(b)&&b.d),r;
+ switch(op){case '+':r=x+y;break;case '-':r=x-y;break;case '*':r=x*y;break;case '/':r=x/y;break;
+  case '==':return x===y?1:0;case '!=':return x!==y?1:0;case '<':return x<y?1:0;case '>':return x>y?1:0;case '<=':return x<=y?1:0;case '>=':return x>=y?1:0;
+  default:throw E(ln,"The operator '"+op+"' needs integers, but one side is a float. Cast it first, for example (int)x "+op+" 3.");}
+ return mkF(r,d);}
+function bop(op,a,b,ln){if(isF(a)||isF(b))return fop(op,a,b,ln);switch(op){
  case '+':return a+b;case '-':return a-b;case '*':return a*b;
  case '/':if(!b)throw E(ln,'Division by zero.');return Math.trunc(a/b);
  case '%':if(!b)throw E(ln,'Division by zero.');return a%b;
@@ -361,6 +383,7 @@ Dev.prototype.write=function(per,reg,v,ln){if(per==='ADC0'||per==='ADC1'){this.a
 var CPUC=50,IRQN={"0":"GPIOA","1":"GPIOB","2":"GPIOC","3":"GPIOD","4":"GPIOE","5":"UART0","6":"UART1","7":"SSI0","8":"I2C0","9":"PWM0_FAULT","10":"PWM0_0","11":"PWM0_1","12":"PWM0_2","13":"QEI0","14":"ADC0SS0","15":"ADC0SS1","16":"ADC0SS2","17":"ADC0SS3","18":"WATCHDOG","19":"TIMER0A","20":"TIMER0B","21":"TIMER1A","22":"TIMER1B","23":"TIMER2A","24":"TIMER2B","25":"COMP0","26":"COMP1","28":"SYSCTL","29":"FLASH_CTRL","30":"GPIOF","33":"UART2","34":"SSI1","35":"TIMER3A","36":"TIMER3B","37":"I2C1","38":"QEI1","39":"CAN0","40":"CAN1","43":"HIBERNATE","44":"USB0","45":"PWM0_3","46":"UDMA","47":"UDMAERR","48":"ADC1SS0","49":"ADC1SS1","50":"ADC1SS2","51":"ADC1SS3","54":"SSI2","55":"SSI3","56":"UART3","57":"UART4","58":"UART5","59":"UART6","60":"UART7","68":"I2C2","69":"I2C3","70":"TIMER4A","71":"TIMER4B","92":"TIMER5A","93":"TIMER5B","94":"WTIMER0A","95":"WTIMER0B","96":"WTIMER1A","97":"WTIMER1B","98":"WTIMER2A","99":"WTIMER2B","100":"WTIMER3A","101":"WTIMER3B","102":"WTIMER4A","103":"WTIMER4B","104":"WTIMER5A","105":"WTIMER5B","106":"SYSEXC","118":"PWM1_0","119":"PWM1_1","120":"PWM1_2","121":"PWM1_3","122":"PWM1_FAULT"};
 var IRQNUM={};Object.keys(IRQN).forEach(function(k){IRQNUM[IRQN[k]]=+k;});IRQNUM.SysTick=-1;
 var TMIRQ=[[19,20],[21,22],[23,24],[35,36],[70,71],[92,93]];
+function adcOfIrq(n){if(n>=14&&n<=17)return [0,n-14];if(n>=48&&n<=51)return [1,n-48];return null;}
 function tmOfIrq(n){for(var i=0;i<6;i++)for(var s=0;s<2;s++)if(TMIRQ[i][s]===n)return [i,s];return null;}
 Dev.prototype.nvs=function(){return this.nv||(this.nv={en:{},prio:{},swp:{},primask:0,stPrio:0,active:[],count:{},warned:{}});};
 Dev.prototype.irqName=function(n){return n<0?'SysTick':(IRQN[n]||('IRQ'+n));};
@@ -393,14 +416,15 @@ Dev.prototype.tmAccess=function(per,reg,w,v,ln){var i=+per.slice(5),T,self=this,
      if(T.cfg===1){sb.run=0;continue;}
      sb.run=1;sb.sC=now*CPUC;sb.lat=T.ilr[q]>>>0;sb.pC=tmPeriod(T,q);}
     else if(!on&&was)sb.run=0;}
-   if(v&0x6060)this.warn('tmot'+i,per+'->CTL: output trigger / PWM / event bits are not modelled (no ADC trigger from timers yet).');this.evChanged();return 0;}return T.ctl;}
+   if(v&0x4040)this.warn('tmot'+i,per+'->CTL: PWM-output-level bits (TAPWML/TBPWML) are not modelled.');if(v&0x2020&&T.cfg!==4&&(v&0x2000))this.warn('tmotb'+i,per+'->CTL: TBOTE needs the 16-bit split mode (CFG = 4).');this.evChanged();return 0;}return T.ctl;}
  if(reg==='IMR'){if(w){T.imr=v&0x1F1F;this.evChanged();return 0;}return T.imr;}
  if(reg==='RIS'){if(w)throw E(ln,per+'->RIS is read-only. Clear the flag by writing 1 to '+per+'->ICR.');
   for(var q2=0;q2<2;q2++){var sb2=T.sub[q2];if(sb2.run&&!(T.ris&(q2?0x100:1))&&this.skip){var tgt=(sb2.sC+sb2.pC)/CPUC,ne=this.nextEvent(),us=Math.ceil(Math.min(tgt,ne)-now);if(us>0){this.skip(us);now=this.now();this.advance(now);}}}
   return T.ris;}
  if(reg==='MIS'){if(w)throw E(ln,per+'->MIS is read-only.');return T.ris&T.imr;}
  if(reg==='ICR'){if(w){T.ris&=~v;this.evChanged();return 0;}return 0;}
- if(reg==='SYNC'||reg==='RTCPD'||reg==='TAPS'||reg==='TBPS'||reg==='PP'||reg==='ADCEV'||reg==='DMAEV'||reg==='CC')throw E(ln,per+'->'+reg+' is not modelled in limited mode.');
+ if(reg==='SYNC'||reg==='RTCPD'||reg==='TAPS'||reg==='TBPS'||reg==='PP'||reg==='DMAEV'||reg==='CC')throw E(ln,per+'->'+reg+' is not modelled in limited mode.');
+ if(reg==='ADCEV')throw E(ln,per+'->ADCEV is not modelled. The ENCS4110 manual starts the ADC from a timer with CTL.TAOTE/TBOTE only; the simulator does the same.');
  if(!m)throw E(ln,per+'->'+reg+' is not a known GPTM register (CFG, TAMR, TBMR, CTL, IMR, RIS, MIS, ICR, TAILR, TBILR, TAPR, TBPR, TAR, TBR, TAV, TBV).');
  if(k==='MR'){if(w){if(b32())return 0;T.mr[s]=v&0x7FF;return 0;}return T.mr[s];}
  if(k==='ILR'){if(w){if(b32())return 0;T.ilr[s]=v>>>0;if(!T.sub[s].run)T.sub[s].lat=T.ilr[s]>>>0;this.evChanged();return 0;}return T.ilr[s];}
@@ -412,11 +436,17 @@ Dev.prototype.advance=function(now){var s=this.stt,C=now*CPUC,i,q;
  if(s&&s.en&&s.load){var cpu=(s.ctrl&4)?CPUC:4,k=Math.floor((now-s.t0)*cpu),wr=Math.floor(k/(s.load+1));if(wr>s.kint){s.kint=wr;if(s.ctrl&2)s.pend=1;}}
  if(this.tm)for(i=0;i<6;i++){var T=this.tm[i];if(!T)continue;for(q=0;q<2;q++){var sb=T.sub[q];if(!sb.run)continue;
    if(C>=sb.sC+sb.pC){var n=Math.floor((C-sb.sC)/sb.pC);T.ris|=q?0x100:1;
+    if(T.ctl&(q?0x2000:0x20)){var one=(T.mr[q]&3)===1,kk,lim=one?1:Math.min(n,20000);for(kk=one?1:n-lim+1;kk<=(one?1:n);kk++)this.adcFire(5,(sb.sC+kk*sb.pC)/CPUC);}
     if((T.mr[q]&3)===1){sb.run=0;T.ctl&=q?~0x100:~1;}else{sb.sC+=n*sb.pC;sb.lat=T.ilr[q]>>>0;sb.pC=tmPeriod(T,q);}}}}};
 /* Next simulated time (us) at which a timer or SysTick would assert an interrupt that is unmasked at its source. */
+/* Hardware trigger pulse (EMUX source em) to every enabled ADC module at time t (us). */
+Dev.prototype.adcFire=function(em,t){for(var i=0;i<2;i++){var a=this.adcs&&this.adcs[i];if(a&&(this.adcRc>>i&1)){a.sync(t);a.fire(em,t);}}};
+Dev.prototype.adcWants=function(em){for(var i=0;i<2;i++){var a=this.adcs&&this.adcs[i];if(a&&(this.adcRc>>i&1)&&a.wants(em))return true;}return false;};
 Dev.prototype.nextEvent=function(){var best=Infinity,s=this.stt,i,q;
  if(s&&s.en&&s.load&&(s.ctrl&2)&&!s.pend){var cpu=(s.ctrl&4)?CPUC:4;best=Math.min(best,s.t0+Math.ceil((s.kint+1)*(s.load+1)/cpu));}
- if(this.tm)for(i=0;i<6;i++){var T=this.tm[i];if(!T)continue;for(q=0;q<2;q++){var sb=T.sub[q];if(sb.run&&(T.imr&(q?0x100:1))&&!(T.ris&(q?0x100:1)))best=Math.min(best,(sb.sC+sb.pC)/CPUC);}}
+ if(this.tm)for(i=0;i<6;i++){var T=this.tm[i];if(!T)continue;for(q=0;q<2;q++){var sb=T.sub[q];if(sb.run&&(((T.imr&(q?0x100:1))&&!(T.ris&(q?0x100:1)))||((T.ctl&(q?0x2000:0x20))&&this.adcWants(5))))best=Math.min(best,(sb.sC+sb.pC)/CPUC);}}
+
+ if(this.adcs)for(i=0;i<2;i++){var ad=this.adcs[i];if(ad&&(this.adcRc>>i&1)&&ad.im){var nx=ad.next();if(nx<Infinity)best=Math.min(best,nx);}}
  return best;};
 Dev.prototype.evChanged=function(){if(this.onEv)this.onEv();};
 /* NVIC registers (ISER, ICER, ISPR, ICPR, IP) as arrays, plus the CMSIS helpers. */
@@ -430,16 +460,17 @@ Dev.prototype.nvicWrite=function(reg,idx,v,ln){var nv=this.nvs(),i,self=this;thi
   if(reg==='ISER'){nv.en[n]=1;this.modelNote(n);}else if(reg==='ICER')nv.en[n]=0;else if(reg==='ISPR')nv.swp[n]=1;else if(reg==='ICPR')nv.swp[n]=0;}
  if(reg==='IP')nv.prio[idx]=(v>>5)&7;
  this.evChanged();if(this.onWrite)this.onWrite();};
-Dev.prototype.modelNote=function(n){if(n<=4||n===30||tmOfIrq(n))return;this.warn('irqm'+n,'IRQ '+n+' ('+this.irqName(n)+') is enabled, but this peripheral has no model in limited mode, so it will never fire.');};
+Dev.prototype.modelNote=function(n){if(n<=4||n===30||tmOfIrq(n)||adcOfIrq(n))return;this.warn('irqm'+n,'IRQ '+n+' ('+this.irqName(n)+') is enabled, but this peripheral has no model in limited mode, so it will never fire.');};
 Dev.prototype.lineAsserted=function(n){var p=n<=4?n:n===30?5:-1,t;
  if(p>=0){if(!(this.rc>>p&1))return false;this.scan(p);return (this.ris[p]&(this.p[p].regs.IM||0))!==0;}
+ var aq=adcOfIrq(n);if(aq){var ad=this.adcs[aq[0]];if(!ad||!(this.adcRc>>aq[0]&1))return false;ad.sync(this.now());return ((ad.ris&ad.im)>>aq[1]&1)===1;}
  t=tmOfIrq(n);if(t&&this.tm&&this.tm[t[0]]){var T=this.tm[t[0]];return !!(T.ris&T.imr&(t[1]?0x100:1));}
  return false;};
 /* The interrupts that could run now: asserted (or software pending), enabled in the NVIC, not already running. */
 Dev.prototype.irqCandidates=function(){var nv=this.nvs(),out=[],self=this,seen={};
  function add(n,pr){out.push({irq:n,prio:pr,name:self.irqName(n),handler:self.irqName(n)+'_Handler'});}
  var s=this.stt;if(s&&s.pend)add(-1,nv.stPrio);
- var lines=[0,1,2,3,4,30],i;for(i=0;i<6;i++)for(var q=0;q<2;q++)lines.push(TMIRQ[i][q]);
+ var lines=[0,1,2,3,4,30,14,15,16,17,48,49,50,51],i;for(i=0;i<6;i++)for(var q=0;q<2;q++)lines.push(TMIRQ[i][q]);
  Object.keys(nv.swp).forEach(function(k){if(nv.swp[k]&&lines.indexOf(+k)<0)lines.push(+k);});
  lines.forEach(function(n){if(!nv.en[n])return;if(nv.swp[n]||self.lineAsserted(n))add(n,nv.prio[n]||0);});
  return out;};
@@ -450,9 +481,11 @@ Dev.prototype.adcAccess=function(per,reg,w,v,ln){var n=per==='ADC1'?1:0,off=ADCR
  if(off===undefined)throw E(ln,per+'->'+reg+' is not a modelled ADC register in limited mode (ACTSS, RIS, IM, ISC, OSTAT, EMUX, USTAT, SSPRI, PSSI, SSMUXn, SSCTLn, SSFIFOn, SSFSTATn are).');
  if(!(this.adcRc>>n&1)){this.warn('adcclk'+n,per+' was accessed before its clock was enabled (SYSCTL->RCGCADC bit '+n+'). The access is ignored; reads return 0.');return 0;}
  var d=this,a=this.adcs[n];
- if(!a){var AD=typeof Adc!=='undefined'?Adc:require('./adc.js');a=this.adcs[n]=new AD.Adc({n:n,hz:1e6,env:{volt:function(p){return d.env.volt?d.env.volt(p):null;}},dev:this,log:this.env.log,irq:function(){}});a.dieTemp=this.dieTemp;}
+ if(!a){var AD=typeof Adc!=='undefined'?Adc:require('./adc.js');a=this.adcs[n]=new AD.Adc({n:n,hz:1e6,env:{volt:function(p){return d.env.volt?d.env.volt(p):null;}},dev:this,log:this.env.log,irq:function(){},trigOk:{5:true}});a.dieTemp=this.dieTemp;}
  var t=this.now();
- try{a.sync(t);var r=a.reg(off,w,v,t);a.sync(t);this.env.changed();return r;}
+ try{this.advance(t);a.sync(t);
+  if(!w&&(off===0x04||off===0x0C||(m&&m[1]==='SSFSTAT'))&&this.skip&&!(a.ris&(off===0x0C?a.im:15))&&!a.cur&&!a.pending.length&&this.adcWants(5)){var ne=this.nextEvent(),us=Math.ceil(ne-t);if(us>0&&ne<Infinity){this.skip(us);t=this.now();this.advance(t);a.sync(t);}}
+  var r=a.reg(off,w,v,t);a.sync(t);this.env.changed();if(w)this.evChanged();return r;}
  catch(e){if(e&&e.fault)throw E(ln,e.msg);throw e;}};
 Dev.prototype.scan=function(i){if(!this.irqHook)return;var s=this.p[i],r=s.regs,is=r.IS||0,ibe=r.IBE||0,iev=r.IEV||0,im=r.IM||0,prev=this.prev[i],ris=this.ris[i],m=PORTS['GPIO'+LET[i]].m,b;
  for(b=0;b<8;b++){var bit=1<<b;if(!(m&bit))continue;var inp=(this.rc>>i&1)&&(s.den&bit)&&!(s.dir&bit)&&!(s.afsel&bit);
@@ -494,15 +527,20 @@ function evaluate(S,drv,pulls,pressed,sw,burnt0){
  Object.keys(M.PINS).forEach(function(p){var r=M.PINS[p].role,k='board:'+p;if(r==='gnd')src(idx[k],0);else if(r==='3v3')src(idx[k],VDD);else if(r==='5v')src(idx[k],VBUS);});
  Object.keys(drv).forEach(function(p){src(idx['board:'+p],drv[p]?VDD:0);});
  Object.keys(sw).forEach(function(p){if(sw[p])src(idx['board:'+p],0);});
- var edges=[],leds=[];
+ var edges=[],leds=[],sensors={};
+ S.comps.forEach(function(c){if(c.type!=='tmp')return;var a=idx[c.id+':VS'],g=idx[c.id+':GND'],o=idx[c.id+':OUT'],vs=a===undefined?undefined:fixed[f(a)],vg=g===undefined?undefined:fixed[f(g)],ok=vs!==undefined&&vg!==undefined&&vs-vg>=2.7&&vs-vg<=5.5,vo=ok?vg+M.tmpVout(c.temp==null?25:c.temp):null;
+  sensors[c.id]={powered:ok,vout:vo,why:ok?'':(a===undefined||g===undefined||vs===undefined||vg===undefined)?'VS and GND must both be wired to supply pins (3V3/VBUS and GND)':'supply is '+(vs-vg).toFixed(2)+' V; the sensor needs 2.7 V to 5.5 V'};
+  if(ok&&o!==undefined)src(o,vo);});
  Object.keys(pulls).forEach(function(p){edges.push({a:idx['board:'+p],b:pulls[p]==='up'?V3:G0,g:1/RPULL});});
  S.comps.forEach(function(c){
   if(c.type==='pot'){var pp=Math.min(1,Math.max(0,c.pos==null?0.5:c.pos)),R=c.ohms||10000,p1=idx[c.id+':1'],pw=idx[c.id+':W'],p2=idx[c.id+':2'];
    if(p1!==undefined&&pw!==undefined)edges.push({a:p1,b:pw,g:1/Math.max(R*pp,0.05)});
    if(pw!==undefined&&p2!==undefined)edges.push({a:pw,b:p2,g:1/Math.max(R*(1-pp),0.05)});return;}
+  if(c.type==='tmp')return;
   var a=idx[c.id+':'+(c.type==='led'?'A':'1')],b=idx[c.id+':'+(c.type==='led'?'K':'2')];
   if(a===undefined||b===undefined)return;
   if(c.type==='res')edges.push({a:a,b:b,g:1/Math.max(c.ohms||220,0.01)});
+  else if(c.type==='ldr')edges.push({a:a,b:b,g:1/M.ldrOhms(c.light)});
   else if(c.type==='led')leds.push({id:c.id,a:a,k:b,vf:VF[c.color]||2.0,on:false});});
  function pass(){
   var roots={};Object.keys(idx).forEach(function(k){roots[f(idx[k])]=1;});var rl=Object.keys(roots).map(Number),V={};
@@ -535,14 +573,15 @@ function evaluate(S,drv,pulls,pressed,sw,burnt0){
  function vk(key){var i=idx[key];if(i===undefined)return null;var v=V[f(i)];return isNaN(v)?null:v;}
  function volt(pin){return vk('board:'+pin);}
  var shorts=[];Object.keys(M.PINS).forEach(function(p){var i=idx['board:'+p];if(i!==undefined&&conflict[f(i)])shorts.push(p);});
- return {level:level,volt:volt,vk:vk,leds:lit,ledI:ledI,burnt:burnt,burntNew:newly,rgb:{PF1:drv.PF1===1,PF2:drv.PF2===1,PF3:drv.PF3===1},shorts:shorts};}
+ return {level:level,volt:volt,vk:vk,leds:lit,ledI:ledI,burnt:burnt,burntNew:newly,sensors:sensors,rgb:{PF1:drv.PF1===1,PF2:drv.PF2===1,PF3:drv.PF3===1},shorts:shorts};}
 
 function makeRuntime(prog,dev){
- var rt={t:0,ops:0},G={vars:Object.create(null),fl:Object.create(null)},depth=0;dev.now=function(){return rt.t;};rt.kick=false;rt.due=Infinity;rt.prog=0;rt.same=0;rt.lastIrq=null;rt.lastProg=-1;dev.irqHook=function(n,a){if(a)rt.kick=true;};dev.onWrite=function(){rt.kick=true;};dev.onEv=function(){rt.kick=true;rt.due=dev.nextEvent();};dev.skip=function(us){rt.t+=us;rt.wait=(rt.wait||0)+us;};G.vars.SystemCoreClock=50000000;G.fl.SystemCoreClock=true;rt.globals=function(){return prog.globals.map(function(g){var v=G.vars[g.n];if(v&&v.arr)return {name:g.n,u:false,v:0,txt:arrTxt(v)};return {name:g.n,u:(G.fl[g.n]===true||G.fl[g.n]>0),v:v};});};
+ var rt={t:0,ops:0},G={vars:Object.create(null),fl:Object.create(null)},depth=0;dev.now=function(){return rt.t;};rt.kick=false;rt.due=Infinity;rt.prog=0;rt.same=0;rt.lastIrq=null;rt.lastProg=-1;dev.irqHook=function(n,a){if(a)rt.kick=true;};dev.onWrite=function(){rt.kick=true;};dev.onEv=function(){rt.kick=true;rt.due=dev.nextEvent();};dev.skip=function(us){rt.t+=us;rt.wait=(rt.wait||0)+us;};G.vars.SystemCoreClock=50000000;G.fl.SystemCoreClock=true;rt.globals=function(){return prog.globals.map(function(g){var v=G.vars[g.n];if(v&&v.arr)return {name:g.n,u:false,v:0,txt:arrTxt(v)};if(isF(v))return {name:g.n,u:false,v:v.f,txt:fmtF(v),isf:true};return {name:g.n,u:(G.fl[g.n]===true||G.fl[g.n]>0),v:v};});};
  function child(sc){return {vars:Object.create(sc.vars),fl:Object.create(sc.fl)};}
- function co(v,u){if(v&&typeof v==='object')return v;if(typeof u==='number'){var b=Math.abs(u),m=Math.pow(2,b)-1;v=(v>>>0)&m;return (u<0&&v>=Math.pow(2,b-1))?v-Math.pow(2,b):v;}return u?(v>>>0):(v|0);}
- function def(sc,n,v,u){sc.vars[n]=co(v,u);sc.fl[n]=(typeof u==='number')?u:!!u;}
+ function co(v,u){if(u==='f'||u==='d'){if(v&&typeof v==='object'&&!isF(v))return v;var fx=isF(v)?v.f:v;return mkF(fx,u==='d');}if(isF(v))v=toInt(v);if(v&&typeof v==='object')return v;if(typeof u==='number'){var b=Math.abs(u),m=Math.pow(2,b)-1;v=(v>>>0)&m;return (u<0&&v>=Math.pow(2,b-1))?v-Math.pow(2,b):v;}return u?(v>>>0):(v|0);}
+ function def(sc,n,v,u){sc.vars[n]=co(v,u);sc.fl[n]=(typeof u==='number'||typeof u==='string')?u:!!u;}
  function setv(sc,n,v){var o=sc.vars;while(o&&!Object.prototype.hasOwnProperty.call(o,n))o=Object.getPrototypeOf(o);o[n]=co(v,sc.fl[n]);}
+ function tv(v,n){return isF(v)?(v.f!==0?1:0):isP(v)?1:num(v,n);}
  function isP(v){return !!v&&typeof v==='object'&&(typeof v.s==='string'||!!v.a);}
  function pd(v){return (v&&typeof v==='object'&&v.arr)?{a:v,i:0}:v;}
  function pcp(o,d){return {s:o.s,a:o.a,i:o.i+d};}
@@ -551,24 +590,32 @@ function makeRuntime(prog,dev){
  function pwrite(p,k,v,ln){if(!p.a)throw E(ln,'String literals are read-only. Copy it into a char array first (char buf[16]; strcpy(buf, "text");).');var i=p.i+k;if(i<0||i>=p.a.v.length)throw E(ln,'Array index '+i+' is outside the array (valid indexes are 0 to '+(p.a.v.length-1)+').');
   var el=p.a.v[i];if(el&&el.arr)throw E(ln,'This element is a whole row of a 2-D array; index it again, e.g. a[row][col].');p.a.v[i]=co(v,p.a.f);return p.a.v[i];}
  function mkArr(dm,f,ptr,ln,k){k=k||0;var n=dm[k];if(!(n>=1&&n<=65536))throw E(ln,'Array size must be between 1 and 65536 (it is '+n+').');
-  var a={arr:true,v:[],f:ptr?false:f,sz:ptr?4:(Math.abs(+f)===8?1:Math.abs(+f)===16?2:4)};for(var i=0;i<n;i++)a.v.push(k+1<dm.length?mkArr(dm,f,ptr,ln,k+1):0);return a;}
+  var a={arr:true,v:[],f:ptr?false:f,sz:ptr?4:(f==='d'?8:Math.abs(+f)===8?1:Math.abs(+f)===16?2:4)};for(var i=0;i<n;i++)a.v.push(k+1<dm.length?mkArr(dm,f,ptr,ln,k+1):((!ptr&&(f==='f'||f==='d'))?mkF(0,f==='d'):0));return a;}
  function asz(a){return a.v.length*((a.v.length&&a.v[0]&&a.v[0].arr)?asz(a.v[0]):a.sz);}
  function initArr(a,init,sc,ln,nm){
   if(init.t==='str'){if(init.v.length>a.v.length)throw E(ln,"The string is too long for array '"+nm+"' ("+init.v.length+' characters, size '+a.v.length+').');for(var i=0;i<init.v.length;i++)a.v[i]=init.v.charCodeAt(i);return;}
   if(init.t!=='list')throw E(ln,"Array '"+nm+"' must be initialised with { ... } (or a string for a char array).");
   if(init.e.length>a.v.length)throw E(ln,"Too many initialisers for array '"+nm+"' ("+init.e.length+' for size '+a.v.length+').');
-  init.e.forEach(function(x,i){var el=a.v[i];if(el&&el.arr)initArr(el,x,sc,ln,nm);else{var vv=pd(ev(x,sc));a.v[i]=isP(vv)?vv:co(num(vv,x),a.f);}});}
+  init.e.forEach(function(x,i){var el=a.v[i];if(el&&el.arr)initArr(el,x,sc,ln,nm);else{var vv=pd(ev(x,sc));a.v[i]=isP(vv)?vv:co(isF(vv)?vv:num(vv,x),a.f);}});}
  function defArr(sc,v,n){var dm=v.dims.map(function(d){return d?num(ev(d,sc),n):null;});
   if(dm[0]===null){if(!v.i)throw E(n.ln,"Array '"+v.n+"' needs a size or an initialiser.");dm[0]=v.i.t==='list'?v.i.e.length:v.i.t==='str'?v.i.v.length+1:0;}
   for(var k=1;k<dm.length;k++)if(dm[k]===null)throw E(n.ln,'Only the first array dimension can be left empty.');
   var a=mkArr(dm,v.u,v.ptr,n.ln);if(v.i)initArr(a,v.i,sc,n.ln,v.n);sc.vars[v.n]=a;sc.fl[v.n]=false;}
- function arrTxt(a){var out=[],i,cap=16;for(i=0;i<a.v.length&&i<cap;i++){var e=a.v[i];out.push(e&&e.arr?arrTxt(e):(e&&typeof e==='object')?'ptr':e);}
+ function arrTxt(a){var out=[],i,cap=16;for(i=0;i<a.v.length&&i<cap;i++){var e=a.v[i];out.push(e&&e.arr?arrTxt(e):isF(e)?fmtF(e):(e&&typeof e==='object')?'ptr':e);}
   var t='['+out.join(', ')+(a.v.length>cap?', ...':'')+']';if(a.sz===1&&typeof a.v[0]==='number'){var x='';for(i=0;i<a.v.length&&a.v[i];i++)x+=(a.v[i]>=32&&a.v[i]<127)?String.fromCharCode(a.v[i]):'?';t='"'+x+'" '+t;}return t;}
  function cstr(p,ln){p=pd(p);if(!isP(p))throw E(ln,'A string (char array or string literal) is expected here.');var x='',k=0,c;while((c=pread(p,k,ln))!==0){x+=String.fromCharCode(c&255);if(++k>70000)throw E(ln,'String is not terminated by 0.');}return x;}
  function putstr(p,txt,ln){for(var k=0;k<=txt.length;k++)pwrite(p,k,k<txt.length?txt.charCodeAt(k):0,ln);}
- function fmt(f,a,ln){var ai=0;return f.replace(/%([-0]*)(\d*)(?:l|h)*([diuxXcs%])/g,function(m,fl,wd,cv){if(cv==='%')return '%';if(ai>=a.length)throw E(ln,'sprintf: not enough arguments for the format string.');var v=a[ai++],r;
-   if(cv==='s')r=cstr(v,ln);else{if(isP(v))throw E(ln,'sprintf: %'+cv+' needs a number, not a string.');r=cv==='c'?String.fromCharCode(v&255):cv==='x'?(v>>>0).toString(16):cv==='X'?(v>>>0).toString(16).toUpperCase():cv==='u'?String(v>>>0):String(v|0);}
-   var w=+wd||0;if(r.length<w){if(fl.indexOf('-')>=0)r=r+new Array(w-r.length+1).join(' ');else if(fl.indexOf('0')>=0&&cv!=='s'&&cv!=='c'){var neg=r[0]==='-';r=(neg?'-':'')+new Array(w-r.length+1).join('0')+(neg?r.slice(1):r);}else r=new Array(w-r.length+1).join(' ')+r;}return r;}).replace(/%[0-9.]*[fgeE]/g,function(){throw E(ln,'sprintf: floating point (%f) is not supported in limited mode.');});}
+ /* C rounds an exact decimal tie to even (printf("%.0f",2.5) is 2); JavaScript toFixed rounds it up, so ties are detected from the exact expansion. */
+ function cfix(x,p){p=Math.min(p,100);var r=x.toFixed(p),ax=Math.abs(x);if(ax>=1e21||p>40||!isFinite(x))return r;var full=ax.toFixed(Math.min(100,p+60)),dot=full.indexOf('.'),tail=full.slice(dot+1+p);if(/^50*$/.test(tail)){var tr=p===0?full.slice(0,dot):full.slice(0,dot+1+p);if((+tr.charAt(tr.length-1))%2===0)r=(x<0?'-':'')+tr;}return r;}
+ function cexp(x,p,cv){var t=x.toExponential(Math.min(p,100)).replace(/e([+-])(\d)$/,'e$10$2');return cv==='E'?t.toUpperCase():t;}
+ function cg(x,p,cv){if(p===0)p=1;if(x===0)return '0';var ex=+x.toExponential(p-1).split('e')[1],t;if(ex<-4||ex>=p){t=x.toExponential(p-1).replace(/\.?0+e/,'e').replace(/e([+-])(\d)$/,'e$10$2');}else{t=cfix(x,Math.max(0,p-1-ex));if(t.indexOf('.')>=0)t=t.replace(/\.?0+$/,'');}return cv==='G'?t.toUpperCase():t;}
+ function fmt(f,a,ln){var ai=0;return f.replace(/%([-0+ ]*)(\d*)(?:\.(\d+))?(?:l|h)*([diuxXcsfFeEgG%])/g,function(m,fl,wd,pr,cv){if(cv==='%')return '%';if(ai>=a.length)throw E(ln,'sprintf: not enough arguments for the format string.');var v=a[ai++],r,isnum=true;
+   if(cv==='s'){r=cstr(v,ln);isnum=false;}
+   else if('fFeEgG'.indexOf(cv)>=0){if(isP(v))throw E(ln,'sprintf: %'+cv+' needs a number, not a string.');var x=isF(v)?v.f:v;if(!isFinite(x))r=x!==x?'nan':(x<0?'-inf':'inf');else{var pp=pr===undefined?6:+pr;r=(cv==='f'||cv==='F')?cfix(x,pp):(cv==='e'||cv==='E')?cexp(x,pp,cv):cg(x,pp,cv);}
+    if(x>=0||x!==x){if(fl.indexOf('+')>=0)r='+'+r;else if(fl.indexOf(' ')>=0)r=' '+r;}}
+   else{if(isP(v))throw E(ln,'sprintf: %'+cv+' needs a number, not a string.');if(isF(v))throw E(ln,'sprintf: %'+cv+' needs an integer but the argument is a float. Use %f (for example %.2f), or cast it: (int)x.');
+    if(cv==='c'){r=String.fromCharCode(v&255);isnum=false;}else{r=cv==='x'?(v>>>0).toString(16):cv==='X'?(v>>>0).toString(16).toUpperCase():cv==='u'?String(v>>>0):String(v|0);if((cv==='d'||cv==='i')&&(v|0)>=0){if(fl.indexOf('+')>=0)r='+'+r;else if(fl.indexOf(' ')>=0)r=' '+r;}}}
+   var w=+wd||0;if(r.length<w){if(fl.indexOf('-')>=0)r=r+new Array(w-r.length+1).join(' ');else if(fl.indexOf('0')>=0&&isnum&&isFinite(parseFloat(r))){var sg=/^[-+ ]/.test(r)?r[0]:'';r=sg+new Array(w-r.length+1).join('0')+(sg?r.slice(1):r);}else r=new Array(w-r.length+1).join(' ')+r;}return r;});}
  var LIB={strlen:function(a,n){return cstr(a[0],n.ln).length;},
   strcpy:function(a,n){putstr(a[0],cstr(a[1],n.ln),n.ln);return 0;},
   strcat:function(a,n){var d=cstr(a[0],n.ln);putstr(pcp(pd(a[0]),d.length),cstr(a[1],n.ln),n.ln);return 0;},
@@ -580,39 +627,45 @@ function makeRuntime(prog,dev){
   sprintf:function(a,n){var t=fmt(cstr(a[1],n.ln),a.slice(2),n.ln);putstr(pd(a[0]),t,n.ln);return t.length;},
   abs:function(a){return Math.abs(a[0]|0);}};
  LIB.memmove=LIB.memcpy;
- function num(v,n){if(typeof v==='object'){if(v.arr)throw E(n.ln,'An array cannot be used as a number. Use an element such as a[0].');if(isP(v))throw E(n.ln,'A string or pointer cannot be used as a number here. Use *p or p[0] to read a character.');throw E(n.ln,'A peripheral cannot be used as a number. Use a register such as GPIOF->DATA.');}return v;}
+ function fv(v){return isF(v)?v.f:v;}
+ function mf(name,fn,two){var g=function(a,n){if(a.length!==(two?2:1))throw E(n.ln,name+'() takes '+(two?2:1)+' argument(s).');if(isP(a[0])||(two&&isP(a[1])))throw E(n.ln,name+'() needs numbers.');return mkF(fn(fv(a[0]),two?fv(a[1]):0),true);};LIB[name]=g;LIB[name+'f']=function(a,n){var r=g(a,n);return mkF(r.f,false);};}
+ mf('sqrt',Math.sqrt);mf('fabs',Math.abs);mf('sin',Math.sin);mf('cos',Math.cos);mf('tan',Math.tan);mf('atan',Math.atan);mf('asin',Math.asin);mf('acos',Math.acos);mf('exp',Math.exp);mf('log',Math.log);mf('log10',Math.log10);
+ mf('floor',Math.floor);mf('ceil',Math.ceil);mf('round',function(x){return Math.sign(x)*Math.round(Math.abs(x));});mf('trunc',Math.trunc);
+ mf('pow',Math.pow,true);mf('atan2',Math.atan2,true);mf('fmod',function(x,y){return x%y;},true);mf('fmin',Math.min,true);mf('fmax',Math.max,true);
+ function num(v,n){if(isF(v))return toInt(v);if(typeof v==='object'){if(v.arr)throw E(n.ln,'An array cannot be used as a number. Use an element such as a[0].');if(isP(v))throw E(n.ln,'A string or pointer cannot be used as a number here. Use *p or p[0] to read a character.');throw E(n.ln,'A peripheral cannot be used as a number. Use a register such as GPIOF->DATA.');}return v;}
  function lookup(n,sc,ln){if(n in sc.vars)return sc.vars[n];if(n==='SYSCTL'||PORTS[n]||n==='ADC0'||n==='ADC1'||n==='SysTick'||n==='NVIC'||/^TIMER[0-5]$/.test(n))return {per:n};
-  if(n==='true')return 1;if(n==='false'||n==='NULL')return 0;
+  if(n==='M_PI')return mkF(Math.PI,true);if(n==='M_E')return mkF(Math.E,true);if(n==='true')return 1;if(n==='false'||n==='NULL')return 0;
   var mq=/^(\w+)_IRQn$/.exec(n);if(mq&&IRQNUM[mq[1]]!==undefined)return IRQNUM[mq[1]];
   if(UNSUP.test(n))throw E(ln,n+' is not supported in limited mode yet. Limited mode runs GPIO code only; real firmware execution comes in a later stage.');
   throw E(ln,"'"+n+"' is not defined. Limited mode knows GPIOA to GPIOF, TIMER0 to TIMER5, ADC0/ADC1, SysTick, NVIC, SYSCTL, your own variables and #define macros.");}
  function per(n,sc){var o=ev(n,sc);if(typeof o!=='object')throw E(n.ln,"'->' can only be used on a peripheral such as GPIOF or SYSCTL.");return o.per;}
  function ev(n,sc){switch(n.t){
-  case 'num':return n.v;case 'str':return {s:n.v,i:0};
+  case 'num':return n.fl?mkF(n.v,n.fl!=='f'):n.v;
+  case 'cast':{var cv=pd(ev(n.a,sc));if(isP(cv))return cv;if(n.u===null)return 0;return co(cv,n.u);}case 'str':return {s:n.v,i:0};
   case 'id':return lookup(n.n,sc,n.ln);
   case 'idx':{if(n.o.t==='mem'&&per(n.o.o,sc)==='NVIC')return dev.nvicRead(n.o.p,num(ev(n.i,sc),n),n.ln);var ps=pd(ev(n.o,sc));if(!isP(ps))throw E(n.ln,'Only arrays, strings and pointers can be indexed with [ ].');return pread(ps,num(ev(n.i,sc),n),n.ln);}
   case 'sizeof':{var so=n.a.t==='id'?lookup(n.a.n,sc,n.ln):ev(n.a,sc);return (so&&so.arr)?asz(so):4;}
   case 'mem':return dev.read(per(n.o,sc),n.p,n.ln);
-  case 'un':{if(n.op==='*'){var pp=pd(ev(n.a,sc));if(!isP(pp))throw E(n.ln,"'*' can only be used on a string or array pointer in limited mode (for example char *s). Pointers to memory and registers are not supported.");return pread(pp,0,n.ln);}var a=num(ev(n.a,sc),n);return n.op==='!'?(a?0:1):n.op==='~'?(~a)>>>0:n.op==='-'?-a:a;}
-  case 'bin':if(n.op==='&&')return num(ev(n.a,sc),n)&&num(ev(n.b,sc),n)?1:0;if(n.op==='||')return num(ev(n.a,sc),n)||num(ev(n.b,sc),n)?1:0;
+  case 'un':{if(n.op==='*'){var pp=pd(ev(n.a,sc));if(!isP(pp))throw E(n.ln,"'*' can only be used on a string or array pointer in limited mode (for example char *s). Pointers to memory and registers are not supported.");return pread(pp,0,n.ln);}var av=ev(n.a,sc);if(isF(av)){if(n.op==='-')return mkF(-av.f,av.d);if(n.op==='+')return av;if(n.op==='!')return av.f===0?1:0;throw E(n.ln,"'~' needs an integer, but this is a float.");}var a=num(av,n);return n.op==='!'?(a?0:1):n.op==='~'?(~a)>>>0:n.op==='-'?-a:a;}
+  case 'bin':if(n.op==='&&')return tv(ev(n.a,sc),n)&&tv(ev(n.b,sc),n)?1:0;if(n.op==='||')return tv(ev(n.a,sc),n)||tv(ev(n.b,sc),n)?1:0;
    {var ba=pd(ev(n.a,sc)),bb=pd(ev(n.b,sc));
     if(isP(ba)||isP(bb)){if(n.op==='+'&&isP(ba)&&!isP(bb))return pcp(ba,num(bb,n));if(n.op==='+'&&isP(bb)&&!isP(ba))return pcp(bb,num(ba,n));if(n.op==='-'&&isP(ba)&&!isP(bb))return pcp(ba,-num(bb,n));
      if(n.op==='-'&&isP(ba)&&isP(bb)&&(ba.a||ba.s)===(bb.a||bb.s))return ba.i-bb.i;
      if((n.op==='=='||n.op==='!=')){var same=isP(ba)&&isP(bb)?((ba.a||ba.s)===(bb.a||bb.s)&&ba.i===bb.i):false;return (n.op==='=='?same:!same)?1:0;}
      throw E(n.ln,'This pointer operation is not supported in limited mode (pointer + number, pointer - number, pointer - pointer and ==/!= are).');}
-    return bop(n.op,num(ba,n),num(bb,n),n.ln);}
-  case 'tern':return ev(n.c,sc)?ev(n.a,sc):ev(n.b,sc);
+    if(isF(ba)||isF(bb))return fop(n.op,ba,bb,n.ln);return bop(n.op,num(ba,n),num(bb,n),n.ln);}
+  case 'tern':return tv(ev(n.c,sc),n)?ev(n.a,sc):ev(n.b,sc);
   case 'asg':return assign(n,sc);
   case 'inc':return incdec(n,sc);
   case 'call':return callS(n,sc);}
   throw E(n.ln,'Unsupported expression.');}
  function target(l,sc,ln){if(l.t==='id'){var cur=lookup(l.n,sc,ln);if(cur&&typeof cur==='object'&&cur.arr)throw E(ln,"'"+l.n+"' is an array and cannot be assigned as a whole. Assign its elements (a[0] = ...) or use strcpy/memcpy.");if(cur&&typeof cur==='object'&&cur.per)throw E(ln,"'"+l.n+"' is a peripheral and cannot be assigned to.");return {get:function(){return sc.vars[l.n];},set:function(v){setv(sc,l.n,v);return sc.vars[l.n];}};}
-  if(l.t==='mem'){var p=per(l.o,sc);return {get:function(){return dev.read(p,l.p,ln);},set:function(v){dev.write(p,l.p,v>>>0,ln);return v>>>0;}};}
-  if(l.t==='idx'&&l.o.t==='mem'&&per(l.o.o,sc)==='NVIC'){var ni=num(ev(l.i,sc),l);return {get:function(){return dev.nvicRead(l.o.p,ni,ln);},set:function(v){dev.nvicWrite(l.o.p,ni,v>>>0,ln);return v>>>0;}};}
+  if(l.t==='mem'){var p=per(l.o,sc);return {get:function(){return dev.read(p,l.p,ln);},set:function(v){var iv=num(v,l)>>>0;dev.write(p,l.p,iv,ln);return iv;}};}
+  if(l.t==='idx'&&l.o.t==='mem'&&per(l.o.o,sc)==='NVIC'){var ni=num(ev(l.i,sc),l);return {get:function(){return dev.nvicRead(l.o.p,ni,ln);},set:function(v){var iv=num(v,l)>>>0;dev.nvicWrite(l.o.p,ni,iv,ln);return iv;}};}
   if(l.t==='idx'){var ap=pd(ev(l.o,sc));if(!isP(ap))throw E(ln,'Only arrays and pointers can be indexed with [ ].');var ak=num(ev(l.i,sc),l);return {get:function(){return pread(ap,ak,ln);},set:function(v){return pwrite(ap,ak,v,ln);}};}
   if(l.t==='un'&&l.op==='*'){var dp=pd(ev(l.a,sc));if(!isP(dp))throw E(ln,"'*' can only be assigned through a char array or pointer here.");return {get:function(){return pread(dp,0,ln);},set:function(v){return pwrite(dp,0,v,ln);}};}throw E(ln,'The left side of = must be a variable or a register.');}
- function assign(n,sc){var r0=pd(ev(n.r,sc)),r=(n.op==='='&&isP(r0))?r0:num(r0,n),tg=target(n.l,sc,n.ln);return tg.set(n.op==='='?r:bop(n.op.slice(0,-1),tg.get(),r,n.ln));}
- function incdec(n,sc){var tg=target(n.a,sc,n.ln),old=tg.get();if(isP(old)){var np=pcp(old,n.op==='++'?1:-1);tg.set(np);return n.pre?np:old;}var nw=tg.set(n.op==='++'?old+1:old-1);return n.pre?nw:old;}
+ function assign(n,sc){var r0=pd(ev(n.r,sc)),r=((n.op==='='&&isP(r0))||isF(r0))?r0:num(r0,n),tg=target(n.l,sc,n.ln);return tg.set(n.op==='='?r:bop(n.op.slice(0,-1),tg.get(),r,n.ln));}
+ function incdec(n,sc){var tg=target(n.a,sc,n.ln),old=tg.get();if(isP(old)){var np=pcp(old,n.op==='++'?1:-1);tg.set(np);return n.pre?np:old;}var nw=tg.set(bop(n.op==='++'?'+':'-',old,1,n.ln));return n.pre?nw:old;}
  var CMSIS={
   NVIC_EnableIRQ:function(a,n){chk(a[0],n);dev.nvicWrite('ISER',a[0]>>5,1<<(a[0]&31),n.ln);return 0;},
   NVIC_DisableIRQ:function(a,n){chk(a[0],n);dev.nvicWrite('ICER',a[0]>>5,1<<(a[0]&31),n.ln);return 0;},
@@ -638,10 +691,10 @@ function makeRuntime(prog,dev){
    nv.count[x.name]=(nv.count[x.name]||0)+1;nv.active.push({irq:x.irq,prio:x.prio});
    try{yield* callG({t:'call',n:x.handler,a:[],ln:f.ln},G);}finally{nv.active.pop();}}
   rt.due=dev.nextEvent();}
- function clearHint(n){var t=tmOfIrq(n);if(t)return 'Clear the flag inside the handler: TIMER'+t[0]+'->ICR = '+(t[1]?'0x100':'0x1')+'; (time-out flag).';
+ function clearHint(n){var aq=adcOfIrq(n);if(aq)return 'Clear the flag inside the handler: ADC'+aq[0]+'->ISC = (1 << '+aq[1]+'); (and read ADC'+aq[0]+'->SSFIFO'+aq[1]+' to empty the FIFO).';var t=tmOfIrq(n);if(t)return 'Clear the flag inside the handler: TIMER'+t[0]+'->ICR = '+(t[1]?'0x100':'0x1')+'; (time-out flag).';
   if(n<=4||n===30)return 'Clear the flag inside the handler: write the pin bit to GPIO'+'ABCDEF'[n===30?5:n]+'->ICR.';return 'Clear the flag of the peripheral inside the handler.';}
- function* callG(n,sc){var args=n.a.map(function(x){var v=pd(ev(x,sc));return isP(v)?v:num(v,n);});
-  if((n.n==='delay_ms'||n.n==='delay_us')&&!prog.funcs[n.n]){var rem=Math.max(0,args[0]||0)*(n.n==='delay_ms'?1000:1);
+ function* callG(n,sc){var args=n.a.map(function(x){var v=pd(ev(x,sc));return (isP(v)||isF(v))?v:num(v,n);});
+  if((n.n==='delay_ms'||n.n==='delay_us')&&!prog.funcs[n.n]){var rem=Math.max(0,(isF(args[0])?args[0].f:args[0])||0)*(n.n==='delay_ms'?1000:1);
    while(rem>0){if(rt.kick||rt.t>=rt.due)yield* service();var sl=Math.min(rem,5000),ne=dev.nextEvent();if(ne>rt.t&&ne-rt.t<sl)sl=Math.ceil(ne-rt.t);if(sl<1)sl=1;if(sl>rem)sl=rem;rt.t+=sl;rem-=sl;rt.prog++;dev.env.changed();yield {wait:sl};}
    if(rt.kick||rt.t>=rt.due)yield* service();return 0;}
   if(!prog.funcs[n.n]&&CMSIS[n.n])return CMSIS[n.n](args,n);
@@ -651,25 +704,25 @@ function makeRuntime(prog,dev){
   if(args.length!==f.params.length)throw E(n.ln,n.n+'() expects '+f.params.length+' argument(s) but was given '+args.length+'.');
   if(++depth>200)throw E(n.ln,'Too many nested function calls.');
   var s2=child(G);f.params.forEach(function(p,k){def(s2,p.n,args[k],p.u);});
-  var r=yield* st(f.body,s2);depth--;return r&&r.k==='ret'?r.v:0;}
+  var r=yield* st(f.body,s2);depth--;var rv1=r&&r.k==='ret'?r.v:0;return (f.rt===undefined||f.rt===null||isP(rv1))?rv1:co(rv1,f.rt);}
  function callS(n,sc){var g=callG(n,sc),x;while(!(x=g.next()).done){}return x.value;}
  function* st(n,sc){rt.t+=1;if(!dev.nv||!dev.nv.active.length)rt.prog++;rt.curLn=n.ln;if(rt.kick||rt.t>=rt.due)yield* service();if(rt.wait){var w=rt.wait;rt.wait=0;yield {wait:w};}if(++rt.ops>=1500){rt.ops=0;yield {tick:1};}
   switch(n.t){
    case 'nop':return;
    case 'blk':{var s2=child(sc);for(var i=0;i<n.b.length;i++){var r=yield* st(n.b[i],s2);if(r)return r;}return;}
-   case 'decl':n.vs.forEach(function(v){if(v.dims){defArr(sc,v,n);return;}var iv=pd(v.i?ev(v.i,sc):0);def(sc,v.n,isP(iv)?iv:num(iv,n),v.u);});return;
+   case 'decl':n.vs.forEach(function(v){if(v.dims){defArr(sc,v,n);return;}var iv=pd(v.i?ev(v.i,sc):0);def(sc,v.n,(isP(iv)||isF(iv))?iv:num(iv,n),v.u);});return;
    case 'sw':{var cv=num(ev(n.c,sc),n),start=-1,ci,cj;for(ci=0;ci<n.cs.length;ci++)if(n.cs[ci].v!==null&&num(ev(n.cs[ci].v,sc),n)===cv){start=ci;break;}
     if(start<0)for(ci=0;ci<n.cs.length;ci++)if(n.cs[ci].v===null){start=ci;break;}
     if(start<0)return;var s4=child(sc);for(ci=start;ci<n.cs.length;ci++)for(cj=0;cj<n.cs[ci].b.length;cj++){var rr=yield* st(n.cs[ci].b[cj],s4);if(rr){if(rr.k==='brk')return;return rr;}}return;}
    case 'ex':if(n.e.t==='call')yield* callG(n.e,sc);else ev(n.e,sc);return;
-   case 'if':if(num(ev(n.c,sc),n))return yield* st(n.a,sc);if(n.b)return yield* st(n.b,sc);return;
-   case 'while':while(num(ev(n.c,sc),n)){var r1=yield* st(n.b,sc);if(r1){if(r1.k==='brk')break;if(r1.k==='ret')return r1;}}return;
-   case 'do':do{var r2=yield* st(n.b,sc);if(r2){if(r2.k==='brk')break;if(r2.k==='ret')return r2;}}while(num(ev(n.c,sc),n));return;
+   case 'if':if(tv(ev(n.c,sc),n))return yield* st(n.a,sc);if(n.b)return yield* st(n.b,sc);return;
+   case 'while':while(tv(ev(n.c,sc),n)){var r1=yield* st(n.b,sc);if(r1){if(r1.k==='brk')break;if(r1.k==='ret')return r1;}}return;
+   case 'do':do{var r2=yield* st(n.b,sc);if(r2){if(r2.k==='brk')break;if(r2.k==='ret')return r2;}}while(tv(ev(n.c,sc),n));return;
    case 'for':{var s3=child(sc);if(n.i)yield* st(n.i,s3);
-    while(!n.c||num(ev(n.c,s3),n)){var r3=yield* st(n.b,s3);if(r3){if(r3.k==='brk')break;if(r3.k==='ret')return r3;}if(n.s)ev(n.s,s3);}return;}
-   case 'ret':{var rv=n.e?pd(ev(n.e,sc)):0;return {k:'ret',v:isP(rv)?rv:num(rv,n)};}
+    while(!n.c||tv(ev(n.c,s3),n)){var r3=yield* st(n.b,s3);if(r3){if(r3.k==='brk')break;if(r3.k==='ret')return r3;}if(n.s)ev(n.s,s3);}return;}
+   case 'ret':{var rv=n.e?pd(ev(n.e,sc)):0;return {k:'ret',v:(isP(rv)||isF(rv))?rv:num(rv,n)};}
    case 'brk':return {k:'brk'};case 'cont':return {k:'cont'};}}
- rt.main=function*(){prog.globals.forEach(function(g){if(g.dims){defArr(G,g,g);return;}var iv=pd(g.i?ev(g.i,G):0);def(G,g.n,isP(iv)?iv:num(iv,g),g.u);});
+ rt.main=function*(){prog.globals.forEach(function(g){if(g.dims){defArr(G,g,g);return;}var iv=pd(g.i?ev(g.i,G):0);def(G,g.n,(isP(iv)||isF(iv))?iv:num(iv,g),g.u);});
   if(!prog.funcs.main)throw E(1,'No main() function found. Programs start at main().');
   yield* callG({t:'call',n:'main',a:[],ln:prog.funcs.main.ln},G);};
  return rt;}
@@ -1104,8 +1157,8 @@ if(typeof module!=='undefined')module.exports=Nvic;
 
 /* ADC0/ADC1 model (Stage 5). Registers/offsets/base addresses/IRQ numbers verified against the SVD-derived tm4c123x crate; AIN-to-pin map from the ENCS4110 manual (Exp 9).
    Modelled: sequencers SS0-SS3 (depths 8/4/4/1), FIFOs, ACTSS/EMUX (processor trigger and "always" = continuous)/IM/RIS/ISC/OSTAT/USTAT/SSPRI/PSSI, one shared converter,
-   12-bit conversions of the solved circuit voltage, internal temperature sensor (TS), interrupts. Not modelled: timer/comparator/PWM/external triggers (warned, never fire), hardware
-   averaging, digital comparators, differential inputs, sample phase, VREF other than 3.3 V, source-impedance/noise effects.
+   12-bit conversions of the solved circuit voltage, internal temperature sensor (TS), interrupts. Triggers: processor, continuous, and hardware pulses delivered through fire(em,t) (the Limited-mode GPTM calls it on a timer timeout when CTL.TnOTE is set); comparator/PWM/external pin sources are warned and never fire. Hardware averaging (SAC) is timing-only.
+   Not modelled: digital comparators, differential inputs, sample phase, VREF other than 3.3 V, source-impedance/noise effects.
    ASSUMPTIONS (flagged in the README): 1 Msps at reset (the SVD shows 0 for ADCPC; 0 is treated as 1 Msps), conversion = floor(V/3.3*4096) clamped to 4095, a full FIFO drops the new sample (OSTAT bit set),
    all sequencers share one converter (priority from SSPRI, then lowest number). */
 var Adc=(function(CM){
@@ -1113,7 +1166,7 @@ var Adc=(function(CM){
 var F=CM.Fault,hex=CM.hex,DEPTH=[8,4,4,1],MASK=[0xFFFFFFFF,0xFFFF,0xFFFF,0xF],VREF=3.3;
 var AIN=['PE3','PE2','PE1','PE0','PD3','PD2','PD1','PD0','PE5','PE4','PB4','PB5'],PORT={A:0,B:1,C:2,D:3,E:4,F:5};
 var RATE={0:1e6,1:125e3,3:250e3,5:500e3,7:1e6};
-function Adc(o){this.n=o.n;this.hz=o.hz||50e6;this.env=o.env;this.dev=o.dev;this.log=o.log||function(){};this.irq=o.irq||function(){};this.base=o.n?48:14;this.dieTemp=25;this.reset();}
+function Adc(o){this.n=o.n;this.hz=o.hz||50e6;this.env=o.env;this.dev=o.dev;this.log=o.log||function(){};this.trigOk=o.trigOk||{};this.irq=o.irq||function(){};this.base=o.n?48:14;this.dieTemp=25;this.reset();}
 var P=Adc.prototype;
 P.reset=function(){this.actss=0;this.ris=0;this.im=0;this.ostat=0;this.ustat=0;this.emux=0;this.sspri=0x3210;this.spc=0;this.sac=0;this.ctl=0;this.pc=0;this.cc=0;this.tssel=0;
  this.mux=[0,0,0,0];this.sc=[0,0,0,0];this.fifo=[[],[],[],[]];this.wr=[0,0,0,0];this.rd=[0,0,0,0];this.cur=null;this.pending=[];this.free=0;this.warned={};this.last=null;this.conversions=0;};
@@ -1139,11 +1192,16 @@ P.convert=function(ss,i){var ctl=(this.sc[ss]>>(4*i))&15,mux=(this.mux[ss]>>(4*i
 P.trigger=function(ss,t,defer){if(!(this.actss>>ss&1))return;if(this.pending.indexOf(ss)>=0||(this.cur&&this.cur.ss===ss))return;this.pending.push(ss);if(!defer)this.kick(t);};
 P.kick=function(t){if(this.cur||!this.pending.length)return;var best=0,bp=99,i;
  for(i=0;i<this.pending.length;i++){var p=this.pri(this.pending[i])*8+this.pending[i];if(p<bp){bp=p;best=i;}}
- var ss=this.pending.splice(best,1)[0];this.cur={ss:ss,i:0,done:Math.max(t,this.free)+this.cps()};};
+ var ss=this.pending.splice(best,1)[0];this.cur={ss:ss,i:0,done:Math.max(t,this.free)+this.cps()*this.avg()};};
+P.avg=function(){var n=this.sac&7;return n>6?1:1<<n;};
+P.wants=function(em){for(var ss=0;ss<4;ss++)if((this.actss>>ss&1)&&((this.emux>>(4*ss))&15)===em)return true;return false;};
+/* A hardware trigger pulse (EMUX source em: 4 external, 5 timer, 1-3 comparator, 6-9 PWM) arrives at time t. A trigger for a sequencer that is already queued or converting is lost, as on the chip. */
+P.fire=function(em,t){var hit=0;for(var ss=0;ss<4;ss++)if((this.actss>>ss&1)&&((this.emux>>(4*ss))&15)===em){this.trigger(ss,t,true);hit++;}if(hit)this.kick(t);return hit;};
+P.abort=function(ss){var i=this.pending.indexOf(ss);if(i>=0)this.pending.splice(i,1);if(this.cur&&this.cur.ss===ss){this.free=Math.max(this.free,this.cur.done);this.cur=null;}};
 P.always=function(t){for(var ss=0;ss<4;ss++){var em=(this.emux>>(4*ss))&15;
   if(!(this.actss>>ss&1))continue;
   if(em===15)this.trigger(ss,t,true);
-  else if(em!==0)this.warn('trig'+ss,'ADC'+this.n+' SS'+ss+': trigger source '+em+' ('+(em===5?'timer':em===4?'external pin':em<3?'analog comparator':'PWM')+') is not modelled yet. This sequencer will never start. Use the processor trigger (EMUX = 0, then write ADCx->PSSI) or continuous (EMUX = 0xF).');}
+  else if(em!==0&&!this.trigOk[em])this.warn('trig'+ss,'ADC'+this.n+' SS'+ss+': trigger source '+em+' ('+(em===5?'timer':em===4?'external pin':em<3?'analog comparator':'PWM')+') is not modelled here. This sequencer will never start. Use the processor trigger (EMUX = 0, then write ADCx->PSSI)'+(this.trigOk[5]?', a timer (EMUX = 5 with TIMERx->CTL TnOTE)':'')+' or continuous (EMUX = 0xF).');}
  this.kick(t);};
 P.sync=function(t){var guard=0;
  while(this.cur&&this.cur.done<=t&&guard++<200000){var c=this.cur,ss=c.ss,ctl=(this.sc[ss]>>(4*c.i))&15,val=this.convert(ss,c.i),f=this.fifo[ss];
@@ -1151,7 +1209,7 @@ P.sync=function(t){var guard=0;
   if(ctl&4)this.ris|=1<<ss;
   var at=c.done;
   if((ctl&2)||c.i>=DEPTH[ss]-1){this.free=at;this.cur=null;this.conversions++;if(((this.emux>>(4*ss))&15)===15&&(this.actss>>ss&1))this.pending.push(ss);this.kick(at);}
-  else{c.i++;c.done=at+this.cps();}}
+  else{c.i++;c.done=at+this.cps()*this.avg();}}
  this.lines();};
 P.next=function(){return this.cur?this.cur.done:Infinity;};
 P.lines=function(){for(var ss=0;ss<4;ss++)this.irq(this.base+ss,((this.ris&this.im)>>ss)&1);};
@@ -1166,7 +1224,7 @@ P.reg=function(off,w,v,t){v=v>>>0;var ss,r,f,x;
    case 0x10:case 0x14:if(w&&v)throw new F('ADC SSOP/SSDC (sample operation, digital comparator select) are not modelled.',0);return 0;
    default:throw new F('ADC register at offset 0x'+off.toString(16)+' is a reserved gap.',0);}}
  switch(off){
-  case 0x00:if(w){this.actss=v&15;this.always(t);return 0;}return this.actss;
+  case 0x00:if(w){var gone=this.actss&~v&15;for(var q=0;q<4;q++)if(gone>>q&1)this.abort(q);this.actss=v&15;this.always(t);return 0;}return this.actss;
   case 0x04:if(w)throw new F('ADC RIS is read-only. Clear flags by writing ADCx->ISC.',0);return this.ris;
   case 0x08:if(w){this.im=v&0xF;this.lines();return 0;}return this.im;
   case 0x0C:if(w){this.ris&=~v&0xF;this.lines();return 0;}return this.ris&this.im;
@@ -1177,7 +1235,7 @@ P.reg=function(off,w,v,t){v=v>>>0;var ss,r,f,x;
   case 0x20:if(w){this.sspri=v&0x3333;return 0;}return this.sspri;
   case 0x24:if(w){this.spc=v&15;if(v&15)this.warn('spc','ADC'+this.n+': sample phase control (SPC) is not modelled.');return 0;}return this.spc;
   case 0x28:if(w){if(v&0x8000000||v&0x80000000)this.warn('sync','ADC'+this.n+': PSSI synchronisation bits are not modelled.');for(var k=0;k<4;k++)if(v>>k&1)this.trigger(k,t,true);this.kick(t);return 0;}return 0;
-  case 0x30:if(w){this.sac=v&7;if(v&7)this.warn('sac','ADC'+this.n+': hardware averaging (SAC) is not modelled. Samples are not averaged.');return 0;}return this.sac;
+  case 0x30:if(w){this.sac=v&7;if((v&7)===7)this.warn('sac7','ADC'+this.n+': SAC = 7 is reserved. No averaging is applied.');else if(v&7)this.warn('sac','ADC'+this.n+': hardware averaging by '+(1<<(v&7))+' is modelled as a longer conversion ('+(1<<(v&7))+' x the sample time). The inputs are constant between samples in this simulator, so the averaged value equals a single conversion (no noise is modelled).');return 0;}return this.sac;
   case 0x38:if(w){this.ctl=v&1;if(v&1)this.warn('vref','ADC'+this.n+': an external voltage reference (CTL.VREF) is not modelled. 3.3 V is used.');return 0;}return this.ctl;
   case 0xFC4:if(w){this.pc=v&15;return 0;}return this.pc;
   case 0xFC8:if(w){this.cc=v&15;return 0;}return this.cc;
@@ -1352,7 +1410,7 @@ var builtFor=null;
 function syncCol(col){$('#col').value=col;$('#trayGlass').setAttribute('fill',COL[col]);}
 $('#col').onchange=function(){syncCol(this.value);if(sel&&sel.t==='c'){var c=Model.comp(S,sel.id);if(c&&c.type==='led'){c.color=this.value;burnt={};dirty=true;env.changed();render();say('LED color set to '+this.value+'.');}}};
 var builtSig=null;
-function sigS(){return JSON.stringify([S.comps,S.wires],function(k,v){return k==='pos'?undefined:v;});}
+function sigS(){return JSON.stringify([S.comps,S.wires],function(k,v){return (k==='pos'||k==='light'||k==='temp')?undefined:v;});}
 function buildCircuit(id,force){var c=CIRCUITS[id];$('#rebuild').hidden=true;if(!c){if(!builtFor)return;c={note:'the previous example\'s external parts were removed because this one uses only the on-board LED and switches.',parts:[],wires:[]};}
  if(!force&&builtSig!==null&&sigS()!==builtSig){$('#rebuild').hidden=false;log('Your circuit was kept: you changed parts or wires after the last example circuit was built, so it was not replaced. Press "Rebuild circuit" to replace it with this example\'s circuit.','info');return;}
  builtFor=CIRCUITS[id]?id:null;try{Model.applyCircuit(S,c);sel=null;pend=null;pendPts=[];burnt={};lastEval=null;dirty=true;log(c.note,'info');}catch(err){log('Could not build the circuit for this example: '+err.message,'err');}builtSig=sigS();render();}
@@ -1376,24 +1434,36 @@ function pinSvg(p){var on=pend&&pend.c==='board'&&pend.p===p.id,fill=on?'var(--s
  return '<g data-k="ep" data-ep="board|'+p.id+'" style="cursor:crosshair"><title>'+p.label+' ('+p.hdr+'.'+p.n+'): '+p.fn+'</title>'+sh+'<text x="'+lx+'" y="'+(p.y+4)+'" font-size="10" text-anchor="'+p.lab+'" fill="var(--boardInk)">'+p.label+'</text></g>';}
 function boardSvg(sim){var cx=B.x+B.w/2,T=function(x,y,t,sz){return '<text x="'+x+'" y="'+y+'" font-size="'+(sz||10)+'" text-anchor="middle" fill="var(--boardInk)">'+t+'</text>';};
  var s='<rect x="'+B.x+'" y="'+B.y+'" width="'+B.w+'" height="'+B.h+'" rx="14" fill="var(--board)" style="filter:drop-shadow(0 3px 5px rgba(0,0,0,.25))"/><rect x="'+(B.x+4)+'" y="'+(B.y+4)+'" width="'+(B.w-8)+'" height="'+(B.h-8)+'" rx="11" fill="none" stroke="var(--boardInk)" stroke-opacity=".35"/>';
+ /* silkscreen traces, mounting pads, power-select slider (decoration only) */
+ [[B.x+14,B.y+B.h-22],[B.x+B.w-14,B.y+B.h-22],[B.x+B.w-14,B.y+22],[B.x+14,B.y+B.h-46],[B.x+B.w-14,B.y+B.h-46]].forEach(function(h){s+='<circle cx="'+h[0]+'" cy="'+h[1]+'" r="6" fill="#d9b44a" stroke="#7a5d12"/><circle cx="'+h[0]+'" cy="'+h[1]+'" r="2.8" fill="#4a0d11"/>';});
+/* decorative surface-mount parts and pads (no electrical meaning) */
+ var smd=function(x,y,w,h){return '<g><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="1" fill="#2b2c30"/><rect x="'+x+'" y="'+y+'" width="2.5" height="'+h+'" fill="#c9ced1"/><rect x="'+(x+w-2.5)+'" y="'+y+'" width="2.5" height="'+h+'" fill="#c9ced1"/></g>';};
+ [[B.x+120,B.y+72,12,6],[B.x+100,B.y+96,12,6],[B.x+B.w-112,B.y+100,12,6],[B.x+B.w-124,B.y+72,12,6],[cx-96,B.y+64,6,12],[cx-70,B.y+196,12,6],[cx+62,B.y+180,12,6],[cx+62,B.y+194,12,6],[cx+66,B.y+226,6,12],[cx-42,B.y+296,6,12],[cx+30,B.y+296,6,12]].forEach(function(r){s+=smd(r[0],r[1],r[2],r[3]);});
+ s+='<g><title>Voltage regulator / connector (decoration)</title><rect x="'+(B.x+B.w-124)+'" y="'+(B.y+34)+'" width="30" height="42" rx="2" fill="#d4d6d9" stroke="#8a8e93"/></g>';
+ [[B.x+30,B.y+338],[B.x+30,B.y+358],[B.x+30,B.y+378],[B.x+B.w-30,B.y+346],[B.x+B.w-30,B.y+366],[B.x+B.w-30,B.y+386]].forEach(function(g){s+='<circle cx="'+g[0]+'" cy="'+g[1]+'" r="5.5" fill="#d9b44a" stroke="#7a5d12"/><circle cx="'+g[0]+'" cy="'+g[1]+'" r="2.4" fill="#4a0d11"/>';});
+ s+='<g><title>Power select slider (not simulated)</title><rect x="'+(B.x+22)+'" y="'+(B.y+28)+'" width="20" height="44" rx="3" fill="#1a1a1a" stroke="#000"/><rect x="'+(B.x+25)+'" y="'+(B.y+31)+'" width="14" height="16" rx="2" fill="#f2f2f2"/></g><text x="'+(B.x+32)+'" y="'+(B.y+86)+'" font-size="7" text-anchor="middle" fill="var(--boardInk)">PWR SELECT</text>';
  s+='<g><title>Debug USB: power, debugger and virtual COM port (PA0/PA1)</title><rect x="'+(cx-34)+'" y="'+(B.y-12)+'" width="68" height="38" rx="5" fill="#c9ced1" stroke="#6b747a"/><rect x="'+(cx-20)+'" y="'+(B.y-6)+'" width="40" height="14" rx="3" fill="#8a949a"/></g>'+T(cx,B.y+40,'DEBUG USB',9)+T(cx,B.y+52,'virtual COM = PA0/PA1',9);
- s+='<g><title>ICDI debugger (not simulated)</title><rect x="'+(cx-62)+'" y="'+(B.y+62)+'" width="30" height="22" rx="2" fill="#1c1c1c"/></g>'+T(cx-47,B.y+98,'ICDI',9);
+ s+=qfp(cx-4,B.y+82,20,8,'ICDI debugger (not simulated)','ICDI',7);
  s+='<g><title>Power LED</title><circle cx="'+(cx+46)+'" cy="'+(B.y+73)+'" r="5" fill="'+(running?'#43e08f':'#30a46c')+'"/></g>'+T(cx+46,B.y+92,'PWR',9);
  var my=B.y+130;
- s+='<g><title>TM4C123GH6PM microcontroller</title><rect x="'+(cx-32)+'" y="'+my+'" width="64" height="64" rx="3" fill="#1c1c1c" stroke="#8a949a"/><circle cx="'+(cx-22)+'" cy="'+(my+10)+'" r="3" fill="#8a949a"/></g>';
- for(var i=0;i<8;i++){var o=cx-26+i*7.4;s+='<path d="M'+o+' '+(my-5)+'v5M'+o+' '+(my+64)+'v5M'+(cx-37)+' '+(my+6+i*7.4)+'h5M'+(cx+32)+' '+(my+6+i*7.4)+'h5" stroke="#8a949a" stroke-width="2"/>';}
- s+=T(cx,my+30,'TM4C123')+T(cx,my+43,'GH6PM');
+ s+=qfp(cx,my+32,29,16,'TM4C123GH6PM microcontroller','',0,45)+T(cx,my+30,'TM4C123',8)+T(cx,my+41,'GH6PM',8);
  var ly=my+104;s+=T(cx,ly-14,'RGB LED',11);
  [['PF1','R',COL.red],['PF2','B',COL.blue],['PF3','G',COL.green]].forEach(function(l,k){var x=cx-40+k*40,on=sim&&sim.rgb[l[0]];
   s+='<g><title>'+l[0]+': '+Model.FN[l[0]]+(on?' (ON)':'')+'</title>'+(on?'<circle cx="'+x+'" cy="'+ly+'" r="19" fill="'+l[2]+'" opacity=".4"/>':'')+'<circle cx="'+x+'" cy="'+ly+'" r="10" fill="'+l[2]+'" opacity="'+(on?1:.4)+'" stroke="var(--boardInk)"/></g>'+T(x,ly+22,l[1]+' '+l[0],9);});
  {var rr=sim&&sim.rgb.PF1?255:0,gg=sim&&sim.rgb.PF3?255:0,bb2=sim&&sim.rgb.PF2?255:0,anyOn=rr||gg||bb2,mc='rgb('+rr+','+gg+','+bb2+')',my2=ly+48,nm=anyOn?(rr&&gg&&bb2?'white':rr&&gg?'yellow':rr&&bb2?'magenta':gg&&bb2?'cyan':rr?'red':gg?'green':'blue'):'off';
   s+='<g><title>The three LEDs above are the channels of one RGB LED. This shows the colour they make together (full on/off only, PWM brightness is not simulated): '+nm+'</title>'+(anyOn?'<circle cx="'+cx+'" cy="'+(my2+2)+'" r="22" fill="'+mc+'" opacity=".35"/>':'')+'<circle cx="'+cx+'" cy="'+(my2+2)+'" r="13" fill="'+(anyOn?mc:'#5a1f24')+'" opacity="'+(anyOn?1:.55)+'" stroke="var(--boardInk)"/></g>'+T(cx+54,my2+4,'RGB mix',9)+T(cx+54,my2+16,nm,9);}
- var sy=B.y+B.h-92;
- [['SW1','PF4',-76,'On-board switch SW1 on PF4, active-low. Press and hold while the simulation runs'],['RESET','',0,'Reset switch (not simulated)'],['SW2','PF0',76,'On-board switch SW2 on PF0, active-low. Press and hold while the simulation runs']].forEach(function(b){var x=cx+b[2],dn=b[1]&&sw[b[1]];
-  s+='<g '+(b[1]?'data-k="sw" data-pin="'+b[1]+'" style="cursor:pointer"':'')+'><title>'+b[3]+'</title><rect x="'+(x-16)+'" y="'+sy+'" width="32" height="22" rx="4" fill="#d9dde0" stroke="#6b747a"/><circle cx="'+x+'" cy="'+(sy+11)+'" r="'+(dn?5:6)+'" fill="'+(dn?'#e8590c':'#4a5258')+'"/></g>'+T(x,sy+36,b[0],9)+(b[1]?T(x,sy+47,b[1],9):'');});
- s+='<g><title>Device USB (not simulated)</title><rect x="'+(cx-34)+'" y="'+(B.y+B.h-14)+'" width="68" height="30" rx="5" fill="#c9ced1" stroke="#6b747a"/></g>'+T(cx,B.y+B.h-22,'DEVICE USB',9);
+ var sy0=B.y+B.h-92;
+ [['SW1','PF4',-120,'On-board switch SW1 on PF4, active-low. Press and hold while the simulation runs'],['RESET','',B.x+B.w-42-cx,'RESET switch: restarts the running program from main() with all peripherals back to their power-on state (the RESET header pin is not modelled)',B.y+36],['SW2','PF0',120,'On-board switch SW2 on PF0, active-low. Press and hold while the simulation runs']].forEach(function(b){var x=cx+b[2],dn=b[1]&&sw[b[1]],sy=b[4]||sy0;
+  s+='<g '+(b[1]?'data-k="sw" data-pin="'+b[1]+'" style="cursor:pointer"':'data-k="rst" style="cursor:pointer"')+'><title>'+b[3]+'</title><rect x="'+(x-18)+'" y="'+(sy-6)+'" width="36" height="34" rx="5" fill="#1e1f23" stroke="#000"/><circle cx="'+x+'" cy="'+(sy+11)+'" r="'+(dn?11:12)+'" fill="'+(dn?'#e8590c':'#e4e6e8')+'" stroke="#8a8e93" stroke-width="1.5"/></g>'+T(x,sy+36,b[0],9)+(b[1]?T(x,sy+47,b[1],9):'');});
+ s+='<text x="'+cx+'" y="'+(B.y+B.h-14)+'" font-size="9" text-anchor="middle" fill="var(--boardInk)" opacity=".7">TM4C123 LaunchPad (simulated)</text>';
  Object.keys(Model.HDR).forEach(function(h){var p=Model.PINS[Model.HDR[h][0]];s+=T(p.x,B.y+B.hy-20,h,11);});
+ [['J1','J3'],['J4','J2']].forEach(function(g){var p1=Model.PINS[Model.HDR[g[0]][0]],p2=Model.PINS[Model.HDR[g[1]][0]],pl=Model.PINS[Model.HDR[g[0]][9]];s+='<rect x="'+(Math.min(p1.x,p2.x)-11)+'" y="'+(p1.y-11)+'" width="'+(Math.abs(p1.x-p2.x)+22)+'" height="'+(pl.y-p1.y+22)+'" rx="3" fill="#17181b" stroke="#000"/>';});
  Object.keys(Model.PINS).forEach(function(id){s+=pinSvg(Model.PINS[id]);});return s;}
+/* decorative QFP chip: centre, half-size, pins per side, optional rotation */
+function qfp(x,y,h,np,title,label,fs,rot){var s='<g transform="translate('+x+' '+y+') rotate('+(rot||0)+')"><title>'+title+'</title><rect x="'+(-h-5)+'" y="'+(-h-5)+'" width="'+(2*h+10)+'" height="'+(2*h+10)+'" rx="2" fill="#7d8186"/>',i,st=(2*h)/np;
+ for(i=0;i<np;i++){var o=-h+st*(i+.5);s+='<path d="M'+o+' '+(-h-6)+'v6M'+o+' '+(h)+'v6M'+(-h-6)+' '+o+'h6M'+h+' '+o+'h6" stroke="#c9ced1" stroke-width="1.6"/>';}
+ s+='<rect x="'+-h+'" y="'+-h+'" width="'+(2*h)+'" height="'+(2*h)+'" rx="2" fill="#1c1d20" stroke="#3a3c41"/><circle cx="'+(-h+6)+'" cy="'+(-h+6)+'" r="2.2" fill="#8a949a"/></g>';
+ if(label)s+='<text x="'+x+'" y="'+(y+3)+'" font-size="'+fs+'" text-anchor="middle" fill="#dfe3ea">'+label+'</text>';return s;}
 function bbSvg(c){var on=sel&&sel.t==='c'&&sel.id===c.id,Y={a:62,b:76,c:90,d:104,e:118,f:160,g:174,h:188,i:202,j:216},
  s='<g transform="translate('+c.x+' '+c.y+')"><g data-k="comp" data-id="'+c.id+'" style="cursor:move"><title>Breadboard. Drag to move; parts dropped on the holes plug in</title><rect width="462" height="290" rx="8" fill="var(--bb)" stroke="'+(on?'var(--sel)':'var(--bbink)')+'" stroke-width="'+(on?3:1.5)+'" style="filter:drop-shadow(0 3px 5px rgba(0,0,0,.2))"/><rect x="12" y="132" width="438" height="14" rx="3" fill="var(--bbch)"/>';
  [[6,'bbr'],[36,'bbb'],[250,'bbr'],[280,'bbb']].forEach(function(l){s+='<line x1="38" y1="'+l[0]+'" x2="424" y2="'+l[0]+'" stroke="var(--'+l[1]+')" stroke-width="2"/>';});
@@ -1410,6 +1480,20 @@ function bands(o){var e=Math.floor(Math.log10(o)),d=Math.round(o/Math.pow(10,e-1
 function resSvg(c,st){var b=bands(c.ohms),s='<title>Resistor '+fmtOhms(c.ohms)+'. Select it to change the value</title><line x1="-42" y1="0" x2="-26" y2="0" stroke="'+st+'" stroke-width="2"/><line x1="26" y1="0" x2="42" y2="0" stroke="'+st+'" stroke-width="2"/><rect x="-27" y="-9" width="54" height="18" rx="8" fill="#e7d3a8" stroke="'+st+'" stroke-width="2"/>';
  [-15,-7,1,17].forEach(function(x,i){s+='<rect x="'+x+'" y="-9" width="5" height="18" fill="'+b[i]+'"/>';});
  return s+'<text y="-14" font-size="9" text-anchor="middle" fill="var(--ink)" transform="rotate('+(-c.rot*90)+')">'+fmtOhms(c.ohms)+'</text>';}
+function ldrSvg(c,st,sim){var lx=Math.round(Model.lux(c.light)),R=Model.ldrOhms(c.light),
+ s='<title>LDR (light-dependent resistor), '+lx+' lux, about '+fmtR(R)+'. Terminals 1 and 2 are not polarised. Select it to change the light level</title><circle cy="-22" r="17" fill="#d9b36a" stroke="'+st+'" stroke-width="2"/><circle cy="-22" r="12" fill="none" stroke="#8a6a2a" stroke-width="1"/>'
+  +'<path d="M-10 -22H-5L-3 -30L0 -14L3 -30L5 -22H10" fill="none" stroke="#6b4a12" stroke-width="2" stroke-linejoin="round"/>'
+  +'<line x1="-14" y1="-6" x2="-14" y2="0" stroke="'+st+'" stroke-width="2"/><line x1="14" y1="-6" x2="14" y2="0" stroke="'+st+'" stroke-width="2"/>'
+  +'<path d="M-26 -44L-20 -38M-30 -36L-22 -33" stroke="#e0a800" stroke-width="2" stroke-linecap="round" opacity="'+(0.25+0.75*(c.light==null?.25:c.light))+'"/>'
+  +'<text y="-46" font-size="10" text-anchor="middle" fill="var(--ink)" transform="rotate('+(-c.rot*90)+' 0 -46)">'+lx+' lux · '+fmtR(R)+'</text>';return s;}
+function tmpSvg(c,st,sim){var T=c.temp==null?25:c.temp,sn=sim&&sim.sensors&&sim.sensors[c.id],vo=sn&&sn.powered?sn.vout:null,
+ s='<title>TMP36-style temperature sensor, '+T.toFixed(1)+' °C. Pins (flat face towards you, left to right): VS (+2.7 to 5.5 V), OUT (0.5 V + 10 mV per °C), GND. Select it to change the temperature'+(sn&&!sn.powered?'. NOT POWERED: '+sn.why:'')+'</title>'
+  +'<path d="M-18 -6V-22A18 18 0 0 1 18 -22V-6Z" fill="#2a2d33" stroke="'+st+'" stroke-width="2"/><path d="M-12 -6V-22A12 12 0 0 1 -2 -33" fill="none" stroke="#6c717c" stroke-width="1.5"/>'
+  +[-14,0,14].map(function(x){return '<line x1="'+x+'" y1="-6" x2="'+x+'" y2="0" stroke="'+st+'" stroke-width="2"/>';}).join('')
+  +'<text y="-17" font-size="8" font-weight="700" text-anchor="middle" fill="#dfe3ea">TMP36</text>'
+  +'<text x="-14" y="-9" font-size="5.5" text-anchor="middle" fill="#9aa1ad">VS</text><text x="14" y="-9" font-size="5.5" text-anchor="middle" fill="#9aa1ad">GND</text>'
+  +'<text y="-44" font-size="10" text-anchor="middle" fill="var(--ink)" transform="rotate('+(-c.rot*90)+' 0 -44)">'+T.toFixed(1)+' °C'+(vo!==null?' · '+vo.toFixed(3)+' V':sim&&sn&&!sn.powered?' · no power':'')+'</text>';return s;}
+function fmtR(o){return o>=1e6?(o/1e6).toFixed(2)+' MΩ':o>=1000?(o/1000).toFixed(o>=1e4?1:2)+' kΩ':Math.round(o)+' Ω';}
 function potSvg(c,st,sim){var pct=Math.round((c.pos==null?.5:c.pos)*100),ang=-135+270*(c.pos==null?.5:c.pos),vw=sim&&sim.vk?sim.vk(c.id+':W'):null,
  s='<title>Potentiometer '+fmtOhms(c.ohms)+', knob at '+pct+'%. Terminals: 1, W (wiper), 2. Select it to turn the knob</title><rect x="-34" y="-14" width="68" height="12" rx="3" fill="#1f4580" stroke="'+st+'" stroke-width="2"/><circle cy="-30" r="22" fill="#2b5aa8" stroke="'+st+'" stroke-width="2"/><circle cy="-30" r="13" fill="#e8edf3" stroke="#8a94a3"/>'
   +'<g transform="translate(0 -30) rotate('+ang+')"><line y1="0" y2="-12" stroke="#2b5aa8" stroke-width="3.5" stroke-linecap="round"/></g>'
@@ -1419,16 +1503,20 @@ var lcdCtl=null;
 function inCh(){if(armSys)armSys.inputsChanged();if(dev&&dev.scanAll)dev.scanAll();}
 function lcdSvg(c,st,sim){var m=lcdCtl&&lcdCtl.m[c.id],V=sim?function(n){return sim.vk(c.id+':'+n);}:null,v=m&&V?m.view(V):null,on=v&&v.powered,lit=on&&v.backlight,ct=on?v.contrast:0,k,r,col,PN=Model.TERMS.lcd,
  tip='LCD 16x2 (HD44780, 4-bit mode in the lab). '+(v?(on?(v.display?'Display on.':'Display off (send 0x0C).')+(v.contrast<0.05?' Contrast: nothing visible, adjust V0.':'')+(v.bits===8?' Interface still in 8-bit mode (initialisation not finished).':''):('Not powered: '+(v.why||'press Start'))):'Press Start to power it.'),
- s='<title>'+tip.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</title><rect x="-118" y="-34" width="236" height="80" rx="4" fill="#2a7a44" stroke="'+st+'" stroke-width="2"/><rect x="-112" y="-44" width="224" height="12" rx="2" fill="#1b1b1b"/>';
- PN.forEach(function(n,i){var x=-105+14*i;s+='<text transform="translate('+(x+2.4)+' -12) rotate(-90)" font-size="6.5" fill="#e9f5e9" font-family="ui-monospace,monospace">'+n+'</text>';});
- s+='<rect x="-104" y="-10" width="208" height="52" rx="3" fill="#202820"/><rect x="-98" y="-6" width="196" height="44" fill="'+(lit?'#b4de52':(on?'#8c9a73':'#7b8768'))+'"/>';
+ s='<title>'+tip.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</title><rect x="-120" y="-50" width="240" height="116" rx="5" fill="#0d7d42" stroke="'+st+'" stroke-width="2"/><rect x="-117" y="-47" width="234" height="110" rx="3" fill="none" stroke="#0a5e32" stroke-width="1"/>'
+  +[[-114,-44],[114,-44],[-114,60],[114,60]].map(function(h){return '<circle cx="'+h[0]+'" cy="'+h[1]+'" r="4.2" fill="#d9b44a" stroke="#7a5d12"/><circle cx="'+h[0]+'" cy="'+h[1]+'" r="1.9" fill="#0a3d20"/>';}).join('')
+  +'<rect x="-112" y="-46" width="224" height="16" rx="2" fill="#17181b"/>';
+ PN.forEach(function(n,i){var x=-105+14*i;s+='<text transform="translate('+(x+2.4)+' -27) rotate(90)" font-size="6.5" fill="#eaf6ec" font-family="ui-monospace,monospace">'+n+'</text>';});
+ s+='<rect x="-110" y="1" width="220" height="58" rx="3" fill="#15171a" stroke="#050505"/><rect x="-104" y="5" width="208" height="50" rx="1.5" fill="#2b3a1c"/><rect x="-102" y="7" width="204" height="46" fill="'+(lit?'#b4de52':(on?'#8c9a73':'#7b8768'))+'"/><g transform="translate(0 13)">';
  for(r=0;r<2;r++)for(col=0;col<16;col++){var x0=-98+col*12.25,y0=-6+r*22;
   s+='<rect x="'+(x0+1)+'" y="'+(y0+2)+'" width="10" height="18" fill="#10200a" opacity="'+(on&&v.display?(v.dark?0.75:0.07*ct):0)+'"/>';
   if(on&&v.display&&!v.dark&&ct>0.02){var code=v.rows[r][col];
    if(code<8||(code>=8&&code<16)){var cg=v.cg,q,w;for(q=0;q<8;q++)for(w=0;w<5;w++)if(cg[(code&7)*8+q]>>(4-w)&1)s+='<rect x="'+(x0+1.5+w*1.7)+'" y="'+(y0+3.5+q*1.9)+'" width="1.5" height="1.7" fill="#10200a" opacity="'+ct+'"/>';}
    else if(code>0x20)s+='<text x="'+(x0+6.1)+'" y="'+(y0+17)+'" font-size="15.5" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600" fill="#10200a" opacity="'+ct+'">'+(code<0x7F?String.fromCharCode(code).replace('&','&amp;').replace('<','&lt;'):'?')+'</text>';}}
  if(on&&v.display&&v.cursor&&(v.cursorOn||v.blink)){var cx=-98+v.cursor.c*12.25,cy=-6+v.cursor.r*22;if(v.cursorOn)s+='<rect x="'+(cx+1)+'" y="'+(cy+18)+'" width="10" height="2.4" fill="#10200a" opacity="'+Math.max(ct,.3)+'"/>';if(v.blink)s+='<rect x="'+(cx+1)+'" y="'+(cy+2)+'" width="10" height="18" fill="#10200a" opacity="'+(0.45*Math.max(ct,.3))+'"/>';}
- if(!on)s+='<text x="0" y="22" font-size="10" text-anchor="middle" fill="#2c3622" opacity=".7" font-family="ui-monospace,monospace">LCD 16x2 HD44780</text>';
+ s+='</g>';
+ if(!on)s+='<text x="0" y="36" font-size="10" text-anchor="middle" fill="#2c3622" opacity=".7" font-family="ui-monospace,monospace">LCD 16x2 HD44780</text>';
+ s+='<text x="0" y="64" font-size="6" text-anchor="middle" fill="#cfe9d6" font-family="ui-monospace,monospace">1602A  16x2 CHARACTER LCD</text>';
  return s;}
 function compSvg(c,sim){if(c.type==='bb')return '';var on=sel&&sel.t==='c'&&sel.id===c.id,st=on?'var(--sel)':'var(--ink)',lit=sim&&sim.leds[c.id],ib=sim?(sim.ledI[c.id]||0):0,bn=sim&&sim.burnt&&sim.burnt[c.id],br=Math.min(1,ib/0.008),dn=pressed[c.id],
  s='<g transform="translate('+c.x+' '+c.y+') rotate('+(c.rot*90)+')"><g data-k="comp" data-id="'+c.id+'" style="cursor:move">';
@@ -1443,6 +1531,8 @@ function compSvg(c,sim){if(c.type==='bb')return '';var on=sel&&sel.t==='c'&&sel.
   +'<text x="-18" y="26" font-size="11" font-weight="700" fill="'+st+'" text-anchor="middle">+</text><text x="17" y="25" font-size="12" font-weight="700" fill="'+st+'" text-anchor="middle">\u2212</text>';
  else if(c.type==='res')s+=resSvg(c,st);
  else if(c.type==='pot')s+=potSvg(c,st,sim);
+ else if(c.type==='ldr')s+=ldrSvg(c,st,sim);
+ else if(c.type==='tmp')s+=tmpSvg(c,st,sim);
  else if(c.type==='lcd')s+=lcdSvg(c,st,sim);
  else s+='<title>Push button. While the simulation runs, click and hold to press. Terminals 1 (left) and 2 (right) are connected only while it is pressed</title><g stroke-linecap="round"><line x1="-28" y1="0" x2="-15" y2="0" stroke="'+st+'" stroke-width="2.4"/><line x1="15" y1="0" x2="28" y2="0" stroke="'+st+'" stroke-width="2.4"/>'
   +'<rect x="-17" y="-16" width="34" height="32" rx="5" fill="#3a3d45" stroke="'+st+'" stroke-width="2"/>'
@@ -1464,17 +1554,21 @@ function render(){var sim=running?ev():null,s=boardSvg(sim);
  S.comps.forEach(function(c){s+=compSvg(c,sim);});
  vg.setAttribute('transform','translate('+view.x+' '+view.y+') scale('+view.k+')');vg.innerHTML=s;
  $('#wc').hidden=!(sel&&sel.t==='w');var sc0=sel&&sel.t==='c'?Model.comp(S,sel.id):null;$('#rvw').hidden=!(sc0&&(sc0.type==='res'||sc0.type==='pot')&&!running);if(sc0&&(sc0.type==='res'||sc0.type==='pot')&&OHMS.indexOf(sc0.ohms)>=0)$('#rv').value=String(sc0.ohms);
- $('#pw').hidden=!(sc0&&sc0.type==='pot');if(sc0&&sc0.type==='pot'){var pp=Math.round((sc0.pos==null?.5:sc0.pos)*100),vv=running&&lastEval&&lastEval.vk?lastEval.vk(sc0.id+':W'):null;if(document.activeElement!==$('#pr'))$('#pr').value=pp;$('#pv').textContent=pp+'%'+(vv!==null?' \u00B7 '+vv.toFixed(2)+' V \u2192 '+Math.min(4095,Math.floor(vv/3.3*4096+1e-9)):'');}$('#clock').textContent=(runner?runner.time()/1e6:0).toFixed(3)+' s';}
+ $('#pw').hidden=!(sc0&&sc0.type==='pot');if(sc0&&sc0.type==='pot'){var pp=Math.round((sc0.pos==null?.5:sc0.pos)*100),vv=running&&lastEval&&lastEval.vk?lastEval.vk(sc0.id+':W'):null;if(document.activeElement!==$('#pr'))$('#pr').value=pp;$('#pv').textContent=pp+'%'+(vv!==null?' \u00B7 '+vv.toFixed(2)+' V \u2192 '+Math.min(4095,Math.floor(vv/3.3*4096+1e-9)):'');}$('#lw').hidden=!(sc0&&sc0.type==='ldr');if(sc0&&sc0.type==='ldr'){if(document.activeElement!==$('#lr'))$('#lr').value=Math.round((sc0.light==null?.25:sc0.light)*100);$('#lv').textContent=Math.round(Model.lux(sc0.light))+' lux \u00B7 '+fmtR(Model.ldrOhms(sc0.light));}
+ $('#tw').hidden=!(sc0&&sc0.type==='tmp');if(sc0&&sc0.type==='tmp'){var tp=sc0.temp==null?25:sc0.temp,sn0=running&&lastEval&&lastEval.sensors?lastEval.sensors[sc0.id]:null;if(document.activeElement!==$('#tr'))$('#tr').value=tp;$('#tv').textContent=tp.toFixed(1)+' \u00B0C'+(sn0?(sn0.powered?' \u00B7 OUT '+sn0.vout.toFixed(3)+' V \u2192 '+Math.min(4095,Math.max(0,Math.floor(sn0.vout/3.3*4096+1e-9))):' \u00B7 not powered: '+sn0.why):'');}
+ $('#clock').textContent=(runner?runner.time()/1e6:0).toFixed(3)+' s';}
 /* wiring */
 function epClick(str){var a=str.split('|'),ep={c:a[0],p:a[1]};
  if(!pend){pend=ep;pendPts=[];say('Wire started at '+a[1]+'. Click empty space to add a bend, then click a second pin. Esc cancels.');}
  else{var r=Model.connect(S,pend,ep,{pts:pendPts});pend=null;pendPts=[];say(r.ok?'Wire added. Click it to bend, move or recolour it.':r.msg,!r.ok);}}
 svg.addEventListener('pointerdown',function(e){var t=e.target.closest('[data-k]'),k=t&&t.dataset.k;mouse=world(e);
  if(running){
+  if(k==='rst'){log('RESET pressed: restarting the program from main().','info');startSim(true);return;}
   if(k==='sw'){sw[t.dataset.pin]=true;env.changed();inCh();return;}
   if(k==='comp'){var c0=Model.comp(S,t.dataset.id);if(c0.type==='btn'){pressed[c0.id]=true;env.changed();inCh();return;}
-   if(c0.type==='pot'){sel={t:'c',id:c0.id};render();return;}}
+   if(c0.type==='pot'||c0.type==='ldr'||c0.type==='tmp'){sel={t:'c',id:c0.id};render();return;}}
   if(k==='ep'||k==='comp'||k==='wire'||k==='wp'||k==='wm'){say('Stop the simulation to edit the circuit.',true);return;}}
+ else if(k==='rst'){say('RESET restarts a running program. Start the simulation first.');return;}
  else if(k==='sw'){say('Start the simulation, then press and hold the switch.');return;}
  if(k==='ep'){epClick(t.dataset.ep);render();return;}
  if(k==='wp'){sel={t:'w',id:t.dataset.id};drag={wp:1,id:t.dataset.id,idx:+t.dataset.idx};render();return;}
@@ -1524,7 +1618,7 @@ function startArm(){var fw=cur.fw,bin=Uint8Array.from(atob(fw.bin),function(c){r
  runner=Tm4c.startAsync(sys,hz,function(e){log('CPU fault at PC=0x'+(e.pc>>>0).toString(16).toUpperCase().padStart(8,'0')+': '+e.msg,'err');log('Simulation stopped.','info');stopSim();});render();}
 function watchVis(){if(cur.mode!=='limited')return;var F=allFiles(),c=Sim.compile(F['main.c'],F);$('#watch').hidden=!(c.ok&&(c.prog.globals.length||Object.keys(c.prog.funcs).some(function(k){return /_Handler$/.test(k);})));$('#dtl').hidden=true;}
 src.addEventListener('input',function(){watchVis();});
-function startSim(){stopSim();con.textContent='';if(cur.mode==='arm')return startArm();var F=allFiles(),c=Sim.compile(F['main.c'],F);
+function startSim(keep){stopSim();if(!keep)con.textContent='';if(cur.mode==='arm')return startArm();var F=allFiles(),c=Sim.compile(F['main.c'],F);
  if(!c.ok){log(where(c.err)+': '+c.err.msg,'err');log('Not started. Fix the error and press Start again.','info');return;}
  pend=null;pendPts=[];dev=new Sim.Dev(env);lcdCtl=Lcd.attach(dev,S,ev,log);lcdCtl.start();dirty=true;setRun(true);log('Compiled OK. Running in limited mode (GPIO subset, not ARM code).','ok');
  watchVis();runner=Sim.startAsync(c.prog,dev,function(err){if(err){log(where(err)+': '+err.msg,'err');log('Simulation stopped.','info');stopSim();}else log('main() returned. The program has finished; outputs keep their last state.','info');});
@@ -1534,7 +1628,7 @@ $('#run').onclick=function(){if(running)stopSim();else startSim();};
 $('#rv').onchange=function(){if(sel&&sel.t==='c'&&Model.setOhms(S,sel.id,+this.value)){say('Resistor set to '+fmtOhms(+this.value)+'.');render();}};
 var dieTemp=25;
 function renderWatch(){var tb=$('#wt'),rows='';
- if(cur.mode==='limited'){if(runner&&runner.globals){runner.globals().forEach(function(g){var v=g.v>>>0;rows+='<tr><td>'+g.name+'</td><td>'+(g.u?v:(g.v|0))+'</td><td>0x'+v.toString(16).toUpperCase().padStart(8,'0')+'</td></tr>';});
+ if(cur.mode==='limited'){if(runner&&runner.globals){runner.globals().forEach(function(g){if(g.txt!==undefined){rows+='<tr><td>'+g.name+'</td><td colspan="2">'+String(g.txt).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</td></tr>';return;}var v=g.v>>>0;rows+='<tr><td>'+g.name+'</td><td>'+(g.u?v:(g.v|0))+'</td><td>0x'+v.toString(16).toUpperCase().padStart(8,'0')+'</td></tr>';});
   if(dev&&dev.adcs)dev.adcs.forEach(function(a,i){var l=a&&a.last;if(l)rows+='<tr><td>ADC'+i+' last</td><td>'+(l.ts?'temperature sensor':'AIN'+l.ain+' ('+l.pin+')'+(l.v!==null?' '+l.v.toFixed(3)+' V':''))+'</td><td>code '+l.code+'</td></tr>';});}
   if(dev&&dev.nv)Object.keys(dev.nv.count).forEach(function(k){rows+='<tr><td>interrupts: '+k+'</td><td>'+dev.nv.count[k]+'</td><td>handler runs</td></tr>';});
   tb.innerHTML=rows;return;}
@@ -1546,6 +1640,8 @@ function renderWatch(){var tb=$('#wt'),rows='';
  tb.innerHTML=rows;}
 setInterval(function(){if(armSys||(running&&cur.mode==='limited'))renderWatch();},150);
 $('#dt').oninput=function(){var v=+this.value;if(isFinite(v)){dieTemp=Math.max(-40,Math.min(125,v));if(armSys)armSys.adc.forEach(function(a){a.dieTemp=dieTemp;});}};
+$('#lr').oninput=function(){if(sel&&sel.t==='c'&&Model.setLight(S,sel.id,this.value/100)){env.changed();inCh();render();}};
+$('#tr').oninput=function(){if(sel&&sel.t==='c'&&Model.setTemp(S,sel.id,+this.value)){env.changed();inCh();render();}};
 $('#pr').oninput=function(){if(sel&&sel.t==='c'&&Model.setPot(S,sel.id,this.value/100)){env.changed();inCh();render();}};
 function autoPot(){if(running){say('Stop the simulation to edit the circuit.',true);return;}
  if(S.comps.some(function(c){return c.type==='pot';})){say('There is already a potentiometer on the workspace. Wire it: terminal 1 to GND, terminal 2 to 3V3, wiper to PE3.',true);return;}
@@ -1579,3 +1675,5 @@ setFiles({'main.c':EX.blink});paintEditor();Model.addComp(S,'bb',240,500);builtS
 window.__sim={S:S,Model:Model,Sim:Sim,state:function(){return {running:running,rgb:lastEval&&lastEval.rgb,leds:lastEval&&lastEval.leds,console:con.textContent,dev:dev};},ev:ev,setSrc:function(t){src.value=t;files[active]=t;paintEditor();}};
 })();
 </script></body></html>
+
+</body></html>
