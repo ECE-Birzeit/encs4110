@@ -27,15 +27,11 @@ onMounted(() => {
 onBeforeUnmount(() => stop?.disconnect())
 </script>
 
-<p class="sim-switch">Also try the <a href="/tm4c123-simulator">TM4C123 Simulator for Labs 5–10 →</a></p>
-
 <iframe ref="frame" :src="src" title="TM4C123 circuit simulator" class="sim-frame" @load="push" allow="fullscreen"></iframe>
 
-<p class="sim-credit">Simulator built by <a href="https://github.com/Raneemqadi" target="_blank" rel="noopener">Raneem Alqadi</a>. Found a bug or have an idea? <a href="https://github.com/ECE-Birzeit/encs4110/issues" target="_blank" rel="noopener">Open an issue</a>.</p>
+<p class="sim-credit">Designed and developed by <a href="https://github.com/Khaledbaniodeh" target="_blank" rel="noopener">Khaled Bani Odeh</a>. Found a bug or have an idea? <a href="https://github.com/ECE-Birzeit/encs4110/issues" target="_blank" rel="noopener">Open an issue</a>.</p>
 
 <style>
-.sim-frame { display: block; width: 100%; height: calc(100vh - var(--vp-nav-height) - var(--vp-layout-top-height, 0px) - 72px); border: 0; }
+.sim-frame { display: block; width: 100%; height: calc(100vh - var(--vp-nav-height) - var(--vp-layout-top-height, 0px) - 36px); border: 0; }
 .sim-credit { margin: 0; height: 36px; line-height: 36px; text-align: center; font-size: 13px; color: var(--vp-c-text-2); border-top: 1px solid var(--vp-c-divider); }
-.sim-switch { margin: 0; height: 36px; box-sizing: border-box; line-height: 35px; text-align: center; font-size: 13px; color: var(--vp-c-text-2); border-bottom: 1px solid var(--vp-c-divider); }
-.sim-switch a { color: var(--vp-c-brand-1); font-weight: 500; }
 </style>

@@ -189,7 +189,7 @@ export default withPwa(defineConfig({
       { text: "Home", link: "/" },
       { text: "Experiments", link: "/experiments/", activeMatch: "/experiments/" },
       { text: "Pinout", link: "/setup/pinout", activeMatch: "/setup/pinout" },
-      { text: "Simulator", link: "/simulator", activeMatch: "/(tm4c123-)?simulator" },
+      { text: "Simulator", link: "/simulator", activeMatch: "/simulator" },
       { text: "What's New", link: "/news", activeMatch: "/news" },
       { text: "All labs", link: "https://birzeit.me/" },
     ],
