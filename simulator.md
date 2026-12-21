@@ -14,7 +14,7 @@ import { useData } from 'vitepress'
 const { isDark } = useData()
 const frame = ref(null)
 const theme = () => (isDark.value ? 'dark' : 'light')
-const src = `/simulator/index.html?theme=${theme()}`
+const src = `/simulator/welcome.html?theme=${theme()}`
 
 function push() {
   frame.value?.contentWindow?.postMessage({ tm4cTheme: theme() }, location.origin)
