@@ -1,0 +1,987 @@
+/* Circuit workspace: canvas, parts, wires, pins, tooltips, library. */
+
+.canvas-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #1b2430, #0f141a 78%);
+  container: stage / inline-size;
+}
+
+.circuit-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: default;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+}
+
+.circuit-canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+.circuit-canvas.is-panning {
+  cursor: grabbing;
+}
+
+.grid-dot {
+  fill: rgba(255, 255, 255, 0.14);
+}
+
+.grid-line {
+  stroke: rgba(255, 255, 255, 0.06);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Parts */
+
+.part {
+  cursor: grab;
+}
+
+/* A potentiometer's knob turns when it is dragged. */
+.part [data-knob] {
+  cursor: pointer;
+}
+
+.circuit-canvas.is-turning,
+.circuit-canvas.is-turning * {
+  cursor: grabbing;
+}
+
+.part-hitbox {
+  fill: transparent;
+}
+
+.part:hover > .part-hitbox {
+  stroke: rgba(88, 166, 255, 0.35);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.part.is-selected > .part-hitbox {
+  stroke: #58a6ff;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+/* A part just added from the library glows briefly. */
+.part.just-added > .part-hitbox {
+  animation: part-added 1.1s ease-out;
+}
+
+@keyframes part-added {
+  0% { fill: rgba(88, 166, 255, 0.35); stroke: #58a6ff; stroke-width: 3; }
+  100% { fill: rgba(88, 166, 255, 0); }
+}
+
+.lead {
+  stroke: #b8bec8;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.part-value {
+  fill: #c9d1d9;
+  font: 600 6px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+  /* A dark edge keeps it readable over a breadboard as well as on the canvas (a knob's percentage in Lab 8). */
+  paint-order: stroke;
+  stroke: #0d1117;
+  stroke-width: 1.6px;
+  stroke-linejoin: round;
+}
+
+.pin-silk {
+  fill: #e8f0e8;
+  font: 600 4.2px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.pin-silk.left {
+  text-anchor: start;
+}
+
+/* Pin names on a small body (TMP36), or dark on a light package (RGB LED). */
+.pin-silk.pin-small {
+  font-size: 3.3px;
+}
+
+.pin-silk.pin-on-body {
+  font-weight: 800;
+}
+
+/* A four-digit display: the digit-select pins (DIG1-DIG4) apart from the segment lines; the part number dim. */
+.pin-silk.pin-select {
+  fill: #8fd3ff;
+  font-weight: 700;
+}
+
+.pin-silk.pin-mark {
+  fill: #8b949e;
+}
+
+.part-title {
+  fill: #9fb0c3;
+  font: 700 7px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+  letter-spacing: 0.08em;
+}
+
+.lcd-pad,
+.pot-pad {
+  fill: #e3b94f;
+  stroke: #2a1f06;
+  stroke-width: 0.5;
+}
+
+.lcd-pad-hole,
+.pot-pad-hole {
+  fill: #20262c;
+}
+
+/* Breadboard: a light board with square holes; red + and blue − rail lines. */
+.bb-body {
+  fill: #ece9df;
+  stroke: #b9b3a3;
+  stroke-width: 0.8;
+}
+
+.bb-channel {
+  fill: #d8d3c5;
+}
+
+.bb-hole {
+  fill: #4a4d52;
+}
+
+.bb-rail {
+  stroke-width: 0.8;
+}
+
+.bb-rail.plus {
+  stroke: #d9534f;
+}
+
+.bb-rail.minus {
+  stroke: #3b73c4;
+}
+
+.bb-sign {
+  font: 700 6px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.bb-sign.plus {
+  fill: #c9302c;
+}
+
+.bb-sign.minus {
+  fill: #2c5aa0;
+}
+
+.bb-label {
+  fill: #7a7466;
+  font: 600 3.6px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.lcd-cell {
+  fill: rgba(0, 40, 0, 0.12);
+}
+
+.lcd-screen {
+  fill: #7da24a;
+}
+
+.lcd-screen.backlit {
+  fill: #9ccc5a;
+}
+
+.lcd-screen.off {
+  fill: #4f6634;
+}
+
+.lcd-char {
+  fill: #13240b;
+  font: 600 16px "Consolas", "DejaVu Sans Mono", "Menlo", monospace;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.lcd-dot {
+  fill: #13240b;
+}
+
+.lcd-underline {
+  fill: #13240b;
+}
+
+.lcd-blink {
+  fill: #13240b;
+  opacity: 0.55;
+  animation: lcd-blink 1.06s steps(1, end) infinite;
+}
+
+@keyframes lcd-blink {
+  50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lcd-blink { animation: none; }
+}
+
+.led-glow {
+  opacity: 0.38;
+  filter: blur(4px);
+}
+
+.button-cap {
+  fill: #1c1f24;
+  stroke: #0b0d10;
+  stroke-width: 0.8;
+}
+
+.part-pushbutton.pressed .button-cap,
+.is-live .part-pushbutton:active .button-cap {
+  fill: #3a414c;
+}
+
+.is-live .part-pushbutton,
+.is-live [data-input] {
+  cursor: pointer;
+}
+
+/*
+ * Keypad and DIP switch (layouts adapted from Wokwi Elements, MIT), 7-segment display, TMP36, photoresistor.
+ * Keys in the library's colors: digits like the knob's cap, letters in the module blue, * and # grey.
+ */
+
+.keypad-key rect {
+  stroke-width: 0.5;
+}
+
+.keypad-digit rect {
+  fill: #e0e3e8;
+  stroke: #9aa1ab;
+}
+
+.keypad-letter rect {
+  fill: #1f5fa8;
+  stroke: #123a66;
+}
+
+.keypad-symbol rect {
+  fill: #5b6270;
+  stroke: #3a3f47;
+}
+
+.keypad-label {
+  fill: #f2f5f8;
+  font-weight: 700;
+  user-select: none;
+  pointer-events: none;
+}
+
+.keypad-digit .keypad-label {
+  fill: #2b2f36;
+}
+
+/* A held key sinks a little and darkens, with the selection blue around it. */
+.keypad-digit.pressed rect {
+  fill: #b9c0ca;
+}
+
+.keypad-letter.pressed rect {
+  fill: #174a85;
+}
+
+.keypad-symbol.pressed rect {
+  fill: #474d57;
+}
+
+.keypad-key.pressed rect,
+.is-live .keypad-key:hover rect {
+  stroke: #79b8ff;
+  stroke-width: 1.1;
+}
+
+.dip-slot {
+  fill: #0f2f57;
+}
+
+.dip-knob {
+  fill: #fffef4;
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 0.5;
+}
+
+.is-live .dip-toggle:hover .dip-knob {
+  stroke: #79b8ff;
+  stroke-width: 1.1;
+}
+
+.dip-text {
+  fill: #f2f5f8;
+  font: 700 5px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+  user-select: none;
+  pointer-events: none;
+}
+
+.dip-text.dip-on {
+  text-anchor: start;
+}
+
+.part-label {
+  fill: #c9d1d9;
+  font: 700 4.2px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+/* Pins */
+
+.pin-anchor {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 1;
+  cursor: crosshair;
+  vector-effect: non-scaling-stroke;
+}
+
+.pin-anchor:hover,
+.pin-anchor.is-hot {
+  fill: rgba(88, 166, 255, 0.5);
+  stroke: #79b8ff;
+  stroke-width: 1.5;
+}
+
+/* The pointer is near a pin, not on it: a press there takes that pin (pin-reach.js). */
+.circuit-canvas.has-hot-pin {
+  cursor: crosshair;
+}
+
+/* While a wire is drawn every pin is a visible target, and its starting pin is marked. */
+.circuit-canvas.is-wiring .pin-anchor {
+  fill: rgba(88, 166, 255, 0.14);
+  stroke: rgba(121, 184, 255, 0.55);
+}
+
+.circuit-canvas.is-wiring .pin-anchor:hover {
+  fill: rgba(88, 166, 255, 0.6);
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}
+
+.circuit-canvas.is-wiring .pin-anchor.is-source {
+  fill: rgba(63, 185, 80, 0.55);
+  stroke: #56d364;
+}
+
+.pin-anchor.invalid {
+  fill: rgba(248, 81, 73, 0.6);
+  stroke: #f85149;
+}
+
+/* Wires */
+
+.wire {
+  cursor: pointer;
+}
+
+.wire path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.wire-hit {
+  stroke: transparent;
+  stroke-width: 8;
+}
+
+.wire-casing {
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 3.2;
+}
+
+.wire-core {
+  stroke-width: 2;
+}
+
+.wire-end {
+  pointer-events: none;
+}
+
+/* Black (GND) wires would disappear on the dark canvas: a light edge outlines them and their ends. */
+.wire[data-color="black"] .wire-casing {
+  stroke: #aab6c4;
+  stroke-width: 3.4;
+}
+
+.wire[data-color="black"] .wire-end {
+  stroke: #aab6c4;
+  stroke-width: 0.7;
+}
+
+/* Hovered: the wire stands out, and both pins it joins are marked. */
+.wire.is-hovered .wire-casing {
+  stroke: #e6edf3;
+  stroke-width: 4.4;
+}
+
+.pin-anchor.is-wire-end {
+  fill: rgba(230, 237, 243, 0.55);
+  stroke: #e6edf3;
+  stroke-width: 1.5;
+}
+
+.wire.is-selected .wire-casing {
+  stroke: #58a6ff;
+  stroke-width: 4.4;
+}
+
+.selection-box {
+  fill: rgba(79, 155, 255, 0.08);
+  stroke: #4f9bff;
+  stroke-width: calc(1px / var(--zoom, 1));
+  stroke-dasharray: calc(4px / var(--zoom, 1)) calc(3px / var(--zoom, 1));
+  pointer-events: none;
+}
+
+.wire-draft {
+  fill: none;
+  stroke: #58a6ff;
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+}
+
+.wire-draft.invalid {
+  stroke: #f85149;
+}
+
+/* A bend placed on the wire in progress. */
+.wire-bend {
+  fill: #58a6ff;
+  pointer-events: none;
+}
+
+/* Pins and wires pointed at by "Check wiring": amber to fix, blue the way through the circuit, green lit. */
+.layer-marks {
+  --tone: #79b8ff;
+  pointer-events: none;
+}
+
+.layer-marks [data-tone="problem"] {
+  --tone: #ffb84d;
+}
+
+.layer-marks [data-tone="ok"] {
+  --tone: #56d364;
+}
+
+.mark-wire {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.45;
+}
+
+.mark-pin {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2;
+}
+
+.mark-pin[data-tone="problem"] {
+  fill: rgba(255, 184, 77, 0.25);
+  animation: mark-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes mark-pulse {
+  50% { stroke-width: 4; }
+}
+
+.mark-guide {
+  fill: none;
+  stroke: #ffb84d;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.mark-label {
+  fill: var(--tone);
+  font: 700 8.5px "Inter", "Segoe UI", sans-serif;
+  stroke: #0d1117;
+  stroke-width: 2.6;
+  paint-order: stroke;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark-pin[data-tone="problem"] { animation: none; }
+}
+
+/* Overlays */
+
+.pin-tooltip {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  gap: 2px;
+  max-width: 280px;
+  padding: 7px 9px;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.4;
+  background: rgba(13, 17, 23, 0.96);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-small);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.pin-tooltip .muted,
+.selection-panel .muted {
+  color: var(--text-muted);
+}
+
+/*
+ * What the last circuit action did ("Loaded …", "Wire cancelled."): in the circuit toolbar,
+ * in the room between the view tools and the file tools, never over the drawing. Two lines
+ * at most; a narrow pane shortens it, and the whole text is its tooltip.
+ */
+.workspace-message {
+  display: -webkit-box;
+  flex: 1 1 0; /* the room the tools leave, as the spacer it replaces: it never moves or wraps them */
+  min-width: 0;
+  margin: 0 6px;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 1.3;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.workspace-message:empty {
+  visibility: hidden; /* keeps its room: the toolbar does not change height with each message */
+}
+
+.workspace-message[data-level="error"] {
+  color: #ffb3ad;
+}
+
+.canvas-stage .fault-badge {
+  top: 10px;
+  right: 10px;
+  bottom: auto;
+  left: auto;
+}
+
+/* Toolbar extras */
+
+.library-anchor {
+  position: relative;
+}
+
+.part-library {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  max-height: min(560px, calc(100vh - 140px));
+  padding: 8px;
+  background: var(--surface-2, #181f27);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-large);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+
+.library-search {
+  flex: none;
+  height: 32px;
+  margin-bottom: 6px;
+  padding: 0 10px;
+  color: var(--text);
+  font-size: 13px;
+  background: var(--surface-0, #0e1319);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-small);
+  outline: none;
+}
+
+.library-search:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(47, 129, 247, 0.3);
+}
+
+/* The parts most circuits start with (LED, resistor, pushbutton, knob): large tiles above the list. */
+.library-quick {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.library-quick[hidden] {
+  display: none;
+}
+
+.library-tile {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 3px 5px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  background: var(--surface-0, #0e1319);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+.library-tile:hover,
+.library-tile:focus-visible {
+  background: var(--surface-raised);
+  border-color: var(--primary);
+  outline: none;
+}
+
+.library-tile .library-preview {
+  width: 58px;
+  height: 46px;
+}
+
+.library-tile span {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10.5px;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-list {
+  display: grid;
+  gap: 3px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.library-group {
+  margin: 8px 4px 2px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.library-item {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+/* A part with something to choose before it is added: its value stands beside it. */
+.library-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.library-row[hidden] {
+  display: none;
+}
+
+.library-choice {
+  height: 30px;
+  margin-right: 8px;
+  padding: 0 6px;
+  color: var(--text);
+  font-size: 12.5px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-small);
+}
+
+.library-choice:focus-visible {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(47, 129, 247, 0.3);
+}
+
+.library-item:hover,
+.library-item:focus-visible {
+  background: var(--surface-raised);
+  border-color: var(--primary);
+  outline: none;
+}
+
+.library-preview {
+  width: 44px;
+  height: 40px;
+  padding: 2px;
+  background: radial-gradient(circle at 50% 40%, #1f2935, #131920);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+
+.preview-pin {
+  fill: #d4b26a;
+}
+
+.library-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.library-item strong {
+  font-size: 12.5px;
+}
+
+.library-item small {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.35;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.library-empty,
+.library-foot {
+  margin: 8px 4px 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.library-foot {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.status-chip {
+  align-self: center;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 999px;
+}
+
+.status-chip[data-status="simulated"] {
+  color: #7ee2a0;
+  background: rgba(63, 185, 80, 0.14);
+  border: 1px solid rgba(63, 185, 80, 0.35);
+}
+
+.status-chip[data-status="provisional"] {
+  color: #9ecbff;
+  background: rgba(47, 129, 247, 0.12);
+  border: 1px solid rgba(47, 129, 247, 0.4);
+}
+
+/* A DIP switch's positions: eight check boxes in a row, numbered like the drawing. */
+.selection-panel .dip-control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 6px 0;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+
+.selection-panel .dip-control legend {
+  padding: 0 4px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.selection-panel .dip-control label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.selection-panel .component-live {
+  color: var(--text);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+}
+
+.pot-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pot-control input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pot-control output {
+  min-width: 4ch;
+  color: var(--text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.status-chip[data-status="editor"] {
+  color: #e3c06a;
+  background: rgba(210, 153, 34, 0.12);
+  border: 1px solid rgba(210, 153, 34, 0.35);
+}
+
+.zoom-value {
+  min-width: 44px;
+  text-align: center;
+}
+
+.icon-button[aria-pressed="true"] {
+  color: #fff;
+  background: rgba(47, 129, 247, 0.25);
+  border-color: var(--primary);
+}
+
+.icon-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.selection-panel {
+  display: grid;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-soft);
+}
+
+.selection-panel p {
+  margin: 0;
+}
+
+.selection-panel select {
+  margin-left: 6px;
+  padding: 2px 4px;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-bright);
+  border-radius: 4px;
+}
+
+.selection-panel .warning {
+  color: #e3b341;
+}
+
+/* Check wiring: its button in an LED's selection, and the answer below it. */
+.check-button {
+  justify-self: start;
+  padding: 5px 10px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(47, 129, 247, 0.25);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+.check-button:hover,
+.check-button:focus-visible {
+  background: rgba(47, 129, 247, 0.45);
+  outline: none;
+}
+
+.wiring-check {
+  display: grid;
+  gap: 6px;
+  margin: 10px 12px;
+  padding: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-bright);
+  border-left: 3px solid #79b8ff;
+  border-radius: var(--radius-small);
+}
+
+.wiring-check[hidden] {
+  display: none;
+}
+
+.wiring-check[data-status="wiring"],
+.wiring-check[data-status="pin"] {
+  border-left-color: #ffb84d;
+}
+
+.wiring-check[data-status="lit"] {
+  border-left-color: #56d364;
+}
+
+.wiring-check header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wiring-check p {
+  margin: 0;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.wiring-check .check-next {
+  color: var(--text);
+}
+
+.wiring-check button {
+  flex: none;
+  padding: 0 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.wiring-check button:hover,
+.wiring-check button:focus-visible {
+  color: var(--text);
+  border-color: var(--border-bright);
+  outline: none;
+}
