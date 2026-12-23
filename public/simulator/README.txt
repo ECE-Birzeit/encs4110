@@ -6,8 +6,6 @@ tab: there is no server and no API. Nothing is bundled or minified. Each file
 is the simulator repository's apps/web file of the same path, unchanged except
 where the build says so (scripts/build-static.mjs), or marked as generated.
 
-welcome.html, welcome.css  The start page. Start Simulator opens index.html;
-                           each lab card opens its example prewired.
 index.html                 The simulator. index.html?example=<id> opens an
                            example with its circuit wired (lab8-lcd, ...).
 styles.css                 The page: layout, panels, toolbar, controls.
