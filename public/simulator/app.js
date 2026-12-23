@@ -14,16 +14,17 @@
  */
 import { applyEvent, createBoardState, describePin, formatVirtualTime } from "./board-state.js";
 import { BOARD_PART } from "./board/launchpad.js";
-import { CATALOG, COMMON_KINDS, KEYPAD_KEYS, LED_COLORS, LIBRARY, LIBRARY_CATEGORIES, LUX_LIMITS, RESISTOR_VALUES, TMP36_LIMITS, dipStates, formatLux, formatOhms, parseOhms, resistorBands } from "./workspace/parts.js";
+import { CATALOG, COMMON_KINDS, KEYPAD_KEYS, LED_COLORS, LIBRARY, LIBRARY_CATEGORIES, LUX_LIMITS, RESISTOR_VALUES, TMP36_LIMITS, dipStates, formatLux, formatOhms, motorText, parseOhms, resistorBands } from "./workspace/parts.js";
 import { Workspace } from "./workspace/canvas.js";
 import { History, WIRE_COLORS, commands, createDiagram, findPart, parseDiagram, serializeDiagram, splitEndpoint } from "./workspace/diagram.js";
-import { buildNets, compileLights, evaluateCircuit } from "./workspace/netlist.js";
+import { buildNets, compileDrives, compileLights, evaluateCircuit } from "./workspace/netlist.js";
+import { MotorMotion } from "./workspace/motor.js";
 import { Persistence, SEEN_SHARE } from "./workspace/multiplex.js";
 import { checkLed } from "./workspace/check-led.js";
-import { LcdSimulation, bindLcd, contrastOf } from "./workspace/lcd.js";
+import { I2C_LCD_ADDRESSES, I2cLcdSimulation, LcdSimulation, bindI2cLcd, bindLcd, contrastOf, formatI2cAddress, parseI2cAddress } from "./workspace/lcd.js";
 import { describeAnalogInput, evaluateAnalog, potPosition } from "./workspace/analog.js";
 import { LatestSender } from "./latest-sender.js";
-import { DraftStore, browserStorage, compareWork } from "./draft-store.js";
+import { DraftStore, EARLIER_LIMIT, browserStorage, compareWork, withEarlierWork } from "./draft-store.js";
 import { checkFiles, fileNames, projectKey } from "./project-files.js";
 import { describeLocation, groupDiagnostics, isNavigable, lineMarks, nextProblem, problemRange, summarize } from "./diagnostics.js";
 import { CATEGORIES, ConsoleLog, DEFAULT_FILTER, consoleRows } from "./console-log.js";
@@ -215,6 +216,8 @@ const state = {
   appliedDrives: new Map(),
   /** HD44780 simulations for the LCD1602 parts, by part id (live sessions only). */
   lcds: new Map(),
+  /** Whether the simulator has I2C0 (the browser edition), and the devices on its bus that it was told (JSON). */
+  i2c: { supported: false, applied: "[]" },
   /** Last analog evaluation (potentiometers) and the voltages applied to the simulator. */
   analog: { pots: {}, inputs: {}, errors: [], notes: [] },
   appliedAnalog: new Map(),
@@ -758,20 +761,118 @@ function livePinStates() {
   return simulationLive() ? state.board.pins : {};
 }
 
-/** What the eye would see of the multiplexed displays (a four-digit display), from every pin change (multiplex.js). */
+/** What the eye would see of the multiplexed displays (a four-digit display, an LED matrix), from every pin change (multiplex.js). */
 const persistence = new Persistence();
 /** Bumped on every change to the circuit, so that the multiplexed displays follow it. */
 let circuitRevision = 0;
 let followed = { diagram: null, revision: -1, pressed: "" };
+/** How the DC motors turn, from every pin change (motor.js). */
+const motion = new MotorMotion();
 
-/** Points the multiplexed displays' lighting at the circuit as it is now (wires, held buttons). */
-function followMultiplexed() {
+/** Points the multiplexed displays' lighting and the motors at the circuit as it is now (wires, held buttons). */
+function followCircuit() {
   const pressed = [...state.pressed].sort().join(",");
   if (followed.diagram === history.diagram && followed.revision === circuitRevision && followed.pressed === pressed) {
     return;
   }
   followed = { diagram: history.diagram, revision: circuitRevision, pressed };
-  persistence.follow(compileLights(history.diagram, CATALOG, { pressed: state.pressed }), Number(state.board.virtualTimeNs), livePinStates());
+  const inputs = { pressed: state.pressed };
+  persistence.follow(compileLights(history.diagram, CATALOG, inputs), Number(state.board.virtualTimeNs), livePinStates());
+  motion.follow(compileDrives(history.diagram, CATALOG, inputs), Number(state.board.virtualTimeNs), livePinStates());
+}
+
+/** When the last virtual time arrived, and the latest time motorTimeNs() gave: { ns, wallMs, shownNs }. */
+let clock = { ns: 0, wallMs: 0, shownNs: 0 };
+/** The simulator reports its time at least this often while it runs (engine.js STATUS_EVERY_MS), with some slack. */
+const REPORT_GAP_MS = 400;
+
+/** The virtual time to draw the motors at: between two reports it runs on at the simulation's speed, so that a wheel turns evenly. */
+function motorTimeNs() {
+  const ns = Number(state.board.virtualTimeNs);
+  if (ns !== clock.ns) {
+    clock = { ns, wallMs: performance.now(), shownNs: ns < clock.ns ? ns : clock.shownNs };
+  }
+  if (state.session.state === "running") {
+    const sinceMs = Math.min(REPORT_GAP_MS, performance.now() - clock.wallMs);
+    clock.shownNs = Math.max(clock.shownNs, ns + sinceMs * 1e6 * (state.realTimeFactor ?? 1));
+  }
+  return Math.max(ns, clock.shownNs);
+}
+
+/** With less motion asked for, the wheel stands still: the arrow and the percentage say how it turns. */
+const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+let motorFrame = 0;
+/** Draws the motors each frame while one turns. Every change of the simulation starts it again (render()). */
+function turnMotors() {
+  if (motorFrame || state.session.state !== "running" || !motion.turning) {
+    return;
+  }
+  motorFrame = requestAnimationFrame(() => {
+    motorFrame = 0;
+    workspace.refreshStates("dc-motor");
+    refreshPartLive?.();
+    turnMotors();
+  });
+}
+
+/** "PWM 60% at 200 Hz". */
+function pwmText({ duty, periodNs }) {
+  const hz = 1e9 / periodNs;
+  return `PWM ${Math.round(duty * 100)}% at ${hz >= 10_000 ? `${(hz / 1000).toFixed(1)} kHz` : `${Math.round(hz)} Hz`}`;
+}
+
+/** What a DC motor does and why: ["Forward 60%.", "Driven with PWM 60% at 200 Hz."]. */
+function motorLines(id) {
+  if (!simulationLive()) {
+    return ["Run the simulation to see how it turns."];
+  }
+  const { percent, drive, pwm } = motion.at(id, motorTimeNs());
+  const now = state.circuit.motors?.[id];
+  const speed = `${motorText({ percent })}.`;
+  if (pwm) {
+    return [speed, `Driven with ${pwmText(pwm)}: the speed follows the average voltage.`];
+  }
+  if (drive === null) {
+    return [speed, `${percent === 0 ? "Not driven" : "Running out, not driven"}: ${now?.reason ?? "not connected"}.`];
+  }
+  if (drive === 0) {
+    return [speed, `Fast stop: ${now?.reason ?? ""}, no voltage across the motor.`];
+  }
+  return [speed, `Driven steadily: ${now?.reason ?? ""}.`];
+}
+
+/** An H-bridge pin as it is now: "HIGH", "LOW", "PWM 60% at 200 Hz", an output's voltage, or "off". */
+function bridgePinText(id, pin) {
+  const { levels, volts } = state.circuit.bridges[id];
+  const pwm = motion.pwmOn(`${id}:${pin}`);
+  if (pwm) {
+    return pwmText(pwm);
+  }
+  const half = CATALOG.l293d.halves.find(({ output }) => output === pin);
+  // While its enable carries PWM, an output at 0 V is off for a part of each cycle: say what it switches to.
+  const level = levels[half && motion.pwmOn(`${id}:${half.enable}`) ? half.input : pin];
+  if (half) {
+    return level === null ? "off" : level ? `${volts} V` : "0 V";
+  }
+  return level === null ? "not driven" : level ? "HIGH" : "LOW";
+}
+
+/** An H-bridge chip's power, and each bridge's control pins and outputs: one line each. */
+function bridgeLines(part) {
+  const bridge = simulationLive() ? state.circuit.bridges?.[part.id] : null;
+  if (!bridge) {
+    return ["Run the simulation to see its inputs and outputs."];
+  }
+  const { halves } = CATALOG[part.type];
+  const lines = [bridge.problem ? `No power: ${bridge.problem}.` : `Powered: the outputs switch ${bridge.volts} V.`];
+  for (const enable of new Set(halves.map((half) => half.enable))) {
+    const own = halves.filter((half) => half.enable === enable);
+    const show = (pin) => `${pin} ${bridgePinText(part.id, pin)}`;
+    if (own.some(({ input, output }) => bridge.levels[input] !== null || bridge.levels[output] !== null) || bridge.levels[enable] !== null) {
+      lines.push(`${show(enable)} · ${own.map((half) => show(half.input)).join(" · ")} → ${own.map((half) => show(half.output)).join(" · ")}`);
+    }
+  }
+  return lines;
 }
 
 /**
@@ -791,7 +892,7 @@ function shownLights(part) {
     : { on: false, reason: share > 0 ? `lit only ${(share * 100).toFixed(1)}% of the time: too briefly to be seen` : "not lit" }]));
 }
 
-/** "Lit: A B DP", 'Shows "12.34"' (a part's own readout), or `nothing`. */
+/** "Lit: A B DP", 'Shows "12.34"' or "12 of 64 LEDs lit" (a part's own readout), or `nothing`. */
 function litText(definition, lights, nothing = "Nothing lit") {
   const on = Object.entries(lights).filter(([, light]) => light.on).map(([name]) => name);
   if (definition.readout) {
@@ -820,6 +921,10 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
       const lights = shownLights(part) ?? {};
       return { lights: Object.fromEntries(Object.entries(lights).map(([name, light]) => [name, light.on])) };
     }
+    if (definition.kind === "dc-motor") {
+      const now = simulationLive() ? motion.at(part.id, motorTimeNs()) : null;
+      return { motion: now && lessMotion.matches ? { ...now, angle: 0 } : now };
+    }
     if (definition.kind === "pushbutton") {
       return { pressed: state.pressed.has(part.id) };
     }
@@ -833,9 +938,12 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
       const lcd = state.lcds.get(part.id);
       return {
         lcd: simulationLive() && lcd ? lcd.snapshot() : null,
-        // V0 on a knob: the characters fade as it turns (state.analog follows a knob while it is dragged).
+        // From the voltage on V0: the characters fade as a knob there turns (state.analog follows it while it is dragged).
         contrast: contrastOf(lcd?.binding, state.analog)?.level,
       };
+    }
+    if (definition.kind === "lcd1602-i2c") {
+      return { lcd: simulationLive() ? state.lcds.get(part.id)?.snapshot() ?? null : null };
     }
     if (definition.kind === "potentiometer" && state.turningPot?.id === part.id) {
       return { position: state.turningPot.position };
@@ -889,9 +997,7 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
     }
     if (definition.lights) {
       const common = part.attrs?.common === "anode" ? "anode" : "cathode";
-      lines[0] = definition.multiplexed
-        ? `Four digits on shared segment lines, common ${common}: multiplexed (logic-level model)`
-        : `LEDs with a common ${common} (logic-level model)`;
+      lines[0] = definition.sharing?.(common) ?? `LEDs with a common ${common} (logic-level model)`;
       const lights = shownLights(part);
       const light = lights?.[pinName];
       if (!lights) {
@@ -900,6 +1006,22 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
         lines.push(`${pinName} ${light.on ? "ON" : "off"}: ${light.reason}`);
       } else {
         lines.push(litText(definition, lights));
+      }
+    }
+    if (definition.kind === "dc-motor") {
+      lines[0] = "Speed from the average voltage between + and − (no load)";
+      lines.push(...motorLines(part.id));
+    }
+    if (definition.kind === "h-bridge") {
+      lines[0] = "Half-H driver outputs by the data sheet's truth table";
+      if (!simulationLive()) {
+        lines.push("Simulation: not running");
+      } else {
+        const problem = state.circuit.bridges[part.id]?.problem;
+        if (["enable", "input", "output"].includes(pin?.use)) {
+          lines.push(`${pinName}: ${bridgePinText(part.id, pinName)}`);
+        }
+        lines.push(problem ? `No power: ${problem}` : "Powered");
       }
     }
     if (definition.kind === "dip-switch") {
@@ -913,15 +1035,20 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
       lines.push(`Interface: ${binding.interface}${binding.powered ? "" : " (not powered)"}`);
       const contrast = contrastOf(binding, state.analog);
       if (contrast) {
-        lines.push(`Contrast: ${Math.round(contrast.level * 100)}% (V0 ${contrast.volts.toFixed(2)} V from ${contrast.pot}, of ${contrast.supplyVolts} V on VDD)`);
-      } else if (pinName === "V0" && binding.contrastConnected) {
-        lines.push("Contrast: full (V0 is not on a potentiometer wiper)");
+        const from = contrast.open ? "open, pulled up to" : `${contrast.volts.toFixed(2)} V${contrast.pot ? ` from ${contrast.pot}` : ""}, of`;
+        lines.push(`Contrast: ${Math.round(contrast.level * 100)}% (V0 ${from} ${contrast.supplyVolts} V on VDD)`);
+      } else if (pinName === "V0") {
+        lines.push("Contrast: full (the voltage on V0 is not modeled here)");
       }
       const lcd = simulationLive() ? state.lcds.get(part.id)?.snapshot() : null;
       if (lcd) {
         lines.push(`${lcd.mode.bits}-bit, ${lcd.mode.lines}-line, display ${lcd.displayOn ? "on" : "off"}, ${lcd.instructions} transfers`);
       }
       lines.push(...binding.errors, ...binding.notes);
+    }
+    if (definition.kind === "lcd1602-i2c") {
+      lines[0] = "PCF8574 and HD44780 model, driven by the bytes I2C0 sends";
+      lines.push(...i2cLcdLines(part));
     }
     return { kind: "part", title: `${part.id} · ${pin?.label ?? pinName}`, lines };
   },
@@ -947,6 +1074,7 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
       turnPotentiometer(part.id, position);
     }
   },
+  isLive: () => simulationLive(),
   isInteractive(part, node) {
     if (!simulationLive()) {
       return false;
@@ -1065,7 +1193,7 @@ workspace.addEventListener("wire", (event) => {
  * pushes any changed external drives to the GPIO model.
  */
 function reevaluateCircuit() {
-  followMultiplexed();
+  followCircuit();
   state.circuit = evaluateCircuit(history.diagram, CATALOG, livePinStates(), { pressed: state.pressed });
   const { turningPot, turningSensor } = state;
   state.analog = evaluateAnalog(history.diagram, CATALOG, {
@@ -1079,6 +1207,7 @@ function reevaluateCircuit() {
   syncExternalDrives();
   syncAnalogInputs();
   syncPinLinks();
+  syncI2cDevices();
 }
 
 /** The keys of a keypad held now. */
@@ -1157,11 +1286,26 @@ function syncLcds({ restart = false } = {}) {
   }
   const ids = new Set();
   for (const part of history.diagram.parts) {
+    if (CATALOG[part.type]?.kind === "lcd1602-i2c") {
+      ids.add(part.id);
+      const binding = bindI2cLcd(history.diagram, CATALOG, part.id);
+      const existing = state.lcds.get(part.id);
+      if (existing && !(binding.powered && !existing.binding.powered)) {
+        existing.binding = binding;
+      } else { // new, or its power came back: it starts from power-on
+        const powerOnNs = restart ? 0n : BigInt(state.board.virtualTimeNs ?? 0);
+        state.lcds.set(part.id, Object.assign(new I2cLcdSimulation(binding, { powerOnNs }), { reportedWarnings: 0 }));
+      }
+      continue;
+    }
     if (CATALOG[part.type]?.kind !== "lcd1602") {
       continue;
     }
     ids.add(part.id);
     const binding = bindLcd(history.diagram, CATALOG, part.id);
+    if (restart && binding.powered && !binding.contrastConnected) {
+      log(`${part.id}: ${binding.notes[0]}`, "warning", undefined, { category: "peripheral" }); // blank: say why
+    }
     const existing = state.lcds.get(part.id);
     if (existing) {
       existing.binding = binding;
@@ -1175,6 +1319,45 @@ function syncLcds({ restart = false } = {}) {
       state.lcds.delete(id);
     }
   }
+}
+
+/** What the circuit has on the I2C bus, for the engine's I2C0 (Machine.setI2cDevices). */
+function i2cDevices() {
+  return [...state.lcds.values()].map((lcd) => lcd.binding.device).filter(Boolean);
+}
+
+/** Sends the devices on the I2C bus when their wiring, power or address changes; in order, the last one stays. */
+function syncI2cDevices() {
+  if (!simulationLive() || !state.session.id || !state.i2c.supported) {
+    return;
+  }
+  const devices = i2cDevices();
+  const wanted = JSON.stringify(devices);
+  if (wanted === state.i2c.applied) {
+    return;
+  }
+  state.i2c.applied = wanted;
+  const sessionId = state.session.id;
+  switchesSent = switchesSent.then(async () => {
+    if (state.session.id !== sessionId || !simulationLive()) {
+      return; // that run ended while this change waited
+    }
+    await sendChange({ i2c: devices }, "I2C devices");
+  });
+}
+
+/** What to know about an I2C LCD: where it answers and what it received, or what is wrong with its wiring. */
+function i2cLcdLines(part) {
+  const { errors, notes, address, ready } = state.lcds.get(part.id)?.binding ?? bindI2cLcd(history.diagram, CATALOG, part.id);
+  const lines = state.i2c.supported ? [] : ["I2C0 is not modeled in this edition: the display cannot be written"];
+  if (ready) {
+    lines.push(`Answers at address ${formatI2cAddress(address)} on PB2 (SCL) and PB3 (SDA)`);
+    const lcd = simulationLive() ? state.lcds.get(part.id)?.snapshot() : null;
+    if (lcd) {
+      lines.push(lcd.bytes ? `${lcd.bytes} bytes received; display ${lcd.displayOn ? "on" : "off"}, backlight ${lcd.backlight ? "on" : "off"}` : "No byte received yet");
+    }
+  }
+  return [...lines, ...errors, ...notes];
 }
 
 function feedLcds(event) {
@@ -1384,6 +1567,7 @@ function render() {
   }
 
   workspace.refreshStates();
+  turnMotors();
   renderPinTable();
   updateWiringCheck();
   updateEditorStatus();
@@ -1604,7 +1788,8 @@ function renderSelectionPanel() {
   title.querySelector("strong").textContent = `${part.id} · ${definition.title}`;
   const chip = title.querySelector(".status-chip");
   const MODEL_LABELS = {
-    board: "simulated (browser engine)", potentiometer: "simulated (analog)", lcd1602: "simulated (HD44780)", breadboard: "simulated (connections)",
+    board: "simulated (browser engine)", potentiometer: "simulated (analog)", lcd1602: "simulated (HD44780)", "lcd1602-i2c": "simulated (PCF8574 + HD44780)", breadboard: "simulated (connections)",
+    "h-bridge": "simulated (truth table)", "dc-motor": "simulated (average voltage)",
     ldr: "simulated (analog)", tmp36: "simulated (analog)", keypad: "simulated (key matrix)", "dip-switch": "simulated (switches)",
   };
   chip.textContent = MODEL_LABELS[definition.kind] ?? (definition.status === "simulated" ? "simulated (logic level)" : "editor only");
@@ -1654,16 +1839,45 @@ function renderSelectionPanel() {
     panel.append(sensorControl(part, SENSOR_CONTROLS[definition.kind]));
   } else if (definition.kind === "keypad") {
     panel.append(keypadControl(part));
+  } else if (definition.kind === "dc-motor" || definition.kind === "h-bridge") {
+    panel.append(motorState(part));
   } else if (definition.lights) {
     panel.append(...lightsControls(part));
   } else if (definition.kind === "dip-switch") {
     panel.append(dipSwitchControl(part));
+  } else if (definition.kind === "lcd1602-i2c") {
+    panel.append(...i2cLcdControls(part));
   }
+}
+
+/** An I2C LCD's address, and where it answers or what is wrong with its wiring. */
+function i2cLcdControls(part) {
+  const control = attrSelect(part, "address", Object.keys(I2C_LCD_ADDRESSES), {
+    title: "I²C address",
+    format: (value) => (I2C_LCD_ADDRESSES[value] ? `${value} (${I2C_LCD_ADDRESSES[value]})` : value),
+    same: (a, b) => parseI2cAddress(a) !== null && parseI2cAddress(a) === parseI2cAddress(b),
+  });
+  const refreshAddress = refreshPartControls;
+  const status = document.createElement("p");
+  status.className = "component-live";
+  status.id = "i2cLcdState";
+  refreshPartLive = () => {
+    const current = findPart(history.diagram, part.id);
+    status.textContent = current ? i2cLcdLines(current).map((line) => (/[.]$/.test(line) ? line : `${line}.`)).join(" ") : "";
+  };
+  refreshPartControls = () => {
+    refreshAddress();
+    if (findPart(history.diagram, part.id)) {
+      refreshPartLive();
+    }
+  };
+  refreshPartLive();
+  return [control, status];
 }
 
 const COMMON_TITLES = Object.freeze({ cathode: "common cathode (COM to GND)", anode: "common anode (COM to 3.3V)" });
 
-/** A 7-segment display's or an RGB LED's common pin (and the display's color), and what is lit now. */
+/** A 7-segment display's, an LED matrix's or an RGB LED's common pin (and the display's color), and what is lit now. */
 function lightsControls(part) {
   const definition = CATALOG[part.type];
   const refreshers = [];
@@ -1701,6 +1915,28 @@ function lightsControls(part) {
   refreshPartLive = showLit;
   refreshPartControls();
   return [...controls, lit, warning];
+}
+
+/** What a DC motor does now, or an H-bridge's inputs and outputs: lines that follow the running firmware. */
+function motorState(part) {
+  const box = document.createElement("div");
+  box.className = "component-live";
+  box.id = "motorState";
+  const show = () => {
+    const lines = CATALOG[part.type].kind === "dc-motor" ? motorLines(part.id) : bridgeLines(part);
+    if (box.childElementCount !== lines.length) {
+      box.replaceChildren(...lines.map(() => document.createElement("p")));
+    }
+    lines.forEach((line, i) => {
+      if (box.children[i].textContent !== line) {
+        box.children[i].textContent = line;
+      }
+    });
+  };
+  refreshPartControls = () => (findPart(history.diagram, part.id) ? show() : renderSelectionPanel());
+  refreshPartLive = show;
+  show();
+  return box;
 }
 
 /** Flips switch `n` (1–8) of a DIP switch: one undo step. */
@@ -1893,7 +2129,7 @@ function keypadGpios(id) {
   return result;
 }
 
-/** The contrast (whole percent) of an LCD whose V0 is on a knob now, or null. */
+/** The contrast (whole percent) of an LCD now, or null when the voltage on its V0 is not known. */
 function lcdContrastPercent(id) {
   const contrast = contrastOf(state.lcds.get(id)?.binding, state.analog);
   return contrast ? Math.round(contrast.level * 100) : null;
@@ -2321,6 +2557,7 @@ const COMMON_PARTS = Object.freeze(["led", "resistor", "pushbutton", "potentiome
 
 /** The component library: search, the common parts as tiles, then every part grouped by category, each with its drawing and status. */
 function renderLibrary() {
+  const offered = LIBRARY.filter((type) => !CATALOG[type].needs || state[CATALOG[type].needs]?.supported);
   const search = document.createElement("input");
   search.id = "librarySearch";
   search.className = "library-search";
@@ -2333,10 +2570,10 @@ function renderLibrary() {
   list.className = "library-list";
   const empty = document.createElement("p");
   empty.className = "library-empty";
-  empty.textContent = `No part matches. Supported parts: ${LIBRARY.filter((type) => CATALOG[type].status === "simulated").map((type) => CATALOG[type].title).join(", ")}.`;
+  empty.textContent = `No part matches. Supported parts: ${offered.filter((type) => CATALOG[type].status === "simulated").map((type) => CATALOG[type].title).join(", ")}.`;
   empty.hidden = true;
   const items = [];
-  const choices = new Map(LIBRARY.map((type) => [type, {}])); // attributes chosen here, for the parts added from now on
+  const choices = new Map(offered.map((type) => [type, {}])); // attributes chosen here, for the parts added from now on
   const addFromLibrary = (type) => {
     setLibraryOpen(false);
     const part = workspace.addPart(type, choices.get(type));
@@ -2359,7 +2596,7 @@ function renderLibrary() {
     quick.append(tile);
   }
   for (const category of LIBRARY_CATEGORIES) {
-    const types = LIBRARY.filter((type) => CATALOG[type].category === category);
+    const types = offered.filter((type) => CATALOG[type].category === category);
     if (!types.length) {
       continue;
     }
@@ -2422,12 +2659,12 @@ function renderLibrary() {
       }
     }
     for (const heading of list.querySelectorAll(".library-group")) {
-      heading.hidden = !LIBRARY.some((type) => CATALOG[type].category === heading.dataset.category && shown.has(type));
+      heading.hidden = !offered.some((type) => CATALOG[type].category === heading.dataset.category && shown.has(type));
     }
     empty.hidden = shown.size > 0;
   });
-  // Arrow keys move between the visible parts (and from the search box into the list).
-  elements.partLibrary.addEventListener("keydown", (event) => {
+  // Arrow keys move between the visible parts (and from the search box into the list). One handler, also when the list is made again.
+  elements.partLibrary.onkeydown = (event) => {
     if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || event.target.matches("select")) {
       return; // in the resistance choice they change the value
     }
@@ -2441,7 +2678,7 @@ function renderLibrary() {
       ? visible[index + 1] ?? visible[0]
       : index <= 0 ? search : visible[index - 1];
     next.focus();
-  });
+  };
   search.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       // A part named by the words comes first: "lcd" adds the LCD1602, not the knob whose description mentions its V0.
@@ -2629,6 +2866,7 @@ async function startSession() {
   closeStream();
   state.board = createBoardState();
   persistence.reset();
+  motion.reset();
   followed = { diagram: null, revision: -1, pressed: "" }; // follow again, from the new run's pins
   state.appliedDrives.clear();
   state.appliedLinks = "[]";
@@ -2659,11 +2897,13 @@ async function startSession() {
     }
     const links = state.circuit.links ?? [];
     state.appliedLinks = JSON.stringify(links);
+    const i2c = state.i2c.supported ? i2cDevices() : [];
+    state.i2c.applied = JSON.stringify(i2c);
     const analog = { ...state.analog.inputs };
     for (const [gpio, volts] of Object.entries(analog)) {
       state.appliedAnalog.set(gpio, volts);
     }
-    const inputs = { drives, ...(links.length ? { links } : {}), analog, temperature: state.dieCelsius, ...(state.serial.supported ? { serial: { baud: state.serial.baud } } : {}) };
+    const inputs = { drives, ...(links.length ? { links } : {}), ...(i2c.length ? { i2c } : {}), analog, temperature: state.dieCelsius, ...(state.serial.supported ? { serial: { baud: state.serial.baud } } : {}) };
     const { sessionId } = await api("/api/sessions", { body: { buildId: state.build.id, autoRun: true, inputs } });
     session.id = sessionId;
     state.registers = null;
@@ -2763,7 +3003,7 @@ function drivePin(pin, level) {
 }
 
 /** What an input change is about: its newest value replaces the one before. */
-const inputKey = (body) => body.input ?? body.pin ?? body.analog ?? (body.links !== undefined ? "links" : "temperature");
+const inputKey = (body) => body.input ?? body.pin ?? body.analog ?? (body.links !== undefined ? "links" : body.i2c !== undefined ? "i2c" : "temperature");
 
 /**
  * Sends a change of one input (a switch, a driven pin, a voltage, the
@@ -2876,6 +3116,10 @@ function renderSerialScreen() {
 /** New output: shown now if the Serial tab is in view, else marked on the tab. */
 function serialOutput(bytes) {
   state.serial.screen.write(bytes);
+  serialShown();
+}
+
+function serialShown() {
   scheduleSerialRender();
   if (!(shell.consoleOpen && consoleTab === "serial")) {
     elements.serialUnread.hidden = false;
@@ -2899,7 +3143,7 @@ function sendSerial(body) {
   });
 }
 
-/** Keys and pasted text go to the board as PuTTY sends them; with local echo, they show as typed. */
+/** Keys and pasted text go to the board as PuTTY sends them, each at once; with local echo, they show as typed. */
 function typeToBoard(bytes) {
   if (!state.session.id || !simulationLive()) {
     elements.serialStatus.textContent = "Run the program first: the terminal talks to the board while it runs.";
@@ -2907,7 +3151,10 @@ function typeToBoard(bytes) {
     return;
   }
   if (state.serial.echo) {
-    serialOutput(bytes);
+    state.serial.screen.echo(bytes);
+    serialShown();
+  } else {
+    state.serial.screen.typed = 0; // not on the screen, so a later Backspace must not erase what is
   }
   for (let n = 0; n < bytes.length; n += 4096) {
     sendSerial({ bytes: bytes.slice(n, n + 4096) });
@@ -2956,7 +3203,10 @@ function describeEvent(event) {
     return event.enabled
       ? [`${event.peripheral} on: ${event.baud ? `${formatBaud(event.baud)} baud` : "no baud rate"} (IBRD ${event.ibrd}, FBRD ${event.fbrd}, ${(event.clockHz / 1e6).toFixed(0)} MHz clock), ${event.format}, FIFOs ${event.fifos ? "on" : "off"}${event.loopback ? ", loopback" : ""}`, "info"]
       : [`${event.peripheral} off`, "info"];
+  case "i2c-configured":
+    return [`${event.peripheral} sends: SCL at ${Number((event.sclHz / 1000).toPrecision(4))} kHz (MTPR ${event.mtpr}, ${(event.clockHz / 1e6).toFixed(0)} MHz clock)`, "info"];
   case "uart-warning":
+  case "i2c-warning":
     return [event.detail, "warning"];
   default:
     return null;
@@ -3002,6 +3252,7 @@ function handleMessage(sessionId, message) {
     if (message.virtualTimeNs !== undefined && BigInt(message.virtualTimeNs) > BigInt(state.board.virtualTimeNs)) {
       state.board.virtualTimeNs = message.virtualTimeNs;
       persistence.advance(Number(message.virtualTimeNs));
+      motion.advance(Number(message.virtualTimeNs));
     }
     state.realTimeFactor = message.state === "running" ? message.realTimeFactor ?? state.realTimeFactor : null;
     if (message.message) {
@@ -3022,7 +3273,9 @@ function handleMessage(sessionId, message) {
     const event = message.event;
     applyEvent(state.board, event);
     if (event.type === "digital-pin-changed" || event.type === "port-snapshot") {
-      persistence.changed(Number(event.virtualTimeNs ?? state.board.virtualTimeNs), state.board.pins);
+      const at = Number(event.virtualTimeNs ?? state.board.virtualTimeNs);
+      persistence.changed(at, state.board.pins);
+      motion.changed(at, state.board.pins);
     }
     feedLcds(event);
     if (event.type === "uart-output") {
@@ -3079,6 +3332,9 @@ function handleMessage(sessionId, message) {
 // Examples and initialization
 // ---------------------------------------------------------------------------
 
+/** Option values of the Example menu's "Your earlier work": this, then when it was set aside. */
+const EARLIER_VALUE = "earlier:";
+
 /** The circuit an example starts from: its diagram.json, or the bare LaunchPad. */
 function exampleCircuitText(example) {
   const diagram = example.diagram ? parseDiagram(example.diagram, CATALOG).diagram : null;
@@ -3096,6 +3352,48 @@ function setAboutExpanded(expanded) {
   elements.exampleAbout.dataset.expanded = String(expanded);
   elements.aboutToggle.textContent = expanded ? "Less" : "More";
   elements.aboutToggle.setAttribute("aria-expanded", String(expanded));
+}
+
+/**
+ * The Example menu's first group: work set aside when another example replaced it (confirmExampleSwitch),
+ * newest first. Choosing one opens it again (openEarlierWork). No group while there is none.
+ */
+function renderEarlierWork() {
+  elements.exampleSelect.querySelector("optgroup[data-earlier]")?.remove();
+  const works = drafts.earlierWork();
+  if (!works.length) {
+    return;
+  }
+  const group = document.createElement("optgroup");
+  group.label = "Your earlier work (kept in this browser)";
+  group.dataset.earlier = "";
+  group.append(...works.map(({ savedAt, exampleId, files }) => {
+    const when = new Date(savedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const title = state.examples.find((example) => example.id === exampleId)?.title ?? exampleId;
+    return new Option(`${when} · ${workNames(files)}, from "${title}"`, `${EARLIER_VALUE}${savedAt}`);
+  }));
+  elements.exampleSelect.prepend(group);
+}
+
+/** "main.c, util.h and circuit". */
+const workNames = (files) => fileNames([...files, { name: "circuit" }]);
+
+/** Opens work that was set aside: its files, circuit and knob positions, as they were. The student presses Run. */
+function openEarlierWork(work) {
+  const example = startingExample(state.examples, work.exampleId);
+  showExample(example);
+  setFiles(work.files);
+  showProblems([], null);
+  loadDiagramText(work.diagramText, "your earlier circuit");
+  state.baseline = { exampleId: example.id, source: projectKey(example.files), diagramText: exampleCircuitText(example) };
+  saveSourceDraft();
+  if (drafts.status === "saved") {
+    // It is the current work again, and stored as that.
+    drafts.saveEarlierWork(drafts.earlierWork().filter(({ savedAt }) => savedAt !== work.savedAt));
+  }
+  renderEarlierWork();
+  workspaceMessage(`Your earlier ${workNames(work.files)} are back.`);
+  render();
 }
 
 /** Replaces the code and circuit with the example's own (callers confirm first). */
@@ -3165,7 +3463,8 @@ function openLinkedExample() {
     elements.exampleSelect.value = id;
     loadExample(id);
     const example = state.examples.find((e) => e.id === id);
-    const lab = groupByLab(state.examples).find((group) => group.examples.includes(example))?.label;
+    // A lab by its name in the menu; a project or an extra experiment by the example's own.
+    const lab = example.experiment ? groupByLab(state.examples).find((group) => group.examples.includes(example))?.label : null;
     const files = `${fileNames(example.files)} ${example.files.length > 1 ? "are" : "is"} open`;
     log(`Opened ${lab ?? `"${example.title}"`} from the link: ${example.diagram ? `the circuit is wired and ${files}` : files}. Press ▶ Run.`, "success", undefined, { category: "workspace" });
   }
@@ -3176,19 +3475,36 @@ function restoredFiles(draft) {
   return draft?.files ?? (draft?.source != null ? [{ name: "main.c", text: draft.source }] : null);
 }
 
-/** Asks before an example switch would replace edited code or circuit; true = go ahead. */
-function confirmExampleSwitch(id) {
+/**
+ * Asks before another example, or `opening` (earlier work), would replace edited code or circuit; true = go ahead,
+ * and the edited work is set aside in the Example menu. Where the browser cannot keep it, the question says so.
+ */
+function confirmSwitch(title, opening = null) {
   const changes = compareWork(currentWork(), state.baseline);
   if (!changes.source && !changes.circuit) {
     return true;
   }
   const what = changes.source && changes.circuit ? `your edited ${fileNames(state.files)} and circuit` : changes.source ? `your edited ${fileNames(state.files)}` : "your circuit changes";
-  const title = state.examples.find((e) => e.id === id)?.title ?? id;
-  return window.confirm(
-    `Load example "${title}"?\n\nThis replaces ${what} with the example's code and circuit, and cannot be undone.` +
+  const replaces = `This replaces ${what} with ${opening ? "your earlier" : "the example's"} code and circuit`;
+  // Set aside first, so that the question only promises what the browser has really stored.
+  const work = { savedAt: Date.now(), exampleId: state.baseline.exampleId, files: currentFiles(), diagramText: serializeDiagram(history.diagram) };
+  const before = drafts.earlierWork();
+  // One more while earlier work is opened: that one leaves the list as soon as it is the current work.
+  const kept = drafts.saveEarlierWork(withEarlierWork(before, work, EARLIER_LIMIT + (opening ? 1 : 0)));
+  const confirmed = window.confirm(kept
+    ? `Load ${title}?\n\n${replaces}. Your work is kept in this browser: to get it back, choose it under "Your earlier work" in the Example menu.` +
+      "\n\nChoose Cancel to keep working."
+    : `Load ${title}?\n\n${replaces}, and cannot be undone: this browser could not keep a copy.` +
       `\n\nChoose Cancel to keep working${changes.circuit ? " (Save downloads your circuit as diagram.json first)" : ""}.`,
   );
+  if (kept && !confirmed) {
+    drafts.saveEarlierWork(before);
+  }
+  renderEarlierWork();
+  return confirmed;
 }
+
+const confirmExampleSwitch = (id) => confirmSwitch(`example "${state.examples.find((e) => e.id === id)?.title ?? id}"`);
 
 async function initialize() {
   renderCapabilities();
@@ -3202,6 +3518,10 @@ async function initialize() {
     const health = await api("/api/health");
     const { toolchain } = health;
     enableSerial(health.serialTerminal);
+    state.i2c.supported = Boolean(health.i2c?.ports?.includes("I2C0"));
+    if (state.i2c.supported) {
+      renderLibrary(); // now with the parts on the I2C bus
+    }
     // Short enough to keep the notice on one line; the full version string is in the tooltip.
     elements.toolchainInfo.textContent = ` ${toolchain.offline}`;
     elements.toolchainInfo.title = health.isolation;
@@ -3221,6 +3541,7 @@ async function initialize() {
         return group;
       }),
     );
+    renderEarlierWork();
     restoreWork();
     log("Workspace ready. Choose an example, then Run (compiles automatically).", "success");
     openLinkedExample();
@@ -3258,11 +3579,17 @@ elements.registerSection.addEventListener("toggle", () => {
 
 elements.exampleSelect.addEventListener("change", () => {
   const id = elements.exampleSelect.value;
-  if (confirmExampleSwitch(id)) {
+  const earlier = drafts.earlierWork().find(({ savedAt }) => id === `${EARLIER_VALUE}${savedAt}`);
+  if (earlier) {
+    if (confirmSwitch("your earlier work", earlier)) {
+      openEarlierWork(earlier);
+      return;
+    }
+  } else if (confirmExampleSwitch(id)) {
     loadExample(id);
-  } else {
-    elements.exampleSelect.value = state.baseline.exampleId; // Cancel: nothing changes
+    return;
   }
+  elements.exampleSelect.value = state.baseline.exampleId; // Cancel: nothing changes
 });
 elements.editor.addEventListener("input", () => {
   markProblemLine(null); // the marked line may have moved

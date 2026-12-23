@@ -5,8 +5,9 @@
  * V(GND end) + (V(VCC end) - V(GND end)) * position. End voltages come from
  * the board supply pins wired to them (3.3V, 5V, GND). The wiper voltage is
  * applied to every ADC-capable board GPIO (AIN0-AIN11) directly wired to it;
- * the ADC model in Renode then converts it when the firmware samples. An
- * LCD1602 whose V0 is on the wiper takes its contrast from it (lcd.js).
+ * the ADC model in Renode then converts it when the firmware samples. The
+ * voltage on an LCD1602's V0, from a wiper, a supply or GND, sets its
+ * contrast (lcd.js).
  *
  * A TMP36 is a source of its own: Vout = 0.5 V + 10 mV/°C while +Vs (2.7-5.5 V)
  * and GND are wired. A photoresistor (LDR) is a resistance set by its light,
@@ -22,10 +23,10 @@
  */
 import { ANALOG_INPUTS } from "../board-state.js";
 import { splitEndpoint } from "./diagram.js";
-import { buildNets } from "./netlist.js";
+import { SUPPLY_VOLTS, buildNets } from "./netlist.js";
 import { LUX_LIMITS, TMP36_LIMITS, formatLux, formatOhms, parseOhms } from "./parts.js";
 
-export const SUPPLY_VOLTS = Object.freeze({ "3.3V": 3.3, "5V": 5.0 });
+export { SUPPLY_VOLTS };
 export const ADC_FULL_SCALE_VOLTS = 3.3;
 
 /** A GL5528-type photoresistor: about 10 kΩ at 10 lux, R ∝ lux^-γ, at most 1 MΩ (dark). */
@@ -100,12 +101,13 @@ function endVoltage(info) {
  *   pots: Record<string, { volts: number|null, position: number, reason: string, pins: string[], lcds: string[] }>,
  *   sensors: Record<string, { kind: "ldr"|"tmp36", value: number, volts: number|null, ohms?: number, reason: string, pins: string[], source: string }>,
  *   inputs: Record<string, number>,   // AIN-capable GPIO -> volts
+ *   v0: Record<string, { volts: number|null, open: boolean, pot: string|null }>,   // each LCD's contrast pin
  *   errors: string[], notes: string[],
  * }}
  */
 export function evaluateAnalog(diagram, catalog, { positions = {}, values = {} } = {}) {
   const nets = buildNets(diagram, catalog);
-  const result = { pots: {}, sensors: {}, inputs: {}, errors: [], notes: [] };
+  const result = { pots: {}, sensors: {}, inputs: {}, v0: {}, errors: [], notes: [] };
   const sources = new Map(); // gpio -> pot ids
 
   for (const part of diagram.parts) {
@@ -151,6 +153,11 @@ export function evaluateAnalog(diagram, catalog, { positions = {}, values = {} }
     }
     result.pots[part.id] = { volts, position, reason, pins, lcds: wiper.lcds };
   }
+  for (const part of diagram.parts) {
+    if (catalog[part.type]?.kind === "lcd1602") {
+      result.v0[part.id] = contrastPin(nets, diagram, catalog, part.id, result.pots);
+    }
+  }
   evaluateTmp36s(diagram, catalog, nets, values, result, sources);
   solveLdrNetworks(diagram, catalog, nets, values, result, sources);
   for (const [gpio, ids] of sources) {
@@ -161,6 +168,35 @@ export function evaluateAnalog(diagram, catalog, { positions = {}, values = {} }
     }
   }
   return result;
+}
+
+/**
+ * What sets the voltage on an LCD's V0: a supply or GND wired to it, a knob's wiper (`pot`), or either through a
+ * resistor (V0 draws next to no current). A knob with one end wired passes that end's voltage. `open`: nothing does.
+ * `volts` is null when it is open, or not known (a GPIO, a divider of resistors, two sources).
+ */
+function contrastPin(nets, diagram, catalog, id, pots) {
+  const known = (volts, pot = null) => ({ volts, open: false, pot });
+  for (const wired of [nets, { ...nets, strong: nets.weak }]) { // direct wires first, then through resistors
+    const { volts, gpios, pots: wipers } = netInfo(wired, diagram, catalog, `${id}:V0`);
+    const levels = [...new Set(volts)];
+    if (levels.length + wipers.length > 1) {
+      return known(null);
+    }
+    if (levels.length) {
+      return known(levels[0]); // also with a GPIO on it, such as RW's on GND
+    }
+    if (gpios.length) {
+      return known(null);
+    }
+    if (wipers.length) {
+      const [pot] = wipers;
+      const ends = ["VCC", "GND"].map((end) => endVoltage(netInfo(nets, diagram, catalog, `${pot}:${end}`)).volts);
+      const end = pots[pot].volts ?? ends[0] ?? ends[1];
+      return end === null ? { volts: null, open: true, pot } : known(end, pot);
+    }
+  }
+  return { volts: null, open: true, pot: null };
 }
 
 /** TMP36 sensors: Vout = 0.5 V + 10 mV/°C on every ADC pin wired to it, while +Vs and GND are wired. */

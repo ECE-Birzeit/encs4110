@@ -8,7 +8,9 @@
  *             "editor"     — can be placed and wired; no electrical behavior yet
  *   kind      used by the netlist (led, resistor, pushbutton, board, ...)
  *   category  the library group it is listed under (library parts)
+ *   needs     what the simulator must model for the library to list it (a key of /api/health)
  *   render()  returns SVG markup for the part body (original artwork)
+ *   update()  optional: patches a drawn body in place instead of drawing it again
  *
  * Electrical behavior lives in netlist.js; rendering here is pure strings so
  * the catalog can be imported (and validated) in Node.
@@ -510,6 +512,7 @@ const fourDigitSegment = {
   idPrefix: "disp",
   multiplexed: true,
   description: "Four digits with decimal points in one package, pinned as a 5641AS (common cathode) or 5641BS (common anode). Each segment line (A–G, DP) goes to that segment of all four digits, and each digit has its own common pin (DIG1–DIG4). The firmware multiplexes: it puts one digit's pattern on the segment lines, selects that digit, and moves on to the next every few milliseconds. Each digit lit at least 50 times a second, all four look lit. Common cathode: a segment lights while its line is HIGH and its digit's DIG pin is LOW. Common anode: line LOW and DIG pin HIGH. Add series resistors, on each segment line or on each DIG pin.",
+  sharing: (common) => `Four digits on shared segment lines, common ${common}: multiplexed (logic-level model)`,
   commonTitles: Object.freeze({ cathode: "common cathode, 5641AS (a LOW DIG pin selects its digit)", anode: "common anode, 5641BS (a HIGH DIG pin selects its digit)" }),
   size: { width: 21 * G, height: 13 * G },
   defaultAttrs: { common: "cathode", color: "red" },
@@ -570,6 +573,95 @@ const fourDigitSegment = {
         ${pads}
         <text x="${0.7 * G}" y="${1.68 * G}" class="pin-silk pin-small left pin-mark">${anode ? "5641BS" : "5641AS"}</text>
         <text x="${20.3 * G}" y="${1.68 * G}" class="pin-silk pin-small pin-mark" style="text-anchor: end" data-common-mark>${anode ? "CA" : "CC"}</text>
+      </g>`;
+  },
+};
+
+/*
+ * An 8×8 LED matrix, wired as the 1088AS (rows are cathodes, columns anodes) and
+ * the 1088BS (the other way round) are: 3 mm LEDs 4 mm apart in a 32 × 32 mm body
+ * with 16 pins in two rows of eight at 0.1" (seen from the front, pin 1 at the
+ * bottom left). The makers' pin order is not the order of the rows and columns:
+ *
+ *   top     16 C8   15 C7   14 R2   13 C1   12 R4   11 C6   10 C4   9 R1
+ *   bottom   1 R5    2 R7    3 C2    4 C3    5 R8    6 C5    7 R6   8 R3
+ *
+ * An LED sits where a row line crosses a column line, so 16 pins reach 64 LEDs and
+ * a picture needs multiplexing: one column (or row) at a time, a millisecond or two
+ * each. The page shows what the eye would see of that (multiplexed: true, multiplex.js).
+ */
+const MATRIX_ROWS = Object.freeze({
+  top: Object.freeze([["C8", 16], ["C7", 15], ["R2", 14], ["C1", 13], ["R4", 12], ["C6", 11], ["C4", 10], ["R1", 9]]),
+  bottom: Object.freeze([["R5", 1], ["R7", 2], ["C2", 3], ["C3", 4], ["R8", 5], ["C5", 6], ["R6", 7], ["R3", 8]]),
+});
+const EIGHT = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
+
+/** An LED matrix's lights, row by row: "R1C1" is the top left LED, "R8C8" the bottom right one. */
+export const MATRIX_LIGHTS = Object.freeze(EIGHT.flatMap((row) => EIGHT.map((column) => `R${row}C${column}`)));
+
+/** The picture made by the lit lights: eight rows of "#" (lit) and "." (dark), top row first. */
+export function readMatrix(lit) {
+  const on = new Set(lit);
+  return EIGHT.map((row) => EIGHT.map((column) => (on.has(`R${row}C${column}`) ? "#" : ".")).join(""));
+}
+
+const ledMatrix = {
+  title: "LED matrix (8×8)",
+  kind: "led-matrix",
+  category: "Displays",
+  status: "simulated",
+  idPrefix: "matrix",
+  multiplexed: true,
+  description: "64 LEDs in 8 rows (R1–R8, top to bottom) and 8 columns (C1–C8, left to right), pinned as a 1088AS or 1088BS: the pins are not in row or column order, as on the real part. Each LED sits between its row pin and its column pin. 1088AS: it lights while its column is HIGH and its row is LOW. 1088BS: row HIGH and column LOW. The firmware multiplexes: it puts one column's pattern on the row pins, switches that column on, and moves on to the next every millisecond or two. Add a series resistor on each row pin (scanning by columns) or each column pin (scanning by rows).",
+  commonTitles: Object.freeze({ cathode: "row cathode, 1088AS (row LOW, column HIGH)", anode: "row anode, 1088BS (row HIGH, column LOW)" }),
+  sharing: (common) => `LED matrix, rows are ${common}s: multiplexed (logic-level model)`,
+  size: { width: 15 * G, height: 18 * G },
+  defaultAttrs: { common: "cathode", color: "red" },
+  pins: [
+    ...MATRIX_ROWS.top.map(([name, number], i) => ({ name, number, x: (4 + i) * G, y: 0 })),
+    ...MATRIX_ROWS.bottom.map(([name, number], i) => ({ name, number, x: (4 + i) * G, y: 18 * G })),
+  ].map((pin) => {
+    const n = pin.name[1];
+    const place = pin.name[0] === "R" ? { 1: ", the top one", 8: ", the bottom one" } : { 1: ", the leftmost", 8: ", the rightmost" };
+    return { ...pin, label: `${pin.name} (pin ${pin.number}: ${pin.name[0] === "R" ? "row" : "column"} ${n}${place[n] ?? ""})` };
+  }),
+  lights: (part) => MATRIX_LIGHTS.map((name) => {
+    const [row, column] = [name.slice(0, 2), name.slice(2)];
+    return part.attrs?.common === "anode" ? { name, anode: row, cathode: column } : { name, anode: column, cathode: row };
+  }),
+  /** For the inspector and the tooltip: "12 of 64 LEDs lit". */
+  readout: (lit) => (lit.length ? `${lit.length} of 64 LEDs lit` : "No LED lit"),
+  /** `state.lights`: { R1C1: true, ... } for the lights seen lit now. */
+  render(part, state = {}) {
+    const color = LED_COLORS[part.attrs?.color] ?? LED_COLORS.red;
+    const anode = part.attrs?.common === "anode";
+    const lit = MATRIX_LIGHTS.filter((name) => state.lights?.[name] === true);
+    const on = new Set(lit);
+    const face = { x: 1.5 * G, y: 3.3 * G, side: 12 * G };
+    const at = (n) => (0.75 + 1.5 * (n - 1)) * G; // 4 mm apart in the part; 1.5 grid steps here
+    const dots = EIGHT.flatMap((row) => EIGHT.map((column) => {
+      const name = `R${row}C${column}`;
+      const [cx, cy] = [face.x + at(column), face.y + at(row)];
+      return on.has(name)
+        ? `<circle cx="${cx}" cy="${cy}" r="${0.56 * G}" fill="${color.glow}" stroke="${color.glow}" stroke-opacity="0.4" stroke-width="1.6" data-light="${name}" />`
+        : `<circle cx="${cx}" cy="${cy}" r="${0.56 * G}" fill="${SEGMENT_OFF}" data-light="${name}" />`;
+    })).join("");
+    const labels = EIGHT.map((n) =>
+      `<text x="${face.x + at(n)}" y="${3 * G}" class="pin-silk matrix-column">C${n}</text>` +
+      `<text x="${0.86 * G}" y="${face.y + at(n) + 0.29 * G}" class="pin-silk matrix-row">R${n}</text>`).join("");
+    const pads = ledMatrix.pins.map(({ name, x, y }) => {
+      const top = y === 0;
+      return `<line x1="${x}" y1="${top ? 0 : 17.1 * G}" x2="${x}" y2="${top ? 0.9 * G : 18 * G}" class="lead" />` +
+        `<circle cx="${x}" cy="${y}" r="${0.32 * G}" class="pot-pad" /><circle cx="${x}" cy="${y}" r="${0.12 * G}" class="pot-pad-hole" />` +
+        `<text x="${x}" y="${top ? 1.74 * G : 16.76 * G}" class="pin-silk ${name[0] === "R" ? "matrix-row" : "matrix-column"} matrix-pin">${name}</text>`;
+    }).join("");
+    return `
+      <g class="part-matrix" data-common="${anode ? "anode" : "cathode"}" data-lit="${lit.length}" data-picture="${readMatrix(lit).join("/")}">
+        <rect x="${0.2 * G}" y="${0.9 * G}" width="${14.6 * G}" height="${16.2 * G}" rx="2.4" fill="#202328" stroke="#0e1013" stroke-width="0.8" />
+        <rect x="${face.x}" y="${face.y}" width="${face.side}" height="${face.side}" rx="1.6" fill="#101317" />
+        ${dots}${labels}${pads}
+        <text x="${0.6 * G}" y="${1.7 * G}" class="pin-silk left pin-mark">${anode ? "1088BS" : "1088AS"}</text>
+        <text x="${14.4 * G}" y="${1.7 * G}" class="pin-silk pin-mark" style="text-anchor: end" data-common-mark>${anode ? "CA" : "CC"}</text>
       </g>`;
   },
 };
@@ -666,6 +758,156 @@ const dipSwitch = {
   },
 };
 
+/*
+ * The L293D quadruple half-H driver in its 16-pin DIP (NE package), pinned as TI's
+ * data sheet has it (SLRS008D, section 5), seen from above with the notch up:
+ *
+ *   1  1,2EN   VCC1  16
+ *   2  1A        4A  15
+ *   3  1Y        4Y  14
+ *   4  GND      GND  13
+ *   5  GND      GND  12
+ *   6  2Y        3Y  11
+ *   7  2A        3A  10
+ *   8  VCC2   3,4EN   9
+ *
+ * Each output follows its input while its enable is HIGH and is off (high
+ * impedance) while it is LOW (Table 1); two of them make an H-bridge for one motor
+ * (Table 3). netlist.js compileDrives() applies this. The drawing is this library's own.
+ */
+const L293D_PINS = Object.freeze([
+  ["1,2EN", "enable", "enable of outputs 1Y and 2Y: HIGH turns them on, a PWM signal here sets the speed"],
+  ["1A", "input", "input: sets output 1Y"],
+  ["1Y", "output", "output: to one motor terminal"],
+  ["GND4", "ground", "ground; the four GND pins are joined inside"],
+  ["GND5", "ground", "ground; the four GND pins are joined inside"],
+  ["2Y", "output", "output: to the other motor terminal"],
+  ["2A", "input", "input: sets output 2Y"],
+  ["VCC2", "power", "motor supply, 4.5 V to 36 V"],
+  ["3,4EN", "enable", "enable of outputs 3Y and 4Y: HIGH turns them on, a PWM signal here sets the speed"],
+  ["3A", "input", "input: sets output 3Y"],
+  ["3Y", "output", "output: to one terminal of a second motor"],
+  ["GND12", "ground", "ground; the four GND pins are joined inside"],
+  ["GND13", "ground", "ground; the four GND pins are joined inside"],
+  ["4Y", "output", "output: to the other terminal of a second motor"],
+  ["4A", "input", "input: sets output 4Y"],
+  ["VCC1", "power", "logic supply, 5 V"],
+]);
+
+const l293d = {
+  title: "L293D motor driver (H-bridge)",
+  kind: "h-bridge",
+  category: "Motors",
+  status: "simulated",
+  idPrefix: "drv",
+  description: "Two H-bridges in one 16-pin chip, pinned as in TI's data sheet: outputs 1Y and 2Y (left side) turn one motor, 3Y and 4Y (right side) a second. Wire VCC1 (logic) and VCC2 (motor supply) to 5V and a GND pin to GND. With the enable (1,2EN) HIGH, each output follows its input: 1A HIGH and 2A LOW turns the motor one way, 1A LOW and 2A HIGH the other, and equal inputs stop it fast. With the enable LOW the outputs are off and the motor runs out. PWM on the enable sets the speed.",
+  size: { width: 14 * G, height: 18 * G },
+  defaultAttrs: {},
+  pins: L293D_PINS.map(([name, use, purpose], index) => {
+    const number = index + 1;
+    const left = number <= 8;
+    const shown = use === "ground" ? "GND" : name;
+    return { name, number, use, shown, x: left ? 0 : 14 * G, y: 2 * G * (left ? number : 17 - number), label: `${shown} (pin ${number}, ${purpose})` };
+  }),
+  halves: Object.freeze([
+    { input: "1A", enable: "1,2EN", output: "1Y" }, { input: "2A", enable: "1,2EN", output: "2Y" },
+    { input: "3A", enable: "3,4EN", output: "3Y" }, { input: "4A", enable: "3,4EN", output: "4Y" },
+  ]),
+  /** The recommended supply ranges (data sheet, section 6.3); the last one feeds the outputs. */
+  supplies: Object.freeze([
+    { pin: "VCC1", number: 16, minVolts: 4.5, maxVolts: 7, purpose: "logic supply" },
+    { pin: "VCC2", number: 8, minVolts: 4.5, maxVolts: 36, purpose: "motor supply" },
+  ]),
+  ground: Object.freeze({ pin: "GND4", numbers: "4, 5, 12 or 13" }),
+  role: (pin) => (/^\dY$/.test(pin) ? { kind: "driver" } : null),
+  links: () => ["GND5", "GND12", "GND13"].map((pin) => ({ a: "GND4", b: pin })),
+  render() {
+    const pins = l293d.pins.map(({ number, use, shown, x, y }) => {
+      const left = x === 0;
+      const inward = left ? 1 : -1;
+      return `<path d="M${x} ${y} H${x + inward * 1.7 * G}" class="chip-leg" />` +
+        `<circle cx="${x}" cy="${y}" r="${0.32 * G}" class="pot-pad" /><circle cx="${x}" cy="${y}" r="${0.12 * G}" class="pot-pad-hole" />` +
+        `<text x="${x + inward * 2.3 * G}" y="${y + 1.8}" class="chip-number">${number}</text>` +
+        `<text x="${x + inward * 2.95 * G}" y="${y + 2.3}" class="chip-pin chip-${use}${left ? "" : " right"}">${shown}</text>`;
+    }).join("");
+    return `
+      <g class="part-l293d">
+        <rect x="${1.6 * G}" y="${0.7 * G}" width="${10.8 * G}" height="${16.6 * G}" rx="2.4" class="chip-body" />
+        <path d="M${6.1 * G} ${0.7 * G} a${0.9 * G} ${0.9 * G} 0 0 0 ${1.8 * G} 0 Z" class="chip-notch" />
+        <circle cx="${2.45 * G}" cy="${1.35 * G}" r="${0.22 * G}" class="chip-dot" />
+        ${pins}
+        <text transform="translate(${7 * G + 3.4} ${9 * G}) rotate(-90)" class="chip-name">L293D</text>
+      </g>`;
+  },
+};
+
+/** What a motor's drawing says: "Forward 60%", "Stopped"; nothing while no simulation runs. */
+export function motorText(motion) {
+  return !motion ? "" : motion.percent === 0 ? "Stopped" : `${motion.percent > 0 ? "Forward" : "Reverse"} ${Math.abs(motion.percent)}%`;
+}
+
+const dcMotor = {
+  title: "DC motor",
+  kind: "dc-motor",
+  category: "Motors",
+  status: "simulated",
+  idPrefix: "motor",
+  description: "A small brushed DC motor with a wheel on its shaft. It turns forward (clockwise here) while its + terminal is at the higher voltage, in reverse while − is, and its speed follows the average voltage between them: 100% at 5 V. Wire it to the outputs of a motor driver: a GPIO pin gives far too little current. The wheel is drawn turning slowly, once a second at full speed, so that you can follow it.",
+  size: { width: 12 * G, height: 13 * G },
+  defaultAttrs: {},
+  pins: [
+    { name: "POS", x: 4 * G, y: 13 * G, label: "+ (the terminal with the red dot)" },
+    { name: "NEG", x: 8 * G, y: 13 * G, label: "− (the other terminal)" },
+  ],
+  render() {
+    const [cx, cy] = [6 * G, 4.9 * G];
+    const spokes = [0, 120, 240].map((angle, index) =>
+      `<path d="M0 ${-0.9 * G} V${-2.75 * G}" transform="rotate(${angle})" class="motor-spoke${index ? "" : " mark"}" />`).join("");
+    const terminals = [["POS", "red", "+"], ["NEG", "black", "−"]].map(([name, tone, sign]) => {
+      const { x, y } = dcMotor.pins.find((pin) => pin.name === name);
+      return `<path d="M${x} ${10.7 * G} V${y}" class="motor-wire ${tone}" />` +
+        `<circle cx="${x}" cy="${y}" r="${0.32 * G}" class="pot-pad" /><circle cx="${x}" cy="${y}" r="${0.12 * G}" class="pot-pad-hole" />` +
+        `<text x="${x + (name === "POS" ? -0.85 : 0.85) * G}" y="${12.35 * G}" class="motor-sign">${sign}</text>`;
+    }).join("");
+    // The arrow over the wheel: clockwise, mirrored for reverse.
+    const arrow = `<path d="M${-2.6 * G} ${-2.75 * G} A${3.8 * G} ${3.8 * G} 0 0 1 ${2.6 * G} ${-2.75 * G}" class="motor-arc" />` +
+      `<path d="M${3.35 * G} ${-1.9 * G} L${1.95 * G} ${-2.55 * G} L${3.0 * G} ${-3.5 * G} Z" class="motor-head" />`;
+    return `
+      <g class="part-motor" role="img" data-direction="idle" data-percent="0">
+        ${terminals}
+        <rect x="${2.6 * G}" y="${8.6 * G}" width="${6.8 * G}" height="${2.4 * G}" rx="2" class="motor-cap" />
+        <circle cx="${3.4 * G}" cy="${10.35 * G}" r="${0.28 * G}" class="motor-dot" />
+        <text x="${cx + 0.35 * G}" y="${10.55 * G}" class="motor-name">DC MOTOR</text>
+        <circle cx="${cx}" cy="${cy}" r="${4.7 * G}" class="motor-can" />
+        <circle cx="${cx}" cy="${cy}" r="${4.25 * G}" class="motor-face" />
+        <g class="motor-arrow" transform="translate(${cx} ${cy})"><g class="motor-arrow-turn">${arrow}</g></g>
+        <g transform="translate(${cx} ${cy})">
+          <g class="motor-wheel">
+            <circle r="${3.0 * G}" class="motor-tire" /><circle r="${2.55 * G}" class="motor-rim" />
+            ${spokes}
+            <circle r="${0.95 * G}" class="motor-hub" /><circle r="${0.32 * G}" class="motor-shaft" />
+          </g>
+        </g>
+        <text x="${cx}" y="${-0.35 * G}" class="part-value motor-value"></text>
+      </g>`;
+  },
+  /** `state.motion`: { percent, angle } (motor.js), or null while no simulation runs. Only what turns is touched: the drawing stays. */
+  update(body, part, state = {}) {
+    const motion = state.motion ?? null;
+    const group = body.querySelector(".part-motor");
+    const direction = !motion ? "idle" : motion.percent > 0 ? "forward" : motion.percent < 0 ? "reverse" : "stopped";
+    const text = motorText(motion);
+    if (group.dataset.direction !== direction || body.querySelector(".motor-value").textContent !== text) {
+      group.dataset.direction = direction;
+      group.dataset.percent = String(motion?.percent ?? 0);
+      group.setAttribute("aria-label", `Motor ${part.id}: ${text || "not running"}`);
+      body.querySelector(".motor-value").textContent = text;
+      body.querySelector(".motor-arrow-turn").setAttribute("transform", direction === "reverse" ? "scale(-1 1)" : "scale(1 1)");
+    }
+    body.querySelector(".motor-wheel").setAttribute("transform", `rotate(${(motion?.angle ?? 0).toFixed(1)})`);
+  },
+};
+
 const LCD_PINS = ["VSS", "VDD", "V0", "RS", "RW", "E", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "A", "K"];
 
 const LCD_PIN_LABELS = {
@@ -713,46 +955,94 @@ const lcd1602 = {
    */
   render(part, state = {}) {
     const lcd = state.lcd ?? null;
-    const contrast = Number.isFinite(state.contrast) ? Math.min(1, Math.max(0, state.contrast)) : 1;
     const labels = LCD_PINS.map((name, index) =>
       `<text x="${(2 + index) * G}" y="${1.45 * G}" class="pin-silk">${name}</text>`).join("");
     // The module's header holes: where its wires connect (as wide as the smallest click target, canvas.js).
     const pads = lcd1602.pins.map(({ x, y }) =>
       `<circle cx="${x}" cy="${y}" r="${0.32 * G}" class="lcd-pad" /><circle cx="${x}" cy="${y}" r="${0.12 * G}" class="lcd-pad-hole" />`).join("");
-    const cells = [];
-    const ink = []; // characters and cursor: they fade together as the contrast drops
-    for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < 16; col++) {
-        const x = (4.2 + col * 1.6) * G;
-        const y = (5.2 + row * 2.6) * G;
-        cells.push(`<rect x="${x}" y="${y}" width="${1.35 * G}" height="${2.2 * G}" rx="0.6" class="lcd-cell" />`);
-        if (lcd?.powered) {
-          ink.push(lcdCell(lcd.cells[row][col], x, y, lcd.cgram, lcd.backlight));
-          const cursor = lcd.cursor;
-          if (cursor && cursor.row === row && cursor.column === col) {
-            if (cursor.blink) {
-              ink.push(`<rect x="${x}" y="${y}" width="${1.35 * G}" height="${2.2 * G}" class="lcd-blink" />`);
-            }
-            if (cursor.underline) {
-              ink.push(`<rect x="${x}" y="${y + 2.0 * G}" width="${1.35 * G}" height="${0.2 * G}" class="lcd-underline" />`);
-            }
+    const contrast = Number.isFinite(state.contrast) ? Math.min(1, Math.max(0, state.contrast)) : 1;
+    return lcdModule(lcd, contrast, `${pads}
+        ${labels}`);
+  },
+};
+
+/**
+ * The LCD module both LCD parts draw, 34 × 14 grid steps: its board with what the
+ * part prints on it (`print`), and the screen with the controller's 2 × 16 cells.
+ */
+function lcdModule(lcd, contrast, print) {
+  const cells = [];
+  const ink = []; // characters and cursor: they fade together as the contrast drops
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 16; col++) {
+      const x = (4.2 + col * 1.6) * G;
+      const y = (5.2 + row * 2.6) * G;
+      cells.push(`<rect x="${x}" y="${y}" width="${1.35 * G}" height="${2.2 * G}" rx="0.6" class="lcd-cell" />`);
+      if (lcd?.powered && lcd.boxes && row === 0) {
+        ink.push(`<rect x="${x}" y="${y}" width="${1.35 * G}" height="${2.2 * G}" class="lcd-box" />`);
+      } else if (lcd?.powered) {
+        ink.push(lcdCell(lcd.cells[row][col], x, y, lcd.cgram, lcd.backlight));
+        const cursor = lcd.cursor;
+        if (cursor && cursor.row === row && cursor.column === col) {
+          if (cursor.blink) {
+            ink.push(`<rect x="${x}" y="${y}" width="${1.35 * G}" height="${2.2 * G}" class="lcd-blink" />`);
+          }
+          if (cursor.underline) {
+            ink.push(`<rect x="${x}" y="${y + 2.0 * G}" width="${1.35 * G}" height="${0.2 * G}" class="lcd-underline" />`);
           }
         }
       }
     }
-    const shown = Math.round(contrast * 100) / 100;
-    const screenClass = !lcd ? "" : !lcd.powered ? " off" : lcd.backlight ? " backlit" : "";
-    const label = lcd?.powered ? `LCD: "${lcd.rows[0].trimEnd()}" / "${lcd.rows[1].trimEnd()}"` : "LCD: no simulated content";
-    return `
+  }
+  const shown = Math.round(contrast * 100) / 100;
+  const screenClass = !lcd ? "" : !lcd.powered ? " off" : lcd.backlight ? " backlit" : "";
+  const label = !lcd?.powered ? "LCD: no simulated content"
+    : lcd.boxes ? "LCD: solid boxes on line 1 (powered, not started)" : `LCD: "${lcd.rows[0].trimEnd()}" / "${lcd.rows[1].trimEnd()}"`;
+  return `
       <g class="part-lcd" role="img" aria-label="${escapeXml(label)}" data-contrast="${shown}"
          data-row0="${escapeXml(lcd?.powered ? lcd.rows[0] : "")}" data-row1="${escapeXml(lcd?.powered ? lcd.rows[1] : "")}">
         <rect x="0" y="0" width="${34 * G}" height="${14 * G}" rx="4" fill="#1d6b3a" stroke="#0f3f22" stroke-width="1" />
-        ${pads}
-        ${labels}
+        ${print}
         <rect x="${2.6 * G}" y="${3.4 * G}" width="${28.8 * G}" height="${9.2 * G}" rx="3" fill="#20262c" />
         <rect x="${3.4 * G}" y="${4.4 * G}" width="${27.2 * G}" height="${7.2 * G}" rx="2" class="lcd-screen${screenClass}" />
         ${cells.join("")}
         <g class="lcd-ink"${shown < 1 ? ` opacity="${shown}"` : ""}>${ink.join("")}</g>
+      </g>`;
+}
+
+const I2C_LCD_PIN_LABELS = { GND: "GND", VCC: "VCC (5 V)", SDA: "SDA (I²C data)", SCL: "SCL (I²C clock)" };
+
+const lcd1602I2c = {
+  title: "LCD1602 with I²C backpack",
+  kind: "lcd1602-i2c",
+  category: "Displays",
+  status: "simulated",
+  /** Listed only where the simulator has I2C0 (the browser edition; /api/health "i2c"). */
+  needs: "i2c",
+  idPrefix: "lcd",
+  description: "The 16×2 LCD behind a PCF8574 backpack: two signal wires instead of six. Wire GND to GND, VCC to 5V, SDA to PB3 and SCL to PB2 (I2C0). The backpack has its own pull-up resistors, and its contrast trimmer is taken as set.",
+  size: { width: 38 * G, height: 14 * G },
+  defaultAttrs: { address: "0x27" },
+  // The backpack's header, in the order printed on it.
+  pins: ["GND", "VCC", "SDA", "SCL"].map((name, index) => ({ name, x: 0, y: (5 + index) * G, label: I2C_LCD_PIN_LABELS[name] })),
+  /** `state.lcd`: the module's snapshot (lcd.js I2cLcdSimulation), null when nothing runs. */
+  render(part, state = {}) {
+    const address = String(part.attrs?.address ?? lcd1602I2c.defaultAttrs.address);
+    const header = lcd1602I2c.pins.map(({ name, y }) => `
+          <line x1="0" y1="${y}" x2="${1.1 * G}" y2="${y}" class="lead" />
+          <circle cx="0" cy="${y}" r="${0.25 * G}" class="lcd-pad" />
+          <rect x="${0.75 * G}" y="${y - 0.3 * G}" width="${0.6 * G}" height="${0.6 * G}" rx="0.8" class="i2c-header" />
+          <text x="${1.7 * G}" y="${y + 2.5}" class="pin-silk left i2c-pin">${name}</text>`).join("");
+    // The LCD's own 16 pins, soldered to the backpack behind it: joints to look at, not to wire.
+    const joints = LCD_PINS.map((_, index) => `<circle cx="${(2 + index) * G}" cy="${0.85 * G}" r="${0.22 * G}" class="i2c-joint" />`).join("");
+    const chip = Number.parseInt(address, 16) >= 0x38 ? "PCF8574A" : "PCF8574";
+    return `
+      <g class="part-i2c-lcd" data-address="${escapeXml(address)}">
+        <rect x="${0.5 * G}" y="${4 * G}" width="${4.4 * G}" height="${5 * G}" rx="1.5" class="i2c-backpack" />${header}
+        <g transform="translate(${4 * G} 0)">${lcdModule(state.lcd ?? null, 1, `${joints}
+        <text x="${2.6 * G}" y="${2.55 * G}" class="i2c-print">I²C backpack ${chip}</text>
+        <text x="${31.4 * G}" y="${2.55 * G}" class="i2c-print i2c-address">address ${escapeXml(address)}</text>`)}
+        </g>
       </g>`;
   },
 };
@@ -864,19 +1154,23 @@ export const CATALOG = Object.freeze({
   keypad,
   "seven-segment": sevenSegment,
   "seven-segment-4": fourDigitSegment,
+  "led-matrix-8x8": ledMatrix,
   "rgb-led": rgbLed,
   "dip-switch-8": dipSwitch,
+  "dc-motor": dcMotor,
+  l293d,
   lcd1602,
+  "lcd1602-i2c": lcd1602I2c,
   "logic-analyzer": logicAnalyzer,
   // Not in the library yet: it comes with the Lab 8 example circuit.
   breadboard,
 });
 
 /** Parts offered in the library panel, in display order. */
-export const LIBRARY = Object.freeze(["led", "rgb-led", "resistor", "pushbutton", "potentiometer", "dip-switch-8", "keypad", "ldr", "tmp36", "lcd1602", "seven-segment", "seven-segment-4", "logic-analyzer"]);
+export const LIBRARY = Object.freeze(["led", "rgb-led", "resistor", "pushbutton", "potentiometer", "dip-switch-8", "keypad", "ldr", "tmp36", "lcd1602", "lcd1602-i2c", "seven-segment", "seven-segment-4", "led-matrix-8x8", "dc-motor", "l293d", "logic-analyzer"]);
 
 /** Library groups, in display order; every library part declares one of them as its category. */
-export const LIBRARY_CATEGORIES = Object.freeze(["Outputs", "Inputs", "Passive", "Displays", "Instruments"]);
+export const LIBRARY_CATEGORIES = Object.freeze(["Outputs", "Inputs", "Passive", "Displays", "Motors", "Instruments"]);
 
 export function pinOf(type, name) {
   return CATALOG[type]?.pins.find((pin) => pin.name === name) ?? null;

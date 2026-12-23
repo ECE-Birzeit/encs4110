@@ -16,6 +16,7 @@ import lab5Rgb from "./assets/examples/lab5-rgb.js";
 import lab6Interrupt from "./assets/examples/lab6-interrupt.js";
 import lab7Timers from "./assets/examples/lab7-timers.js";
 import lab8Lcd from "./assets/examples/lab8-lcd.js";
+import extraI2cLcd from "./assets/examples/extra-i2c-lcd.js";
 import lab10UartEcho from "./assets/examples/lab10-uart-echo.js";
 import keypadScan from "./assets/examples/keypad-scan.js";
 import sevenSegmentCounter from "./assets/examples/seven-segment-counter.js";
@@ -37,6 +38,8 @@ import adcTemperature from "./assets/examples/adc-temperature.js";
 import threeTimers from "./assets/examples/three-timers.js";
 import timer1aPrescaled from "./assets/examples/timer1a-prescaled.js";
 import tmp36Temperature from "./assets/examples/tmp36-temperature.js";
+import dcMotorControl from "./assets/examples/dc-motor-control.js";
+import ledMatrixScroll from "./assets/examples/led-matrix-scroll.js";
 import fourDigitStopwatch from "./assets/examples/four-digit-stopwatch.js";
 
 globalThis.__TM4C123_OFFLINE_ASSETS__ = {
@@ -50,6 +53,7 @@ globalThis.__TM4C123_OFFLINE_ASSETS__ = {
     lab6Interrupt,
     lab7Timers,
     lab8Lcd,
+    extraI2cLcd,
     lab10UartEcho,
     keypadScan,
     sevenSegmentCounter,
@@ -71,6 +75,8 @@ globalThis.__TM4C123_OFFLINE_ASSETS__ = {
     threeTimers,
     timer1aPrescaled,
     tmp36Temperature,
+    dcMotorControl,
+    ledMatrixScroll,
     fourDigitStopwatch,
   ],
   headers,

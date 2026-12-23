@@ -5,6 +5,8 @@
  *   - the firmware source, with the example it started from (null source =
  *     the example's own, unedited code). A project that is not one main.c is
  *     stored as its files (version 2); one main.c keeps the earlier format.
+ * Edited work that an example replaces is set aside beside them, the newest
+ * EARLIER_LIMIT of it, so it can be opened again.
  *
  * Storage may be missing (blocked or private mode), full, or hold unreadable
  * data. Every write reports whether it really happened, so the page never
@@ -17,6 +19,9 @@ import { checkFiles } from "./project-files.js";
 
 export const DIAGRAM_KEY = "tm4c123-simulator:diagram-draft";
 export const SOURCE_KEY = "tm4c123-simulator:source-draft";
+export const EARLIER_KEY = "tm4c123-simulator:earlier-work";
+/** Works set aside that are kept; the oldest goes first. */
+export const EARLIER_LIMIT = 5;
 const SOURCE_VERSION = 1;
 const FILES_VERSION = 2;
 
@@ -53,6 +58,20 @@ export function parseSourceDraft(text) {
   } catch {
     return null;
   }
+}
+
+/** One work set aside, { savedAt, exampleId, files, diagramText }, or null when it is not one. */
+function parseEarlierWork(value) {
+  const { savedAt, exampleId, files, diagramText } = value ?? {};
+  return Number.isFinite(savedAt) && typeof exampleId === "string" && typeof diagramText === "string" && !checkFiles(files)
+    ? { savedAt, exampleId, files: files.map(({ name, text }) => ({ name, text })), diagramText }
+    : null;
+}
+
+/** `list` with `work` set aside too: the newest first, the same work only once, at most `limit`. */
+export function withEarlierWork(list, work, limit = EARLIER_LIMIT) {
+  const content = ({ files, diagramText }) => JSON.stringify([files, diagramText]);
+  return [work, ...list.filter((other) => content(other) !== content(work))].slice(0, limit);
 }
 
 /** Which parts of the work differ from the example it started from. */
@@ -132,6 +151,29 @@ export class DraftStore {
 
   saveSource({ exampleId, source }) {
     return this.#set(SOURCE_KEY, JSON.stringify({ version: SOURCE_VERSION, exampleId, source }));
+  }
+
+  /** The works set aside, newest first: [{ savedAt, exampleId, files, diagramText }]. */
+  earlierWork() {
+    try {
+      const list = JSON.parse(this.#get(EARLIER_KEY) ?? "[]");
+      return Array.isArray(list) ? list.map(parseEarlierWork).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Stores the works set aside. True only when it really happened: a refused write leaves the stored ones as they
+   * were. (Not part of `status`, which is about the current work.)
+   */
+  saveEarlierWork(list) {
+    try {
+      this.#storage.setItem(EARLIER_KEY, JSON.stringify(list));
+      return true;
+    } catch {
+      return false; // no storage, or it is full
+    }
   }
 
   #get(key) {

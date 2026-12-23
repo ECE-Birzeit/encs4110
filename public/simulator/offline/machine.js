@@ -5,8 +5,9 @@
  * simulator/renode/peripherals (SYSCTL clock gating and clock tree, GPIO
  * ports A-F, general-purpose timers, ADC) and of the core peripherals the
  * Renode platform provides (NVIC, SysTick), with the same register behavior
- * and the same structured events (docs/RUNTIME_EVENTS.md); and UART0 with its
- * serial link to the terminal (uart.js), which only this edition models.
+ * and the same structured events (docs/RUNTIME_EVENTS.md); and, only in this
+ * edition, UART0 with its serial link to the terminal (uart.js), and I2C0 as
+ * the master of the devices wired to PB2 and PB3.
  * Memory map as in simulator/renode/platforms: 256 KB flash at 0, 32 KB SRAM
  * at 0x20000000, named placeholders for the peripherals that exist on the
  * silicon but are not modeled.
@@ -52,7 +53,7 @@ const PLACEHOLDERS = [
 export { PLACEHOLDERS };
 
 /** Placeholders of the Renode platform that this edition models. */
-const MODELED_HERE = new Set(["UART0"]);
+const MODELED_HERE = new Set(["UART0", "I2C0"]);
 
 export class Machine {
   /** `emit(event)` receives every structured event. */
@@ -88,6 +89,8 @@ export class Machine {
     /** Pins joined through the external circuit (setPinLinks): pin index (port * 8 + pin) → the other pins of its group. */
     this.pinLinks = new Map();
     this.linkGroups = [];
+    /** What the circuit has on the I2C bus (setI2cDevices). */
+    this.i2cDevices = [];
     this.gpio = Array.from({ length: 6 }, (_, port) => new GpioPort(this, port));
     this.core = new CorePeripherals(this);
     this.timers = Array.from({ length: 6 }, (_, index) => new GeneralPurposeTimer(this, index));
@@ -95,12 +98,14 @@ export class Machine {
     /** The serial link to the terminal; the session replaces it with its own, which outlives an MCU reset. */
     this.serialPort = new SerialPort();
     this.uart = new Uart(this);
+    this.i2c = new I2cMaster(this);
     this.devices = [
       { base: 0x400FE000, size: 0x1000, device: this.sysctl },
       ...this.gpio.map((g, port) => ({ base: port < 4 ? 0x40004000 + 0x1000 * port : 0x40024000 + 0x1000 * (port - 4), size: 0x1000, device: g })),
       ...this.timers.map((t) => ({ base: t.base, size: 0x1000, device: t })),
       ...this.adc.map((a) => ({ base: a.base, size: 0x1000, device: a })),
       { base: this.uart.base, size: 0x1000, device: this.uart },
+      { base: this.i2c.base, size: 0x1000, device: this.i2c },
       ...PLACEHOLDERS.filter(([, name]) => !MODELED_HERE.has(name)).map(([base, name]) => ({ base, size: 0x1000, device: new Placeholder(this, name, base, `${name} is not modeled yet; reads return 0 and writes are ignored`) })),
       { base: 0xE000E000, size: 0x1000, device: this.core },
     ];
@@ -303,6 +308,24 @@ export class Machine {
     }
   }
 
+  /**
+   * The devices wired to the I2C pins: [{ id, address, powered, scl, sda, maxHz, fault }],
+   * `scl` and `sda` being the GPIOs each line reaches (["PB2"]), and `fault` why the
+   * wiring keeps the lines from working ("lcd1's SDA is tied to GND"), if it does. A
+   * device with power has pull-up resistors on both lines, so those pins read HIGH
+   * while nothing drives them LOW. Kept through an MCU reset.
+   */
+  setI2cDevices(devices, { update = true } = {}) {
+    this.i2cDevices = devices.map((device) => ({ ...device }));
+    const pulled = new Set(this.i2cDevices.filter((device) => device.powered).flatMap((device) => [...device.scl, ...device.sda]));
+    for (const port of this.gpio) {
+      port.busPullUps = [0, 1, 2, 3, 4, 5, 6, 7].reduce((pins, pin) => (pulled.has(`${port.prefix}${pin}`) ? pins | (1 << pin) : pins), 0);
+      if (update) {
+        port.update();
+      }
+    }
+  }
+
   /** Called at the end of every run slice (Renode: the machine pauses after each step). */
   paused() {
     for (const port of this.gpio) {
@@ -325,6 +348,7 @@ export class Machine {
       adc.reset();
     }
     this.uart.reset();
+    this.i2c.reset();
   }
 
   // --- Memory -------------------------------------------------------------------
@@ -583,6 +607,15 @@ class SystemControl {
     return (this.uartClocks & (1 << index)) !== 0;
   }
 
+  /** I2C0 to I2C3 (RCGCI2C), and I2C0 and I2C1 in the legacy RCGC1 (bits 12 and 14). */
+  get i2cClocks() {
+    return (this.rcgci2c | ((this.rcgc1 >>> 12) & 1) | ((this.rcgc1 >>> 13) & 2)) & 0xF;
+  }
+
+  i2cClockEnabled(index) {
+    return (this.i2cClocks & (1 << index)) !== 0;
+  }
+
   get useRcc2() {
     return (this.rcc2 & 0x80000000) !== 0;
   }
@@ -603,6 +636,7 @@ class SystemControl {
     this.rcgc0 = 0;
     this.rcgcadc = 0;
     this.rcgcuart = 0;
+    this.rcgci2c = 0;
     this.rcc = RCC_RESET;
     this.rcc2 = RCC2_RESET;
     this.ris = 0;
@@ -630,11 +664,13 @@ class SystemControl {
     case 0x604: return this.rcgctimer;
     case 0x608: return this.rcgcgpio;
     case 0x618: return this.rcgcuart;
+    case 0x620: return this.rcgci2c;
     case 0x638: return this.rcgcadc;
     case 0xA04: return this.timerClocks;
     case 0xA08: return this.gpioClocks;
     case 0xA38: return this.adcClocks;
     case 0xA18: return this.uartClocks & 0x01; // only UART0 is modeled: the others never get ready
+    case 0xA20: return this.i2cClocks & 0x01; // only I2C0 is modeled
     default:
       this.reportUnsupported(offset, "read", 0);
       return 0;
@@ -646,6 +682,7 @@ class SystemControl {
     const timerBefore = this.timerClocks;
     const adcBefore = this.adcClocks;
     const uartBefore = this.uartClocks & 0x01;
+    const i2cBefore = this.i2cClocks & 0x01;
     switch (offset) {
     case 0x108: this.rcgc2 = value & 0x0001203F; break;
     case 0x104: this.rcgc1 = value; break;
@@ -656,6 +693,10 @@ class SystemControl {
     case 0x618:
       this.rcgcuart = value & 0xFF;
       this.reportUnsupportedModules(offset, value & ~0x01); // UART1-7
+      break;
+    case 0x620:
+      this.rcgci2c = value & 0xF;
+      this.reportUnsupportedModules(offset, value & ~0x01); // I2C1-3
       break;
     case 0x054:
       this.imc = value & RIS_MASK;
@@ -686,6 +727,7 @@ class SystemControl {
     case 0xA08:
     case 0xA04:
     case 0xA18:
+    case 0xA20:
     case 0xA38:
       this.reportUnsupported(offset, "write", value, "register is read-only");
       return;
@@ -698,6 +740,7 @@ class SystemControl {
     this.gateChanges(timerBefore, this.timerClocks, 6, (n) => `TIMER${n}`);
     this.gateChanges(adcBefore, this.adcClocks, 2, (n) => `ADC${n}`);
     this.gateChanges(uartBefore, this.uartClocks & 0x01, 1, () => "UART0");
+    this.gateChanges(i2cBefore, this.i2cClocks & 0x01, 1, () => "I2C0");
     if (gpioBefore !== this.gpioClocks) {
       for (const port of this.machine.gpio) {
         port.update();
@@ -826,6 +869,356 @@ class SystemControl {
   }
 }
 
+// --- I2C0, as a master (data sheet chapter 16) --------------------------------------
+
+/** NVIC line of I2C0 (data sheet table 2-9). */
+const I2C0_IRQ = 8;
+/** I2C0's pins (data sheet table 23-5): PB2 is SCL and PB3 is SDA, each with 3 in its PCTL field. */
+const I2C0_SCL = 2;
+const I2C0_SDA = 3;
+const I2C0_PCTL = 3;
+
+/** I2CMCS as written: the command. */
+const MCS_RUN = 1 << 0;
+const MCS_START = 1 << 1;
+const MCS_STOP = 1 << 2;
+const MCS_HS = 1 << 4;
+/** I2CMCS as read: the status. */
+const MCS_BUSY = 1 << 0;
+const MCS_ERROR = 1 << 1;
+const MCS_ADRACK = 1 << 2;
+const MCS_DATACK = 1 << 3;
+const MCS_IDLE = 1 << 5;
+const MCS_BUSBSY = 1 << 6;
+
+const MCR_LPBK = 1 << 0;
+const MCR_MFE = 1 << 4;
+const MCR_SFE = 1 << 5;
+
+/**
+ * I2C0 sending to the devices wired to PB2 and PB3 (Machine.setI2cDevices). A
+ * transfer takes its real time on the wire: an SCL period is 2 × (1 + TPR) × 10
+ * system clocks, START and STOP take one each and a byte with its ACK nine, so a
+ * device's address and one byte take 0.2 ms at 100 kHz. A device answers (ACK) when
+ * it has power, both of its lines reach I2C0's pins, and the address is its own;
+ * only then does the byte reach it, as an `i2c-transfer` event with the devices
+ * that took it. Without an answer the address is followed by STOP, or by what the
+ * program does next, and ERROR and ADRACK are set.
+ */
+class I2cMaster {
+  constructor(machine) {
+    this.machine = machine;
+    this.name = "I2C0";
+    this.base = 0x40020000;
+    this.nextNs = Infinity;
+    machine.timed.push(this);
+    this.reset();
+  }
+
+  reset() {
+    this.msa = 0;
+    this.mdr = 0;
+    this.mtpr = 1;
+    this.mimr = 0;
+    this.ris = 0;
+    this.mcr = 0;
+    this.mclkocnt = 0;
+    this.mcr2 = 0;
+    this.errors = 0;
+    /** The transfer on the wire: { endNs, stop, address, data, devices }. */
+    this.operation = null;
+    /** The bus is held (a START without a STOP so far): { address, devices } that answered. */
+    this.held = null;
+    this.stuck = false; // a transfer started with SCL or SDA not on their pins: it never ends
+    this.irqAsserted = false;
+    this.reported = new Set();
+    this.announced = null; // the last SCL rate reported
+    this.unanswered = null; // the last missing answer reported
+    this.nextNs = Infinity;
+    this.machine.core?.setLine(I2C0_IRQ, false);
+    this.machine.reschedule();
+  }
+
+  get clock() {
+    return this.machine.sysctl.i2cClockEnabled(0);
+  }
+
+  get sclHz() {
+    return this.machine.systemClockHz() / (20 * (1 + (this.mtpr & 0x7F)));
+  }
+
+  // --- Registers ----------------------------------------------------------------
+
+  read(offset) {
+    if (!this.clock) {
+      this.machine.busFault(this.name, this.base + offset, "read", 0, "I2C0 clock is disabled (SYSCTL RCGCI2C)");
+    }
+    switch (offset) {
+    case 0x000: return this.msa;
+    case 0x004: return this.status();
+    case 0x008: return this.mdr;
+    case 0x00C: return this.mtpr;
+    case 0x010: return this.mimr;
+    case 0x014: return this.ris;
+    case 0x018: return this.ris & this.mimr;
+    case 0x020: return this.mcr;
+    case 0x024: return this.mclkocnt;
+    case 0x02C: return 0x3; // I2CMBMON: both lines released, as between transfers
+    case 0x038: return this.mcr2;
+    case 0xFC0: return 0x1; // I2CPP: high-speed capable
+    case 0xFC4: return 0x1; // I2CPC
+    case 0x01C:
+      this.reportAccess(offset, "read", 0, "I2CMICR is write-only");
+      return 0;
+    default:
+      this.reportAccess(offset, "read", 0, offset >= 0x800 && offset <= 0x820 ? "I2C0 is modeled as a master only" : "register not modeled");
+      return 0;
+    }
+  }
+
+  write(offset, value) {
+    if (!this.clock) {
+      this.machine.busFault(this.name, this.base + offset, "write", value, "I2C0 clock is disabled (SYSCTL RCGCI2C)");
+    }
+    switch (offset) {
+    case 0x000: this.msa = value & 0xFF; return;
+    case 0x004: this.command(value & 0x1F); return;
+    case 0x008: this.mdr = value & 0xFF; return;
+    case 0x00C:
+      this.mtpr = value & 0x7F; // HS (bit 7) is write-only
+      if (value & 0x80) {
+        this.unsupported("high-speed", "I2CMTPR HS: high-speed mode is not modeled");
+      }
+      return;
+    case 0x010:
+      this.mimr = value & 0x3;
+      this.updateInterrupt();
+      return;
+    case 0x01C:
+      this.ris &= ~(value & 0x3);
+      this.updateInterrupt();
+      return;
+    case 0x020:
+      this.mcr = value & 0x71;
+      if (value & MCR_SFE) {
+        this.unsupported("slave", "I2CMCR SFE: I2C0 is modeled as a master only");
+      }
+      if (value & MCR_LPBK) {
+        this.unsupported("loopback", "I2CMCR LPBK: loopback is not modeled");
+      }
+      return;
+    case 0x024: this.mclkocnt = value & 0xFF; return;
+    case 0x038: this.mcr2 = value & 0x70; return;
+    case 0x014: case 0x018: case 0x02C: case 0xFC0:
+      this.reportAccess(offset, "write", value, "register is read-only");
+      return;
+    default:
+      this.reportAccess(offset, "write", value, offset >= 0x800 && offset <= 0x820 ? "I2C0 is modeled as a master only" : "register not modeled");
+    }
+  }
+
+  /** I2CMCS as read. While BUSY is 1 the other status bits are not valid (data sheet), so none is shown. */
+  status() {
+    if (this.operation || this.stuck) {
+      return MCS_BUSY | MCS_BUSBSY;
+    }
+    return this.errors | (this.held ? MCS_BUSBSY : MCS_IDLE);
+  }
+
+  // --- Transfers ----------------------------------------------------------------
+
+  /** A write to I2CMCS (data sheet table 16-5). */
+  command(value) {
+    const run = (value & MCS_RUN) !== 0;
+    const start = (value & MCS_START) !== 0;
+    const stop = (value & MCS_STOP) !== 0;
+    if (!(this.mcr & MCR_MFE)) {
+      this.warn("not-master", "I2C0 MCS was written, but I2C0 is not a master (MCR bit 4, MFE, is 0), so nothing is sent and BUSY stays 0. Write MCR = (1 << 4) first.");
+      return;
+    }
+    if (this.operation || this.stuck) {
+      this.warn("busy", "I2C0 MCS was written during a transfer (MCS bit 0, BUSY, is 1): that command was lost. Wait until BUSY is 0.");
+      return;
+    }
+    if (value & MCS_HS) {
+      this.unsupported("high-speed", "I2CMCS HS: high-speed mode is not modeled");
+    }
+    if (run && start) {
+      this.startTransfer(stop);
+    } else if (run && this.held) {
+      this.sendByte(stop);
+    } else if (stop && !run && !start && this.held) {
+      this.occupy({ bits: 1, stop: true, address: this.held.address, data: null, devices: [] });
+    } else {
+      this.warn("no-operation", `I2C0 MCS was written with 0x${hex2(value)} while ${this.held ? "the bus is held" : "the bus is idle"}: that is not an operation, so nothing is sent and BUSY stays 0. One byte is START, RUN and STOP: 0x07.`);
+    }
+  }
+
+  /** START, the address in I2CMSA, and one byte if a device answers; then STOP if asked. */
+  startTransfer(stop) {
+    const problem = [this.routingProblem(I2C0_SCL, "SCL"), this.routingProblem(I2C0_SDA, "SDA")].filter(Boolean).join("; ");
+    if (problem) {
+      this.stuck = true;
+      this.warn("pins", `I2C0 starts a transfer, but its pins are not set up (${problem}), so the bus does not move and BUSY stays 1.`);
+      return;
+    }
+    this.announce();
+    const address = this.msa >>> 1;
+    const receive = (this.msa & 1) !== 0;
+    if (receive) {
+      this.unsupported("receive", "reading from a device (I2CMSA bit 0, R/S, is 1) is not modeled: MDR reads 0xFF. Clear bit 0 to write");
+    }
+    const devices = this.answering(address);
+    this.errors = devices.length ? 0 : MCS_ERROR | MCS_ADRACK;
+    this.held = { address, devices, receive };
+    this.occupy({ bits: 1 + 9 + (devices.length ? 9 : 0) + (stop ? 1 : 0), stop, address, data: devices.length && !receive ? this.mdr : null, devices, missing: devices.length ? null : "ADRACK" });
+  }
+
+  /**
+   * The next byte of a transfer that holds the bus, for the devices that answered its address and
+   * can still hear it. One that lost a wire or its power meanwhile waits for the next START.
+   */
+  sendByte(stop) {
+    const { address, devices: before, receive } = this.held;
+    const devices = this.machine.i2cDevices.filter((device) => before.some(({ id }) => id === device.id) && device.address === address && !this.deviceProblem(device));
+    this.held.devices = devices;
+    this.errors = devices.length ? 0 : MCS_ERROR | MCS_DATACK;
+    this.occupy({ bits: 9 + (stop ? 1 : 0), stop, address, data: devices.length && !receive ? this.mdr : null, devices, missing: before.length && !devices.length ? "DATACK" : null });
+  }
+
+  occupy({ bits, ...operation }) {
+    this.operation = { ...operation, endNs: this.machine.nowNs() + (bits * 1e9) / this.sclHz };
+    this.nextNs = this.operation.endNs;
+    this.machine.reschedule();
+  }
+
+  fire() {
+    const { stop, address, data, devices, missing } = this.operation;
+    this.operation = null;
+    this.nextNs = Infinity;
+    if (this.held?.receive && devices.length) {
+      this.mdr = 0xFF;
+    }
+    if (stop) {
+      this.held = null;
+    }
+    if (data !== null) {
+      this.unanswered = null;
+      this.machine.emit("i2c-transfer", { peripheral: this.name, address, data, devices: devices.map((device) => device.id) });
+    }
+    if (missing) {
+      this.reportUnanswered(address, missing);
+    }
+    this.ris |= 1;
+    this.updateInterrupt();
+  }
+
+  /** The devices that acknowledge `address` now. */
+  answering(address) {
+    const port = this.machine.gpio[1];
+    if (!(port.odr & (1 << I2C0_SDA))) {
+      this.warn("open-drain", "I2C0's SDA (PB3) is not open drain (GPIOB ODR bit 3 is 0): I2C0 drives the line HIGH itself, so a device cannot pull it LOW to answer. Set GPIOB->ODR bit 3.");
+      return [];
+    }
+    return this.machine.i2cDevices.filter((device) => device.address === address && !this.deviceProblem(device));
+  }
+
+  /** Why a device cannot hear I2C0 (null: it can). */
+  deviceProblem({ id, powered, scl, sda, fault }) {
+    if (!powered) {
+      return `${id} has no power`;
+    }
+    if (fault) {
+      return fault;
+    }
+    const [hasScl, hasSda] = [scl.includes("PB2"), sda.includes("PB3")];
+    if (hasScl && hasSda) {
+      return null;
+    }
+    if (scl.includes("PB3") && sda.includes("PB2")) {
+      return `${id} has SDA and SCL swapped`;
+    }
+    return `${id}'s ${[hasSda ? null : "SDA is not wired to PB3", hasScl ? null : "SCL is not wired to PB2"].filter(Boolean).join(" and its ")}`;
+  }
+
+  /** Says once why nothing answered (`bit`: ADRACK or DATACK), and again after an answer or when the reason changes. */
+  reportUnanswered(address, bit) {
+    const found = this.machine.i2cDevices.map((device) => this.deviceProblem(device) ?? `${device.id} is at 0x${hex2(device.address)}`);
+    const why = found.length ? `${found.join("; ")}.` : "No I2C device is in the circuit.";
+    if (this.unanswered === `${address} ${why}`) {
+      return;
+    }
+    this.unanswered = `${address} ${why}`;
+    this.machine.emit("i2c-warning", {
+      peripheral: this.name,
+      warning: "no-answer",
+      address,
+      detail: `I2C0: nothing answered at address 0x${hex2(address)} (no ACK, so ERROR and ${bit} are 1 in MCS). ${why}`,
+    });
+  }
+
+  /** What keeps a pin from I2C0: AFSEL, PCTL or DEN (null: nothing). */
+  routingProblem(pin, signal) {
+    const port = this.machine.gpio[1];
+    const bit = 1 << pin;
+    if (!port.clock) {
+      return signal === "SCL" ? "the GPIOB clock is off" : null;
+    }
+    const field = (port.pctl >>> (4 * pin)) & 0xF;
+    const missing = [
+      port.afsel & bit ? null : `GPIOB AFSEL bit ${pin} is 0`,
+      field === I2C0_PCTL ? null : `its GPIOB PCTL field (bits ${4 * pin + 3}:${4 * pin}) is ${field}, not ${I2C0_PCTL}`,
+      port.den & bit ? null : `GPIOB DEN bit ${pin} is 0`,
+    ].filter(Boolean);
+    return missing.length ? `PB${pin} is not I2C0${signal}: ${missing.join(", ")}` : null;
+  }
+
+  // --- Reports ------------------------------------------------------------------
+
+  /** The SCL rate, when a transfer first uses it. */
+  announce() {
+    const sclHz = Math.round(this.sclHz);
+    if (sclHz === this.announced) {
+      return;
+    }
+    this.announced = sclHz;
+    this.machine.emit("i2c-configured", { peripheral: this.name, sclHz, mtpr: this.mtpr, clockHz: this.machine.systemClockHz() });
+    const slow = this.machine.i2cDevices.filter((device) => device.maxHz && sclHz > device.maxHz * 1.05);
+    if (slow.length) {
+      this.warn("too-fast", `I2C0 runs SCL at ${Math.round(sclHz / 1000)} kHz, but ${slow.map((device) => device.id).join(" and ")} is rated for ${slow[0].maxHz / 1000} kHz and may miss bytes on the bench. TPR = clock / (20 × SCL) − 1.`);
+    }
+  }
+
+  updateInterrupt() {
+    const asserted = (this.ris & this.mimr) !== 0;
+    if (asserted === this.irqAsserted) {
+      return;
+    }
+    this.irqAsserted = asserted;
+    this.machine.core?.setLine(I2C0_IRQ, asserted);
+    this.machine.emit("interrupt-line-changed", { peripheral: this.name, asserted, mis: hex(this.ris & this.mimr) });
+  }
+
+  once(key, type, fields) {
+    if (!this.reported.has(key)) {
+      this.reported.add(key);
+      this.machine.emit(type, { peripheral: this.name, ...fields });
+    }
+  }
+
+  warn(key, detail) {
+    this.once(key, "i2c-warning", { warning: key, detail });
+  }
+
+  unsupported(key, detail) {
+    this.once(key, "unsupported-feature", { feature: key, detail });
+  }
+
+  reportAccess(offset, access, value, reason) {
+    this.once(`access:${offset}:${access}`, "unsupported-register-access", { address: hex(this.base + offset), offset: hex(offset), access, value: hex(value), reason });
+  }
+}
+
 // --- GPIO port (TM4C123GPIO.cs) ---------------------------------------------------
 
 const MAX_CHANGES_PER_WINDOW = 500;
@@ -853,6 +1246,7 @@ class GpioPort {
     this.drives = new Array(8).fill("none");
     this.externalDriven = 0;
     this.externalLevel = 0;
+    this.busPullUps = 0; // pins held HIGH by an I2C device's pull-up resistors (Machine.setI2cDevices)
     // The pins this port's outputs drive, and their levels, as last resolved (for linked pins on other ports).
     this.drivenMask = 0;
     this.drivenBits = 0;
@@ -1064,7 +1458,9 @@ class GpioPort {
     // PA0 and PA1 with PCTL 1 are U0Rx and U0Tx, which the UART0 model drives (uart.js); with PCTL still 0 they
     // wait for it (the lab sets AFSEL first), and if it never comes UART0 says which pin setting is missing.
     const uart0 = this.port === 0 ? [0, 1].reduce((pins, pin) => (((this.pctl >>> (4 * pin)) & 0xF) <= 1 ? pins | (1 << pin) : pins), 0) : 0;
-    const digital = this.afsel & ~(this.analogPins & analogSetup) & ~uart0;
+    // The same for PB2 and PB3 with PCTL 3, which are I2C0's SCL and SDA (I2cMaster).
+    const i2c0 = this.port === 1 ? [I2C0_SCL, I2C0_SDA].reduce((pins, pin) => ([0, I2C0_PCTL].includes((this.pctl >>> (4 * pin)) & 0xF) ? pins | (1 << pin) : pins), 0) : 0;
+    const digital = this.afsel & ~(this.analogPins & analogSetup) & ~uart0 & ~i2c0;
     if (digital !== 0 && (digital & ~this.reportedAlternateFunctions) !== 0) {
       this.reportUnsupportedFeature("alternate-function", `AFSEL=0x${hex2(this.afsel)}: digital alternate functions on pins 0x${hex2(digital)} are not modeled; those pins are not driven by GPIO`);
     }
@@ -1122,6 +1518,9 @@ class GpioPort {
       } else if (high || low) {
         level = high ? LEVEL.high : LEVEL.low;
         drive = "external";
+      } else if (this.busPullUps & bit) {
+        level = LEVEL.high; // stronger than the chip's own pull resistors
+        drive = "i2c-pull-up";
       } else if (clock && this.pur & bit) {
         level = LEVEL.high;
         drive = "pull-up";

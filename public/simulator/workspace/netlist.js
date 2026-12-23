@@ -10,7 +10,8 @@
  *
  * Inputs to this module come from the simulator: the resolved state of each
  * TM4C123 pin as reported by the Renode GPIO model. Outputs are
- *   - which external LEDs (and segments of a 7-segment display, colors of an RGB LED) are lit, and why, and
+ *   - which external LEDs (and segments of a 7-segment display, colors of an RGB LED) are lit, and why,
+ *   - what each H-bridge puts on its outputs and how that drives each DC motor (D-051), and
  *   - which external levels must be driven onto board GPIO inputs.
  * The browser applies the latter through the orchestrator's input API, so
  * firmware sees them through the real GPIO model.
@@ -106,6 +107,12 @@ class UnionFind {
 
 const node = (partId, pin) => `${partId}:${pin}`;
 
+/** The board's supply pins, in volts. */
+export const SUPPLY_VOLTS = Object.freeze({ "3.3V": 3.3, "5V": 5.0 });
+
+/** The voltage a DC motor turns at full speed with: the board's 5 V. */
+export const MOTOR_RATED_VOLTS = 5;
+
 /**
  * @param diagram   normalized diagram
  * @param catalog   part catalog: { [type]: { pins, links?(part, inputs), role?(pin) } }
@@ -147,7 +154,8 @@ export function buildNets(diagram, catalog, inputs = { pressed: new Set() }) {
 
 /**
  * Classifies what drives a set of nodes.
- * `pinStates` maps GPIO names ("PF1") to { level, drive } from board-state.
+ * `pinStates` maps GPIO names ("PF1") to { level, drive } from board-state, and
+ * the outputs of the H-bridges ("drv1:1Y") to the same (compileDrives()).
  */
 function sources(members, diagram, catalog, pinStates, exclude = null, ignoreGpio = false) {
   const found = { high: [], low: [] };
@@ -171,6 +179,13 @@ function sources(members, diagram, catalog, pinStates, exclude = null, ignoreGpi
       if (state?.drive === "output" && state.level === 1) {
         found.high.push(member);
       } else if (state?.drive === "output" && state.level === 0) {
+        found.low.push(member);
+      }
+    } else if (role.kind === "driver") {
+      const level = pinStates[member]?.level;
+      if (level === 1) {
+        found.high.push(member);
+      } else if (level === 0) {
         found.low.push(member);
       }
     }
@@ -262,7 +277,7 @@ function netGroupsOf(unionFind, nodes) {
   return netGroups.get(unionFind);
 }
 
-/** A net's fixed sources (power, ground) and the GPIOs on it, strong and weak, as netLevel() weighs them. */
+/** A net's fixed sources (power, ground) and the GPIOs (and H-bridge outputs) on it, strong and weak, as netLevel() weighs them. */
 function netDrivers(nets, member, diagram, catalog) {
   const side = (unionFind) => {
     const found = { power: 0, ground: 0, gpios: [] };
@@ -275,6 +290,8 @@ function netDrivers(nets, member, diagram, catalog) {
         found.ground++;
       } else if (role?.kind === "gpio") {
         found.gpios.push(role.gpio);
+      } else if (role?.kind === "driver") {
+        found.gpios.push(at);
       }
     }
     return found;
@@ -301,17 +318,172 @@ function driversLevel(drivers, pinStates) {
   return null;
 }
 
+/** The fixed voltages wired straight to a pin, each once: 5 or 3.3 from a supply pin, 0 from GND. */
+function voltsAt(nets, member, diagram, catalog) {
+  const volts = new Set();
+  for (const at of membersOf(nets.strong, nets.nodes, member)) {
+    const { partId, pin } = splitEndpoint(at);
+    const role = catalog[diagram.parts.find((p) => p.id === partId).type].role?.(pin);
+    if (role?.kind === "ground") {
+      volts.add(0);
+    } else if (role?.kind === "power" && SUPPLY_VOLTS[role.net] !== undefined) {
+      volts.add(SUPPLY_VOLTS[role.net]);
+    }
+  }
+  return [...volts];
+}
+
+/** Why an H-bridge has no power (null: it has), and the voltage its outputs switch. */
+function bridgePower(nets, part, definition, diagram, catalog) {
+  const at = (pin) => voltsAt(nets, node(part.id, pin), diagram, catalog);
+  const ground = at(definition.ground.pin);
+  if (ground.some((volts) => volts !== 0)) {
+    return { volts: null, problem: "a GND pin is wired to a supply (short circuit)" };
+  }
+  for (const { pin, number, minVolts, maxVolts, purpose } of definition.supplies) {
+    const volts = at(pin);
+    const name = `${pin} (pin ${number}, ${purpose})`;
+    if (volts.includes(0)) {
+      return { volts: null, problem: volts.length > 1 ? `${name} is wired to a supply and to GND (short circuit)` : `${name} is wired to GND, not to a supply` };
+    }
+    if (volts.length !== 1) {
+      return { volts: null, problem: volts.length ? `${name} is wired to two different supplies` : `${name} has no supply: wire it to 5V` };
+    }
+    if (volts[0] < minVolts || volts[0] > maxVolts) {
+      return { volts: null, problem: `${name} is on ${volts[0]} V, and it needs ${minVolts} V to ${maxVolts} V: wire it to 5V` };
+    }
+  }
+  if (!ground.length) {
+    return { volts: null, problem: `no GND pin (${definition.ground.numbers}) is wired to GND` };
+  }
+  return { volts: at(definition.supplies.at(-1).pin)[0], problem: null };
+}
+
+/** What a motor's terminal is wired to: fixed voltages, H-bridge outputs, and what cannot turn a motor (GPIOs, a resistor). */
+function motorTerminal(nets, member, diagram, catalog) {
+  const { strong, weak } = netDrivers(nets, member, diagram, catalog);
+  const outputs = strong.gpios.filter((name) => name.includes(":"));
+  return {
+    volts: voltsAt(nets, member, diagram, catalog),
+    outputs,
+    gpios: strong.gpios.filter((name) => !name.includes(":")),
+    throughResistor: !outputs.length && !strong.power && !strong.ground && weak.power + weak.ground + weak.gpios.length > strong.gpios.length,
+  };
+}
+
+/** A terminal's voltage now: { volts } (null: nothing drives it), or { volts: null, short: true }. */
+function terminalVolts(terminal, outputs) {
+  const volts = new Set(terminal.volts);
+  for (const name of terminal.outputs) {
+    if (outputs[name].level !== null) {
+      volts.add(outputs[name].level === 1 ? outputs[name].volts : 0);
+    }
+  }
+  return volts.size > 1 ? { volts: null, short: true } : { volts: volts.size ? [...volts][0] : null, short: false };
+}
+
+/** Why nothing drives a motor's terminal ("+" or "−"). */
+function openTerminal(sign, terminal, outputs) {
+  if (terminal.outputs.length) {
+    const name = terminal.outputs[0];
+    const { partId, pin } = splitEndpoint(name);
+    return `${partId} ${pin} is off: ${outputs[name].reason}`;
+  }
+  if (terminal.gpios.length) {
+    return `${sign} is wired to ${terminal.gpios[0]}: a GPIO pin gives a few milliamperes, too little for a motor. Use a driver`;
+  }
+  return terminal.throughResistor ? `${sign} is behind a resistor: too little current for a motor` : `${sign} is not connected`;
+}
+
 /**
- * The lights of the parts marked `multiplexed` (a four-digit display), worked out
- * once per circuit so that they can be read on every pin change: { parts: [{ id,
- * names }], lit(pinStates) } where lit() gives, for each part, a bit mask of its
- * lights lit by evaluateCircuit()'s rule (bit i: names[i]). At most 32 lights a part.
+ * The circuit's H-bridges and DC motors, worked out once per circuit so that
+ * they can be read on every pin change (D-051). An H-bridge follows its data
+ * sheet's truth table: with power, an output is at its input's level while its
+ * enable is HIGH, and off (high impedance) while it is LOW. An input or enable
+ * that nothing drives leaves its outputs off too: the data sheet gives no level
+ * for an open input. A motor is driven by the voltage from + to −, as a share of
+ * MOTOR_RATED_VOLTS: positive is forward. 0 is a fast stop (both terminals at one
+ * voltage), and null a free-running one (a terminal is open).
+ *
+ * @returns {{ motors: string[], pins: string[], read(pinStates): {
+ *   outputs: Record<string, { level: 1|0|null, drive: string, volts: number, reason: string }>,
+ *   bridges: Record<string, { problem: string|null, volts: number|null, levels: Record<string, 1|0|null> }>,
+ *   motors: Record<string, { drive: number|null, reason: string, short: boolean }>,
+ * } }} `pins` are the bridges' inputs, enables and outputs ("drv1:1A").
+ */
+export function compileDrives(diagram, catalog, inputs = { pressed: new Set() }, nets = null) {
+  const ofKind = (kind) => diagram.parts.filter((part) => catalog[part.type].kind === kind);
+  const bridgeParts = ofKind("h-bridge");
+  const motorParts = ofKind("dc-motor");
+  if (!bridgeParts.length && !motorParts.length) {
+    return { motors: [], pins: [], read: () => ({ outputs: {}, bridges: {}, motors: {} }) };
+  }
+  nets ??= buildNets(diagram, catalog, inputs);
+  const bridges = bridgeParts.map((part) => {
+    const definition = catalog[part.type];
+    const controls = [...new Set(definition.halves.flatMap((half) => [half.enable, half.input]))];
+    return {
+      id: part.id,
+      ...bridgePower(nets, part, definition, diagram, catalog),
+      halves: definition.halves,
+      controls: controls.map((pin) => ({ pin, number: definition.pins.find((p) => p.name === pin).number, net: netDrivers(nets, node(part.id, pin), diagram, catalog) })),
+    };
+  });
+  const motors = motorParts.map((part) => ({
+    id: part.id,
+    plus: motorTerminal(nets, node(part.id, "POS"), diagram, catalog),
+    minus: motorTerminal(nets, node(part.id, "NEG"), diagram, catalog),
+  }));
+  return {
+    motors: motors.map(({ id }) => id),
+    pins: bridges.flatMap(({ id, halves, controls }) => [...controls.map(({ pin }) => node(id, pin)), ...halves.map(({ output }) => node(id, output))]),
+    read(pinStates) {
+      const result = { outputs: {}, bridges: {}, motors: {} };
+      for (const { id, problem, volts, halves, controls } of bridges) {
+        const levels = Object.fromEntries(controls.map(({ pin, net }) => [pin, driversLevel(net, pinStates)]));
+        const named = (pin) => `${pin} (pin ${controls.find((control) => control.pin === pin).number})`;
+        for (const { input, enable, output } of halves) {
+          const on = !problem && levels[enable] === 1 && levels[input] !== null;
+          const reason = problem ?? (levels[enable] === null ? `${named(enable)} is not driven HIGH or LOW`
+            : levels[enable] === 0 ? `${named(enable)} is LOW`
+            : levels[input] === null ? `${named(input)} is not driven HIGH or LOW` : `${named(input)} is ${levels[input] ? "HIGH" : "LOW"}`);
+          levels[output] = on ? levels[input] : null;
+          result.outputs[node(id, output)] = { level: levels[output], drive: on ? "output" : "none", volts, reason };
+        }
+        result.bridges[id] = { problem, volts, levels };
+      }
+      for (const { id, plus, minus } of motors) {
+        const [high, low] = [terminalVolts(plus, result.outputs), terminalVolts(minus, result.outputs)];
+        const short = high.short || low.short;
+        let drive = null;
+        let reason;
+        if (short) {
+          reason = `${high.short ? "+" : "−"} is tied to two different voltages (short circuit)`;
+        } else if (high.volts === null || low.volts === null) {
+          reason = high.volts === null ? openTerminal("+", plus, result.outputs) : openTerminal("−", minus, result.outputs);
+        } else {
+          drive = Math.max(-1, Math.min(1, (high.volts - low.volts) / MOTOR_RATED_VOLTS));
+          reason = `+ is at ${high.volts} V, − is at ${low.volts} V`;
+        }
+        result.motors[id] = { drive, reason, short };
+      }
+      return result;
+    },
+  };
+}
+
+/**
+ * The lights of the parts marked `multiplexed` (a four-digit display, an LED matrix),
+ * worked out once per circuit so that they can be read on every pin change: { parts:
+ * [{ id, names }], lit(pinStates) } where lit() gives, for each part, bit masks of its
+ * lights lit by evaluateCircuit()'s rule, 32 lights a mask (isLit() reads light i: names[i]).
  */
 export function compileLights(diagram, catalog, inputs = { pressed: new Set() }) {
   if (!diagram.parts.some((part) => catalog[part.type].multiplexed)) {
     return { parts: [], lit: () => ({}) };
   }
   const nets = buildNets(diagram, catalog, inputs);
+  const drives = compileDrives(diagram, catalog, inputs, nets); // a light may sit on an H-bridge's output
   const netIds = new Map(); // a net's root -> index into drivers
   const drivers = [];
   const netOf = (member) => {
@@ -324,24 +496,22 @@ export function compileLights(diagram, catalog, inputs = { pressed: new Set() })
   };
   const parts = diagram.parts.filter((part) => catalog[part.type].multiplexed).map((part) => {
     const lights = catalog[part.type].lights(part);
-    if (lights.length > 32) {
-      throw new Error(`${part.id}: more than 32 lights`);
-    }
     return { id: part.id, names: lights.map((light) => light.name), anodes: lights.map((light) => netOf(node(part.id, light.anode))), cathodes: lights.map((light) => netOf(node(part.id, light.cathode))) };
   });
   return {
     parts: parts.map(({ id, names }) => ({ id, names })),
-    lit(pinStates) {
+    lit(states) {
+      const pinStates = drives.pins.length ? { ...states, ...drives.read(states).outputs } : states;
       const levels = drivers.map((net) => driversLevel(net, pinStates));
       const masks = {};
       for (const { id, anodes, cathodes } of parts) {
-        let mask = 0;
+        const words = new Array(Math.ceil(anodes.length / 32)).fill(0);
         for (let i = 0; i < anodes.length; i++) {
           if (levels[anodes[i]] === 1 && levels[cathodes[i]] === 0) {
-            mask |= 1 << i;
+            words[i >> 5] |= 1 << (i & 31);
           }
         }
-        masks[id] = mask >>> 0;
+        masks[id] = words;
       }
       return masks;
     },
@@ -354,7 +524,8 @@ export function compileLights(diagram, catalog, inputs = { pressed: new Set() })
  * @returns {{
  *   leds: Record<string, { on: boolean, reason: string, warning?: string }>,
  *   lights: Record<string, Record<string, { on: boolean, reason: string, warning?: string }>>, // a 7-segment display's segments, an RGB LED's colors
-
+ *   bridges: Record<string, { problem: string|null, volts: number|null, levels: Record<string, 1|0|null> }>,   // H-bridges (compileDrives)
+ *   motors: Record<string, { drive: number|null, reason: string, short: boolean }>,   // DC motors (compileDrives)
  *   boardInputs: Record<string, { level: boolean|null, strength: string }>,
  *   links: string[][],   // GPIOs joined through held keypad keys and ON DIP switches (linkedGpioGroups)
  *   errors: string[],
@@ -364,7 +535,14 @@ export function evaluateCircuit(diagram, catalog, pinStates, inputs = { pressed:
   const nets = buildNets(diagram, catalog, inputs);
   const links = linkedGpioGroups(diagram, catalog, nets);
   const linked = new Set(links.flat());
-  const result = { leds: {}, lights: {}, boardInputs: {}, links, errors: [] };
+  const drives = compileDrives(diagram, catalog, inputs, nets).read(pinStates);
+  pinStates = { ...pinStates, ...drives.outputs };
+  const result = { leds: {}, lights: {}, bridges: drives.bridges, motors: drives.motors, boardInputs: {}, links, errors: [] };
+  for (const [id, motor] of Object.entries(drives.motors)) {
+    if (motor.short) {
+      result.errors.push(`${id}: ${motor.reason}.`);
+    }
+  }
   const diode = (partId, anodePin, cathodePin) => diodeState(
     netLevel(nets, node(partId, anodePin), diagram, catalog, pinStates),
     netLevel(nets, node(partId, cathodePin), diagram, catalog, pinStates),

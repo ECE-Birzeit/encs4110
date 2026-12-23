@@ -566,6 +566,38 @@ typedef struct
     __IO uint32_t CC;                     /* 0xFC8 */
 } UART0_Type;
 
+/** I2C, master and slave (SPMS376E chapter 16) */
+typedef struct
+{
+    __IO uint32_t MSA;                    /* 0x000 */
+    __IO uint32_t MCS;                    /* 0x004 command (write), status (read) */
+    __IO uint32_t MDR;                    /* 0x008 */
+    __IO uint32_t MTPR;                   /* 0x00C */
+    __IO uint32_t MIMR;                   /* 0x010 */
+    __I  uint32_t MRIS;                   /* 0x014 */
+    __I  uint32_t MMIS;                   /* 0x018 */
+    __O  uint32_t MICR;                   /* 0x01C */
+    __IO uint32_t MCR;                    /* 0x020 */
+    __IO uint32_t MCLKOCNT;               /* 0x024 */
+    __I  uint32_t RESERVED0[1];
+    __I  uint32_t MBMON;                  /* 0x02C */
+    __I  uint32_t RESERVED1[2];
+    __IO uint32_t MCR2;                   /* 0x038 */
+    __I  uint32_t RESERVED2[497];
+    __IO uint32_t SOAR;                   /* 0x800 */
+    __IO uint32_t SCSR;                   /* 0x804 */
+    __IO uint32_t SDR;                    /* 0x808 */
+    __IO uint32_t SIMR;                   /* 0x80C */
+    __I  uint32_t SRIS;                   /* 0x810 */
+    __I  uint32_t SMIS;                   /* 0x814 */
+    __O  uint32_t SICR;                   /* 0x818 */
+    __IO uint32_t SOAR2;                  /* 0x81C */
+    __IO uint32_t SACKCTL;                /* 0x820 */
+    __I  uint32_t RESERVED3[487];
+    __I  uint32_t PP;                     /* 0xFC0 */
+    __IO uint32_t PC;                     /* 0xFC4 */
+} I2C0_Type;
+
 /** ADC (SPMS376E chapter 13) */
 typedef struct
 {
@@ -644,6 +676,7 @@ typedef TIMER0_Type WTIMER0_Type;   /* 32/64-bit wide timers share the GPTM layo
 typedef GPIOA_Type GPIO_Type;
 typedef TIMER0_Type TIMER_Type;
 typedef UART0_Type UART_Type;
+typedef I2C0_Type I2C_Type;
 typedef ADC0_Type ADC_Type;
 
 /* --- Base addresses (SPMS376E Table 2-4, memory map) ------------------------ */
@@ -680,6 +713,10 @@ typedef ADC0_Type ADC_Type;
 #define UART5_BASE          (0x40011000UL)
 #define UART6_BASE          (0x40012000UL)
 #define UART7_BASE          (0x40013000UL)
+#define I2C0_BASE           (0x40020000UL)
+#define I2C1_BASE           (0x40021000UL)
+#define I2C2_BASE           (0x40022000UL)
+#define I2C3_BASE           (0x40023000UL)
 #define ADC0_BASE           (0x40038000UL)
 #define ADC1_BASE           (0x40039000UL)
 #define SYSCTL_BASE         (0x400FE000UL)
@@ -718,6 +755,10 @@ typedef ADC0_Type ADC_Type;
 #define UART5               ((UART0_Type *) UART5_BASE)
 #define UART6               ((UART0_Type *) UART6_BASE)
 #define UART7               ((UART0_Type *) UART7_BASE)
+#define I2C0                ((I2C0_Type *) I2C0_BASE)
+#define I2C1                ((I2C0_Type *) I2C1_BASE)
+#define I2C2                ((I2C0_Type *) I2C2_BASE)
+#define I2C3                ((I2C0_Type *) I2C3_BASE)
 #define ADC0                ((ADC0_Type *) ADC0_BASE)
 #define ADC1                ((ADC0_Type *) ADC1_BASE)
 #define SYSCTL              ((SYSCTL_Type *) SYSCTL_BASE)
