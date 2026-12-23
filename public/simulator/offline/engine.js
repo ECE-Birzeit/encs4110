@@ -23,6 +23,8 @@ const SLICE_WALL_MS = 8; // a slice runs about this long, then the page gets the
 const STATUS_EVERY_MS = 250;
 /** While the register panel is open, or variables are watched, they are read at most this often (as the server does). */
 const PANEL_SAMPLE_MS = 250;
+/** One device per 7-bit address at most. */
+const MAX_I2C_DEVICES = 128;
 
 export class OfflineEngine {
   /**
@@ -62,6 +64,7 @@ export class OfflineEngine {
           edition: "offline",
           isolation: "Runs in this browser tab: the code is compiled and executed here and never uploaded.",
           serialTerminal: { ports: ["UART0"] },
+          i2c: { ports: ["I2C0"] },
           toolchain: { gcc: null, renodePinned: null, offline: `TM4C123 browser engine ${ENGINE_VERSION}` },
         },
       };
@@ -144,6 +147,8 @@ export class OfflineEngine {
           session.serial(body);
         } else if (body.links !== undefined) {
           session.pinLinks(body.links);
+        } else if (body.i2c !== undefined) {
+          session.i2cDevices(body.i2c);
         } else if (body.analog !== undefined) {
           session.analog(String(body.analog), body.volts === null ? null : Number(body.volts));
         } else if (body.temperature !== undefined) {
@@ -295,6 +300,9 @@ class Session {
       if (inputs.links !== undefined) {
         this.pinLinks(inputs.links);
       }
+      if (inputs.i2c !== undefined) {
+        this.i2cDevices(inputs.i2c);
+      }
       for (const [pin, volts] of Object.entries(inputs.analog ?? {})) {
         this.analog(pin, volts === null ? null : Number(volts));
       }
@@ -327,6 +335,7 @@ class Session {
         machine.gpio[index].externalLevel = port.externalLevel;
       }
       machine.setPinLinks(previous.linkGroups, { update: false }); // and so do pins joined through the circuit (resolved at power-on)
+      machine.setI2cDevices(previous.i2cDevices, { update: false }); // and what is on the I2C bus
       // So do the analog inputs and the die temperature (TM4C123ADC keeps them across Reset()).
       for (const [index, adc] of previous.adc.entries()) {
         adc.inputMillivolts.forEach((mv, channel) => machine.adc[index].setAnalogInputMillivolts(channel, mv));
@@ -545,6 +554,23 @@ class Session {
     this.requireLive();
     this.machine.setPinLinks(groups);
     this.broadcast({ type: "pin-links", links: groups, virtualTimeNs: String(Math.round(this.machine.nowNs())) });
+  }
+
+  /**
+   * What the circuit has on the I2C bus: [{ id, address, powered, scl, sda, maxHz, fault }], `scl`
+   * and `sda` the GPIOs each line reaches (Machine.setI2cDevices); [] is an empty bus.
+   */
+  i2cDevices(devices) {
+    const pins = (list) => Array.isArray(list) && list.every((pin) => typeof pin === "string" && /^P[A-F][0-7]$/.test(pin));
+    const valid = Array.isArray(devices) && devices.length <= MAX_I2C_DEVICES && devices.every((device) => typeof device?.id === "string"
+      && Number.isInteger(device.address) && device.address >= 0 && device.address <= 0x7F && typeof device.powered === "boolean" && pins(device.scl) && pins(device.sda)
+      && (device.maxHz === undefined || device.maxHz > 0) && (device.fault === undefined || typeof device.fault === "string"));
+    if (!valid) {
+      throw Object.assign(new Error(`Invalid I2C devices: ${JSON.stringify(devices)}`), { status: 400 });
+    }
+    this.requireLive();
+    this.machine.setI2cDevices(devices);
+    this.broadcast({ type: "i2c-devices", devices, virtualTimeNs: String(Math.round(this.machine.nowNs())) });
   }
 
   /**

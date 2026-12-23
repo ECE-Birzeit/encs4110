@@ -29,7 +29,7 @@
 export default {
   id: "lab10-uart-echo",
   title: "Example: UART echo server (main.c, uart.c, uart.h)",
-  summary: "The ENCS4110 Experiment 10 files, unchanged: UART0 on PA0 (U0Rx) and PA1 (U0Tx), 115200 baud, 8N1 (IBRD 27, FBRD 8 at the 50 MHz that SystemInit sets up). The board greets the terminal, then sends back each line typed in the Serial tab, as PuTTY on the LaunchPad's USB port would show it. Browser edition only. Code © 2026 Mohammad Abu-Shelbaia, MIT license.",
+  summary: "The ENCS4110 Experiment 10 files; UART0_ReadString() here also handles Backspace. UART0 on PA0 (U0Rx) and PA1 (U0Tx), 115200 baud, 8N1 (IBRD 27, FBRD 8 at the 50 MHz that SystemInit sets up). The board greets the terminal, then sends back each line typed in the Serial tab, as PuTTY on the LaunchPad's USB port would show it. Browser edition only. Code © 2026 Mohammad Abu-Shelbaia, MIT license.",
   experiment: 10,
   labExample: 1,
   editions: ["browser"],
@@ -110,6 +110,12 @@ void UART0_ReadString(char *buffer, int maxLen)
 		c = UART0_ReadChar();
 		if (c == '\r' || c == '\n')                 // Enter ends the line
 			break;
+		if (c == 0x7F || c == '\b')                 // Backspace (PuTTY sends 0x7F):
+		{
+			if (i > 0)                              // take back the last character, if any
+				i--;
+			continue;
+		}
 		buffer[i++] = c;
 	}
 	buffer[i] = '\0';

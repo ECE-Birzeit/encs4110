@@ -1,7 +1,8 @@
 /*
  * The example picker's order: one group per ENCS4110 lab ("experiment" in
  * example.json), the lab's own examples first in the lab's order
- * ("labExample"), then the simulator's extra examples by name; last, the
+ * ("labExample"), then the simulator's extra examples by name; then the
+ * course's Extra Experiments in its order ("extraExperiment"); last, the
  * optional projects ("project": true), which belong to no lab, by name.
  */
 
@@ -15,18 +16,25 @@ export const LAB_TOPICS = Object.freeze({
   10: "UART",
 });
 
+/** The label of the picker's group of the course's Extra Experiments. */
+export const EXTRAS_LABEL = "Extra experiments";
+
 /** The label of the picker's group of optional projects. */
 export const PROJECTS_LABEL = "Optional projects";
 
-/** The picker's groups, in lab order, then the optional projects: [{ label, examples }]. */
+/** The picker's groups, in lab order, then the extra experiments and the optional projects: [{ label, examples }]. */
 export function groupByLab(examples) {
   const projects = examples.filter((example) => example.project === true);
-  const others = examples.filter((example) => example.project !== true);
+  const extras = examples.filter((example) => example.extraExperiment !== undefined);
+  const others = examples.filter((example) => example.project !== true && example.extraExperiment === undefined);
   const labs = [...new Set(others.map((example) => example.experiment ?? null))].sort((a, b) => (a ?? Infinity) - (b ?? Infinity));
   const groups = labs.map((lab) => ({
     label: lab === null ? "Other examples" : LAB_TOPICS[lab] ? `Lab ${lab} · ${LAB_TOPICS[lab]}` : `Lab ${lab}`,
     examples: others.filter((example) => (example.experiment ?? null) === lab).sort(inLabOrder),
   }));
+  if (extras.length) {
+    groups.push({ label: EXTRAS_LABEL, examples: [...extras].sort((a, b) => a.extraExperiment - b.extraExperiment || a.title.localeCompare(b.title)) });
+  }
   if (projects.length) {
     groups.push({ label: PROJECTS_LABEL, examples: [...projects].sort((a, b) => a.title.localeCompare(b.title)) });
   }

@@ -1,5 +1,6 @@
 /*
- * Connects an LCD1602 part in the circuit workspace to the simulated MCU.
+ * Connects an LCD1602 part in the circuit workspace to the simulated MCU: the
+ * parallel module of Lab 8, and the same module behind an I2C backpack.
  *
  * `bindLcd()` resolves, from the wired diagram, which board GPIOs and fixed
  * levels (5V/3.3V, GND) reach each LCD pin through direct connections.
@@ -11,6 +12,10 @@
  *
  * Signals must be wired directly (wires, board-internal shorts such as
  * R9/R10); a resistor in a signal line is not a supported LCD connection.
+ *
+ * `bindI2cLcd()` and `I2cLcdSimulation` do the same for the I2C module: what its
+ * four pins reach, and a PCF8574 whose outputs work the HD44780's pins. The bytes
+ * come from I2C0's `i2c-transfer` events, which name the devices that answered.
  * Pure module — no DOM access.
  */
 import { SUPPLY_VOLTS } from "./analog.js";
@@ -40,32 +45,24 @@ export function lcdContrast(v0Volts, supplyVolts) {
 }
 
 /**
- * The contrast an LCD shows now: from the potentiometer wiper wired to its V0,
- * at that knob's position in `analog` (an evaluateAnalog() result, which
- * follows a knob while it is dragged). Null when V0 is not on one wiper with
- * both ends wired: the text then shows at full contrast, as before contrast
- * was simulated (V0 tied to GND or a supply, or left open).
- * @returns {{ level: number, volts: number, supplyVolts: number, pot: string } | null}
+ * The contrast an LCD shows now, from the voltage on its V0 in `analog` (an
+ * evaluateAnalog() result, which follows a knob while it is dragged). With V0
+ * open, the module's own resistors pull it up to VDD: no text. Null when the
+ * voltage is not known (V0 on a GPIO, for example): full contrast.
+ * @returns {{ level: number, volts: number, supplyVolts: number, pot: string|null, open: boolean } | null}
  */
 export function contrastOf(binding, analog) {
-  const { pots = [], supplyVolts = null } = binding?.contrast ?? {};
-  const volts = pots.length === 1 ? analog?.pots?.[pots[0]]?.volts : null;
+  const supplyVolts = binding?.supplyVolts ?? null;
+  const { volts: wired = null, open = false, pot = null } = analog?.v0?.[binding?.partId] ?? {};
+  const volts = open ? supplyVolts : wired;
   if (!Number.isFinite(volts) || !(supplyVolts > 0)) {
     return null;
   }
-  return { level: lcdContrast(volts, supplyVolts), volts, supplyVolts, pot: pots[0] };
+  return { level: lcdContrast(volts, supplyVolts), volts, supplyVolts, pot, open };
 }
 
-/**
- * @returns {{
- *   partId: string,
- *   signals: Record<string, { gpios: string[], high: boolean, low: boolean }>,
- *   powered: boolean, backlight: boolean, contrastConnected: boolean,
- *   contrast: { pots: string[], supplyVolts: number|null },
- *   interface: "4-bit"|"8-bit"|"incomplete", errors: string[], notes: string[],
- * }}
- */
-export function bindLcd(diagram, catalog, partId) {
+/** What the pins of a part reach through direct connections. */
+function pinReader(diagram, catalog, partId) {
   const nets = buildNets(diagram, catalog);
   /** The other pins on `pin`'s net, with their parts. Breadboard holes only carry the net: they are no connection of their own. */
   const others = (pin) => {
@@ -93,7 +90,21 @@ export function bindLcd(diagram, catalog, partId) {
     }
     return result;
   };
+  const joined = (a, b) => nets.strong.find(`${partId}:${a}`) === nets.strong.find(`${partId}:${b}`);
+  return { others, describe, joined };
+}
 
+/**
+ * @returns {{
+ *   partId: string,
+ *   signals: Record<string, { gpios: string[], high: boolean, low: boolean }>,
+ *   powered: boolean, backlight: boolean, contrastConnected: boolean,
+ *   supplyVolts: number|null,
+ *   interface: "4-bit"|"8-bit"|"incomplete", errors: string[], notes: string[],
+ * }}
+ */
+export function bindLcd(diagram, catalog, partId) {
+  const { others, describe } = pinReader(diagram, catalog, partId);
   const errors = [];
   const notes = [];
   const signals = {};
@@ -114,17 +125,14 @@ export function bindLcd(diagram, catalog, partId) {
   const backlight = a.high && k.low;
   const contrastConnected = describe("V0").connected;
   if (!contrastConnected) {
-    notes.push("V0 (contrast) is unconnected; on hardware the text may be invisible. The simulator shows it anyway.");
+    notes.push("V0 (contrast) is not connected, so the text cannot be seen: wire it to a potentiometer's wiper, or to GND.");
   }
-  // V0 on a potentiometer wiper sets the contrast (contrastOf); the share is of the supply on VDD.
+  // The contrast (contrastOf) goes by V0's share of the supply on VDD.
   const supplies = [...new Set(others("VDD")
     .map(({ part, pin }) => catalog[part.type].role?.(pin))
     .filter((role) => role?.kind === "power" && SUPPLY_VOLTS[role.net] !== undefined)
     .map((role) => SUPPLY_VOLTS[role.net]))];
-  const contrast = {
-    pots: others("V0").filter(({ part, pin }) => catalog[part.type].kind === "potentiometer" && pin === "SIG").map(({ part }) => part.id),
-    supplyVolts: supplies.length === 1 ? supplies[0] : null,
-  };
+  const supplyVolts = supplies.length === 1 ? supplies[0] : null;
 
   const driven = (name) => signals[name].gpios.length > 0 || signals[name].high || signals[name].low;
   const dataHigh = ["D4", "D5", "D6", "D7"].every((name) => signals[name].gpios.length > 0);
@@ -138,7 +146,7 @@ export function bindLcd(diagram, catalog, partId) {
   if (signals.RW.gpios.length && signals.RW.low) {
     notes.push(`RW is tied to GND and also wired to ${signals.RW.gpios.join("/")} (D-024): driving it HIGH is a short.`);
   }
-  return { partId, signals, powered, backlight, contrastConnected, contrast, interface: iface, errors, notes };
+  return { partId, signals, powered, backlight, contrastConnected, supplyVolts, interface: iface, errors, notes };
 }
 
 /** Resolves one LCD input from the current GPIO states. */
@@ -257,6 +265,130 @@ export class LcdSimulation {
       notes: this.binding.notes,
       edges: this.edges,
       undefinedStrobes: this.undefinedStrobes,
+    };
+  }
+}
+
+// --- The I2C module: a PCF8574 backpack on the same LCD ------------------------------
+
+/** I2C0's pins on the LaunchPad: the lines the module has to reach. */
+const I2C_PINS = Object.freeze({ SDA: "PB3", SCL: "PB2" });
+
+/** The addresses the choice in the inspector offers, with the chip each belongs to (A0–A2 open, as sold). */
+export const I2C_LCD_ADDRESSES = Object.freeze({ "0x27": "PCF8574", "0x3F": "PCF8574A" });
+
+/** The fastest SCL the PCF8574's data sheet allows. */
+const PCF8574_MAX_HZ = 100_000;
+
+/** The PCF8574's outputs on the LCD's pins. */
+const BACKPACK = Object.freeze({ rs: 1 << 0, rw: 1 << 1, enable: 1 << 2, backlight: 1 << 3, data: 0xF0 });
+
+/** A stored I2C address ("0x27") as a number, or null when no PCF8574 can have it (0x20–0x27, and 0x38–0x3F for the A type). */
+export function parseI2cAddress(value) {
+  const address = /^\s*0x[0-9a-f]{2}\s*$/i.test(String(value ?? "")) ? Number.parseInt(value, 16) : NaN;
+  return (address >= 0x20 && address <= 0x27) || (address >= 0x38 && address <= 0x3F) ? address : null;
+}
+
+export const formatI2cAddress = (address) => `0x${address.toString(16).toUpperCase().padStart(2, "0")}`;
+
+/**
+ * What the four pins of an I2C LCD reach. `device` is what I2C0 finds on its bus
+ * (the engine's `i2c` input, Machine.setI2cDevices); null when no device can have
+ * the stored address.
+ * @returns {{
+ *   partId: string, address: number|null, powered: boolean, ready: boolean,
+ *   device: { id: string, address: number, powered: boolean, scl: string[], sda: string[], maxHz: number, fault?: string } | null,
+ *   errors: string[], notes: string[],
+ * }}
+ */
+export function bindI2cLcd(diagram, catalog, partId) {
+  const { others, describe, joined } = pinReader(diagram, catalog, partId);
+  const part = diagram.parts.find((p) => p.id === partId);
+  const stored = part.attrs?.address ?? catalog[part.type].defaultAttrs.address;
+  const address = parseI2cAddress(stored);
+  const errors = [];
+  const notes = [];
+  const vcc = describe("VCC");
+  const gnd = describe("GND");
+  const powered = vcc.high && !vcc.low && gnd.low && !gnd.high;
+  if (!powered) {
+    errors.push("Not powered: connect VCC to 5V (VBUS) and GND to GND.");
+  } else if (others("VCC").some(({ part: other, pin }) => catalog[other.type].role?.(pin)?.net === "3.3V")) {
+    notes.push("VCC is on 3.3 V: the LCD is a 5 V module, and its text can be too faint to read on the bench.");
+  }
+  if (address === null) {
+    errors.push(`"${stored}" is not an address a PCF8574 can have: 0x20 to 0x27, or 0x38 to 0x3F for the PCF8574A.`);
+  }
+  const lines = { SDA: describe("SDA"), SCL: describe("SCL") };
+  let fault;
+  if (joined("SDA", "SCL")) {
+    fault = "SDA and SCL are joined";
+  } else {
+    const tied = Object.keys(lines).find((name) => lines[name].high || lines[name].low);
+    fault = tied && `${tied} is tied to ${lines[tied].low ? "GND" : "a supply"}`;
+  }
+  if (fault) {
+    errors.push(`${fault}: each line goes only to its own pin (${Object.entries(I2C_PINS).map(([name, gpio]) => `${name} to ${gpio}`).join(", ")}).`);
+  } else if (lines.SDA.gpios.includes(I2C_PINS.SCL) && lines.SCL.gpios.includes(I2C_PINS.SDA)) {
+    errors.push("SDA and SCL are swapped: SDA goes to PB3 and SCL to PB2.");
+  } else {
+    for (const [name, gpio] of Object.entries(I2C_PINS)) {
+      if (!lines[name].gpios.includes(gpio)) {
+        const wired = lines[name].gpios.length ? `is on ${lines[name].gpios.join("/")}, not on` : "is not connected: wire it to";
+        errors.push(`${name} ${wired} ${gpio} (I2C0${name}).`);
+      }
+    }
+  }
+  const device = address === null ? null : {
+    id: partId, address, powered, scl: lines.SCL.gpios, sda: lines.SDA.gpios, maxHz: PCF8574_MAX_HZ, ...(fault ? { fault: `${partId}'s ${fault}` } : {}),
+  };
+  return { partId, address, powered, ready: errors.length === 0, device, errors, notes };
+}
+
+/**
+ * The PCF8574 and the LCD behind it. A byte that reaches the chip sets its eight
+ * outputs at once (P0 = RS, P1 = RW, P2 = E, P3 = backlight, P4–P7 = D4–D7), and
+ * E going low latches a nibble. At power-on every output is HIGH, so the backlight
+ * is on before any program runs.
+ */
+export class I2cLcdSimulation {
+  /**
+   * @param binding  result of bindI2cLcd()
+   * @param options  { powerOnNs } virtual time at which the module powered up
+   */
+  constructor(binding, { powerOnNs = 0n } = {}) {
+    this.binding = binding;
+    this.controller = new Hd44780({ powerOnNs });
+    this.outputs = 0xFF;
+    this.bytes = 0; // received since power-on
+  }
+
+  /** Feeds one simulator event; only the bytes this module acknowledged matter. */
+  handleEvent(event) {
+    if (event.type !== "i2c-transfer" || !event.devices.includes(this.binding.partId)) {
+      return;
+    }
+    const before = this.outputs;
+    this.outputs = event.data;
+    // The first byte ends the state after power-on (RW and E both HIGH: a read), which writes nothing.
+    if (this.bytes++ > 0 && (before & BACKPACK.enable) && !(event.data & BACKPACK.enable)) {
+      this.controller.latch({ rs: before & BACKPACK.rs ? 1 : 0, rw: before & BACKPACK.rw ? 1 : 0, data: before & BACKPACK.data }, BigInt(event.virtualTimeNs));
+    }
+  }
+
+  /** Current display. `boxes`: the row of solid boxes on line 1 of an LCD that has power but was not started. */
+  snapshot() {
+    const snapshot = this.controller.snapshot();
+    const { powered, errors, notes } = this.binding;
+    return {
+      ...snapshot,
+      powered,
+      backlight: powered && (this.outputs & BACKPACK.backlight) !== 0,
+      boxes: powered && !snapshot.displayOn && snapshot.mode.lines === 1,
+      errors,
+      notes,
+      bytes: this.bytes,
+      outputs: this.outputs,
     };
   }
 }

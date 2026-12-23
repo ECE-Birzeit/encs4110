@@ -98,6 +98,7 @@ export function describePin(state, pinId) {
     "pull-up": "internal pull-up",
     "pull-down": "internal pull-down",
     external: "external (switch)",
+    "i2c-pull-up": "pull-up on the I2C device",
     conflict: "output vs external",
     none: "not driven",
   }[pin.drive] ?? pin.drive;

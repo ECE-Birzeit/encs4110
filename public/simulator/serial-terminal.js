@@ -8,7 +8,8 @@
  * erasing (so "\b \b" erases), text is UTF-8, and a few ANSI escape sequences
  * clear the screen or a line and move the cursor. Keys are sent as PuTTY sends
  * them: Enter as \r, Backspace as 0x7F, the arrow keys as ESC [ A to D, and
- * typed or pasted text as UTF-8 with each line break as \r.
+ * typed or pasted text as UTF-8 with each line break as \r. Each key is sent
+ * at once; what a Backspace deletes is up to the program that reads it.
  */
 
 /** Lines kept; the oldest go first. */
@@ -29,6 +30,7 @@ export class TerminalScreen {
     this.top = 0; // the first row ESC [ H counts from
     this.escape = null; // the escape sequence being read
     this.utf8 = null; // { need, code } while a multi-byte character comes in
+    this.typed = 0; // characters before the cursor that echo() showed
   }
 
   get empty() {
@@ -40,8 +42,39 @@ export class TerminalScreen {
     return this.lines.map((line) => line.join("")).join("\n");
   }
 
-  /** Feeds bytes received from the board (or echoed locally). */
+  /**
+   * Local echo: shows bytes as they are typed. Backspace erases the character
+   * before the cursor if it was typed too: never the board's text, so not
+   * past Enter, an arrow key or output that came in between.
+   */
+  echo(bytes) {
+    const escape = bytes.indexOf(0x1B);
+    let { typed } = this;
+    for (const byte of escape < 0 ? bytes : bytes.slice(0, escape)) {
+      if (byte === 0x7F) {
+        if (typed > 0) {
+          typed--;
+          this.write([0x08, 0x20, 0x08]); // back, a space over it, back
+        }
+        continue;
+      }
+      this.write([byte]);
+      if (byte < 0x20) {
+        typed = 0;
+      } else if ((byte & 0xC0) !== 0x80) { // not the rest of a multi-byte character
+        typed++;
+      }
+    }
+    if (escape >= 0) {
+      this.write(bytes.slice(escape));
+      typed = 0;
+    }
+    this.typed = typed;
+  }
+
+  /** Feeds bytes received from the board. */
   write(bytes) {
+    this.typed = 0;
     for (const byte of bytes) {
       if (this.utf8 && (byte & 0xC0) !== 0x80) {
         this.utf8 = null;

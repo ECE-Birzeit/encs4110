@@ -18,6 +18,7 @@ import {
   partBounds,
   partToWorld,
   partTransform,
+  padCrossings,
   pathData,
   pinApproach,
   pinEscape,
@@ -122,7 +123,7 @@ export class Workspace extends EventTarget {
    * @param svg        root <svg> element
    * @param tooltip    HTML element used for pin tooltips
    * @param options    { catalog, history, getPartState(part), getPinInfo(part, pin),
-   *                     isInteractive(part) -> bool, onPress(part, pressed, target) }
+   *                     isInteractive(part) -> bool, isLive() -> bool (a simulation runs), onPress(part, pressed, target) }
    */
   constructor(svg, tooltip, options) {
     super();
@@ -566,14 +567,18 @@ export class Workspace extends EventTarget {
    * others re-render their body markup, only when their attributes or state
    * changed: while firmware changes pins all the time (a multiplexed display),
    * a button that is redrawn each frame would lose its hover and the press.
+   * With `kind`, only the parts of that kind (a turning motor, each frame).
    */
-  refreshStates() {
+  refreshStates(kind = null) {
     for (const group of this.#layers.parts.querySelectorAll(":scope > .part")) {
       const part = findPart(this.diagram, group.dataset.part);
       if (!part) {
         continue;
       }
       const definition = this.#catalog[part.type];
+      if (kind && definition.kind !== kind) {
+        continue;
+      }
       const state = this.#options.getPartState?.(part) ?? {};
       const body = group.querySelector(":scope > .part-body");
       if (definition.update) {
@@ -694,7 +699,34 @@ export class Workspace extends EventTarget {
         element("circle", { class: "wire-end", cx: point.x, cy: point.y, r: GRID * 0.22, fill: WIRE_HEX[connection[2]] ?? WIRE_HEX.green }, group);
       }
     });
+    this.#markHolesUnderWires();
     this.#renderMarks();
+  }
+
+  /**
+   * A press on a wire over breadboard holes takes the wire: the holes it passes over, but does not end in, get
+   * .is-under-wire (workspace.css). While a wire is drawn they are targets like the others. Other pins keep the press.
+   */
+  #markHolesUnderWires() {
+    const boards = this.diagram.parts.filter((part) => this.#catalog[part.type].kind === "breadboard");
+    if (!boards.length) {
+      return;
+    }
+    const wires = this.diagram.connections.map((connection) => ({ ends: connection.slice(0, 2), points: this.#wirePoints(connection) })).filter(({ points }) => points);
+    for (const board of boards) {
+      for (const { node, x, y } of this.#spots().filter((spot) => spot.node.dataset.part === board.id)) {
+        const hole = `${board.id}:${node.dataset.pin}`;
+        node.classList.toggle("is-under-wire", wires.some(({ ends, points }) => !ends.includes(hole) && padCrossings(points, [{ x, y }], GRID / 4) > 0));
+      }
+    }
+  }
+
+  /** Every pin anchor with its world position. */
+  #spots() {
+    this.#pinSpots ??= [...this.#layers.anchors.querySelectorAll(".pin-anchor")]
+      .map((anchor) => ({ node: anchor, ...this.pinPosition(`${anchor.dataset.part}:${anchor.dataset.pin}`) }))
+      .filter((spot) => Number.isFinite(spot.x));
+    return this.#pinSpots;
   }
 
   #renderMarks() {
@@ -931,7 +963,8 @@ export class Workspace extends EventTarget {
 
     // A potentiometer's knob turns under the pointer (its body still moves the part): the circuit follows while the
     // button is held, and the release is one undoable edit. A click without turning selects the part.
-    const knobNode = target.closest?.("[data-knob]");
+    // During a run the whole part turns it, so a press beside the small knob does not pull the part out of its holes.
+    const knobNode = target.closest?.("[data-knob]") ?? (this.#options.isLive?.() ? partNode?.querySelector("[data-knob]") : null);
     if (event.button === 0 && partNode && knobNode && this.#options.onKnob && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
       const box = knobNode.getBoundingClientRect();
       this.#gesture = {
@@ -1512,11 +1545,9 @@ export class Workspace extends EventTarget {
         return null;
       }
     }
-    this.#pinSpots ??= [...this.#layers.anchors.querySelectorAll(".pin-anchor")]
-      .map((anchor) => ({ node: anchor, ...this.pinPosition(`${anchor.dataset.part}:${anchor.dataset.pin}`) }))
-      .filter((spot) => Number.isFinite(spot.x));
-    const index = nearestPoint(this.#pinSpots, this.#world(event), PIN_REACH_PX / (this.zoomLevel || 1));
-    return index < 0 ? null : this.#pinSpots[index].node;
+    const spots = this.#spots();
+    const index = nearestPoint(spots, this.#world(event), PIN_REACH_PX / (this.zoomLevel || 1));
+    return index < 0 ? null : spots[index].node;
   }
 
   /** Marks the pin a press at the pointer would take (.is-hot), so a near miss shows its target. */

@@ -127,6 +127,165 @@
   fill: #8b949e;
 }
 
+/*
+ * An LED matrix's row and column names, beside the LEDs and (smaller, to fit the 0.1 in pitch) at the pins,
+ * in two colors: the pins are not in order. Large enough to read at the zoom an example opens with.
+ */
+.pin-silk.matrix-row,
+.pin-silk.matrix-column {
+  font-size: 7.8px;
+  font-weight: 700;
+}
+
+.pin-silk.matrix-row {
+  fill: #ffcc80;
+}
+
+.pin-silk.matrix-column {
+  fill: #8fd3ff;
+}
+
+.pin-silk.matrix-pin {
+  font-size: 6px;
+}
+
+.part-matrix .pin-silk.pin-mark {
+  font-size: 5px;
+}
+
+/* A chip (L293D): a dark package with silver legs, and each pin's number and name in the color of what it does. */
+.chip-body {
+  fill: #2b3038;
+  stroke: #5b6472;
+  stroke-width: 1;
+}
+
+.chip-notch {
+  fill: #0e1013;
+}
+
+.chip-dot {
+  fill: #6b7280;
+}
+
+.chip-leg {
+  fill: none;
+  stroke: #b8bec8;
+  stroke-width: 3.4;
+}
+
+.chip-number {
+  fill: #aeb6c2;
+  font: 600 5px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.chip-pin {
+  fill: #e8f0e8;
+  font: 700 6.4px "Inter", "Segoe UI", sans-serif;
+}
+
+.chip-pin.right {
+  text-anchor: end;
+}
+
+.chip-pin.chip-enable { fill: #ffd866; }
+.chip-pin.chip-input { fill: #8fd3ff; }
+.chip-pin.chip-output { fill: #ffb86b; }
+.chip-pin.chip-power { fill: #ff8a80; }
+.chip-pin.chip-ground { fill: #aeb6c2; }
+
+.chip-name {
+  fill: #c9d1d9;
+  font: 700 9px "Inter", "Segoe UI", sans-serif;
+  letter-spacing: 1.2px;
+  text-anchor: middle;
+}
+
+/* DC motor: a metal can with a wheel on its shaft; the orange spoke shows it turning, the arrow which way. */
+.motor-can {
+  fill: #aab2bd;
+  stroke: #6b7480;
+  stroke-width: 1;
+}
+
+.motor-face {
+  fill: #c9cfd7;
+}
+
+.motor-cap {
+  fill: #2f6fb3;
+  stroke: #1b466f;
+  stroke-width: 0.8;
+}
+
+.motor-name {
+  fill: #fff;
+  font: 700 5.4px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.motor-dot {
+  fill: #ff5252;
+}
+
+.motor-wire {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.motor-wire.red { stroke: #e05252; }
+.motor-wire.black { stroke: #4b5563; }
+
+.motor-sign {
+  fill: #e8f0e8;
+  font: 700 8px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.motor-tire { fill: #1f2329; }
+.motor-rim { fill: #3a404a; }
+.motor-hub { fill: #d5dae1; stroke: #6b7480; stroke-width: 0.6; }
+.motor-shaft { fill: #5b6270; }
+
+.motor-spoke {
+  fill: none;
+  stroke: #8b949e;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.motor-spoke.mark {
+  stroke: #ff9f43;
+}
+
+.motor-arrow {
+  visibility: hidden;
+}
+
+.part-motor[data-direction="forward"] .motor-arrow,
+.part-motor[data-direction="reverse"] .motor-arrow {
+  visibility: visible;
+}
+
+.motor-arc {
+  fill: none;
+  stroke: #1f7a3d;
+  stroke-width: 2.6;
+}
+
+.motor-head {
+  fill: #1f7a3d;
+}
+
+.part-motor[data-direction="reverse"] .motor-arc { stroke: #b4491d; }
+.part-motor[data-direction="reverse"] .motor-head { fill: #b4491d; }
+
+.part-value.motor-value {
+  font-size: 9px;
+}
+
 .part-title {
   fill: #9fb0c3;
   font: 700 7px "Inter", "Segoe UI", sans-serif;
@@ -221,6 +380,45 @@
 
 .lcd-underline {
   fill: #13240b;
+}
+
+/* Line 1 of an LCD that has power but was not started. */
+.lcd-box {
+  fill: #13240b;
+  opacity: 0.72;
+}
+
+/* The I2C LCD's backpack, behind the module: its board, header, and print. */
+.i2c-backpack {
+  fill: #14202c;
+  stroke: #05090e;
+  stroke-width: 0.8;
+}
+
+.i2c-header {
+  fill: #0b0e12;
+  stroke: #3a4450;
+  stroke-width: 0.4;
+}
+
+.i2c-pin {
+  font-size: 7px;
+  font-weight: 700;
+}
+
+.i2c-joint {
+  fill: #c3cad3;
+  stroke: #6d7681;
+  stroke-width: 0.4;
+}
+
+.i2c-print {
+  fill: #e8f0e8;
+  font: 600 7.5px "Inter", "Segoe UI", sans-serif;
+}
+
+.i2c-address {
+  text-anchor: end;
 }
 
 .lcd-blink {
@@ -365,6 +563,11 @@
 /* The pointer is near a pin, not on it: a press there takes that pin (pin-reach.js). */
 .circuit-canvas.has-hot-pin {
   cursor: crosshair;
+}
+
+/* A wire over a breadboard hole takes the press; while a wire is drawn, the hole can take its end. */
+.circuit-canvas:not(.is-wiring) .pin-anchor.is-under-wire {
+  pointer-events: none;
 }
 
 /* While a wire is drawn every pin is a visible target, and its starting pin is marked. */
@@ -839,6 +1042,11 @@
   color: var(--text);
   font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
   font-size: 11px;
+}
+
+/* Several live lines: a motor's speed and drive, an H-bridge's pins. */
+.selection-panel .component-live p + p {
+  margin-top: 4px;
 }
 
 .pot-control {
