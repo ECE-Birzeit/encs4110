@@ -17,15 +17,16 @@
     "@resvg/resvg-js": "^2.6.2",
     "@vite-pwa/vitepress": "^1.1.0",
     "markdown-it-mathjax3": "^4.3.2",
-    "satori": "^0.63.2",
+    "satori": "^0.67.1",
     "vitepress": "latest"
   },
   "dependencies": {
     "vitepress-plugin-group-icons": "latest"
   },
   "overrides": {
-    "vite": "^6.4.4",
+    "vite": "^6.4.6",
     "serialize-javascript": "^7.1.3",
-    "glob": "^14.0.3"
+    "glob": "^14.0.6",
+    "css-what": "^8.1.0"
   }
 }
