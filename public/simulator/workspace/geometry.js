@@ -57,6 +57,12 @@ export function partBounds(part, size) {
   return areaBounds({ x: 0, y: 0, width: size.width, height: size.height }, part, size);
 }
 
+/** Tells whether a point lies under one of these parts, breadboards aside: nobody can press a hole there. */
+export function underParts(parts, catalog) {
+  const covers = parts.filter((part) => catalog[part.type].kind !== "breadboard").map((part) => partBounds(part, catalog[part.type].size));
+  return ({ x, y }) => covers.some((b) => x >= b.x - 0.01 && x <= b.x + b.width + 0.01 && y >= b.y - 0.01 && y <= b.y + b.height + 0.01);
+}
+
 /** Axis-aligned world bounds of a rectangle given in a part's local coordinates. */
 export function areaBounds(area, part, size) {
   const corners = [

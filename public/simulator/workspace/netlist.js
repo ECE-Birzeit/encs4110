@@ -6,12 +6,13 @@
  *   - strong links: wires, closed pushbuttons, board-internal shorts
  *     (all GND pins, R9/R10 between PD0-PB6 and PD1-PB7), breadboard strips,
  *     and pins plugged into a breadboard hole (pluggedPins)
- *   - weak links:   resistors (pass a logic level, but lose to a strong one)
+ *   - weak links:   resistors, and an encoder module's pull-ups (pass a logic level, but lose to a strong one)
  *
  * Inputs to this module come from the simulator: the resolved state of each
  * TM4C123 pin as reported by the Renode GPIO model. Outputs are
  *   - which external LEDs (and segments of a 7-segment display, colors of an RGB LED) are lit, and why,
- *   - what each H-bridge puts on its outputs and how that drives each DC motor (D-051), and
+ *   - what each H-bridge puts on its outputs and how that drives each DC motor (D-051),
+ *   - the voltage across each buzzer (D-054), and
  *   - which external levels must be driven onto board GPIO inputs.
  * The browser applies the latter through the orchestrator's input API, so
  * firmware sees them through the real GPIO model.
@@ -116,12 +117,14 @@ export const MOTOR_RATED_VOLTS = 5;
 /**
  * @param diagram   normalized diagram
  * @param catalog   part catalog: { [type]: { pins, links?(part, inputs), role?(pin) } }
- * @param inputs    { pressed: Set<partId> } — external pushbuttons currently held
+ * @param inputs    { pressed: Set<partId>, turned?: Map<partId, number> } — external pushbuttons currently held, and how far
+ *                  rotary encoders are turned (quarter steps, encoderContacts())
  */
 export function buildNets(diagram, catalog, inputs = { pressed: new Set() }) {
   const strong = new UnionFind();
   const weak = new UnionFind();
   const nodes = new Set();
+  const resistors = [];
 
   for (const part of diagram.parts) {
     const definition = catalog[part.type];
@@ -134,7 +137,9 @@ export function buildNets(diagram, catalog, inputs = { pressed: new Set() }) {
       const a = node(part.id, link.a);
       const b = node(part.id, link.b);
       weak.union(a, b);
-      if (link.strength !== "weak") {
+      if (link.strength === "weak") {
+        resistors.push([a, b]);
+      } else {
         strong.union(a, b);
       }
     }
@@ -149,7 +154,7 @@ export function buildNets(diagram, catalog, inputs = { pressed: new Set() }) {
     strong.union(pin, hole);
     weak.union(pin, hole);
   }
-  return { strong, weak, nodes: [...nodes] };
+  return { strong, weak, resistors, nodes: [...nodes] };
 }
 
 /**
@@ -220,6 +225,37 @@ function membersOf(unionFind, nodes, member) {
   return netGroupsOf(unionFind, nodes).get(unionFind.find(member)) ?? [];
 }
 
+/**
+ * The level that reaches a net, not driven itself, through the resistors on it. A net with a supply or an output on it
+ * ends the way: two lines pulled up to the same 3.3V do not reach each other, whatever one of them is tied to. Only a
+ * net with nothing but resistors on it passes the way on. null: nothing drives the net, or HIGH and LOW both do.
+ */
+function pulledLevel(nets, member, diagram, catalog, pinStates, exclude, ignoreGpio) {
+  const found = { high: [], low: [] };
+  const start = nets.strong.find(member);
+  const seen = new Set([start]);
+  const ways = [start];
+  while (ways.length) {
+    const here = ways.pop();
+    for (const [a, b] of nets.resistors) {
+      const [from, to] = [nets.strong.find(a), nets.strong.find(b)];
+      const next = from === here ? to : to === here ? from : null;
+      if (next === null || seen.has(next)) {
+        continue;
+      }
+      seen.add(next);
+      const { high, low } = sources(membersOf(nets.strong, nets.nodes, next), diagram, catalog, pinStates, exclude, ignoreGpio);
+      found.high.push(...high);
+      found.low.push(...low);
+      if (!high.length && !low.length) {
+        ways.push(next);
+      }
+    }
+  }
+  const level = found.high.length && !found.low.length ? 1 : found.low.length && !found.high.length ? 0 : null;
+  return { level, strength: "weak", short: false, contention: level === null, sources: found };
+}
+
 /** Parts whose closed contacts join GPIOs for the GPIO model: a held keypad key, an ON DIP switch. */
 const SWITCH_KINDS = new Set(["keypad", "dip-switch"]);
 
@@ -250,6 +286,9 @@ export function linkedGpioGroups(diagram, catalog, nets) {
   return groups.sort((a, b) => a[0].localeCompare(b[0]));
 }
 
+/** The warning of an LED that a pin or a supply drives straight. */
+export const NO_RESISTOR = "No series resistor: a real LED would draw excessive current.";
+
 /** An LED's state from the levels of its anode and cathode nets (netLevel): lit when forward biased. */
 function diodeState(anode, cathode) {
   const on = anode.level === 1 && cathode.level === 0;
@@ -265,7 +304,7 @@ function diodeState(anode, cathode) {
   }
   const entry = { on, reason };
   if (on && anode.strength === "strong" && cathode.strength === "strong") {
-    entry.warning = "No series resistor: a real LED would draw excessive current.";
+    entry.warning = NO_RESISTOR;
   }
   return entry;
 }
@@ -405,18 +444,18 @@ function openTerminal(sign, terminal, outputs) {
  * MOTOR_RATED_VOLTS: positive is forward. 0 is a fast stop (both terminals at one
  * voltage), and null a free-running one (a terminal is open).
  *
- * @returns {{ motors: string[], pins: string[], read(pinStates): {
+ * @returns {{ motors: string[], pins: string[], gpios: string[], read(pinStates): {
  *   outputs: Record<string, { level: 1|0|null, drive: string, volts: number, reason: string }>,
  *   bridges: Record<string, { problem: string|null, volts: number|null, levels: Record<string, 1|0|null> }>,
  *   motors: Record<string, { drive: number|null, reason: string, short: boolean }>,
- * } }} `pins` are the bridges' inputs, enables and outputs ("drv1:1A").
+ * } }} `pins` are the bridges' inputs, enables and outputs ("drv1:1A"), `gpios` the GPIO pins on their inputs and enables.
  */
 export function compileDrives(diagram, catalog, inputs = { pressed: new Set() }, nets = null) {
   const ofKind = (kind) => diagram.parts.filter((part) => catalog[part.type].kind === kind);
   const bridgeParts = ofKind("h-bridge");
   const motorParts = ofKind("dc-motor");
   if (!bridgeParts.length && !motorParts.length) {
-    return { motors: [], pins: [], read: () => ({ outputs: {}, bridges: {}, motors: {} }) };
+    return { motors: [], pins: [], gpios: [], read: () => ({ outputs: {}, bridges: {}, motors: {} }) };
   }
   nets ??= buildNets(diagram, catalog, inputs);
   const bridges = bridgeParts.map((part) => {
@@ -436,6 +475,7 @@ export function compileDrives(diagram, catalog, inputs = { pressed: new Set() },
   }));
   return {
     motors: motors.map(({ id }) => id),
+    gpios: [...new Set(bridges.flatMap(({ controls }) => controls.flatMap(({ net }) => [...net.strong.gpios, ...net.weak.gpios])))].filter((pin) => !pin.includes(":")),
     pins: bridges.flatMap(({ id, halves, controls }) => [...controls.map(({ pin }) => node(id, pin)), ...halves.map(({ output }) => node(id, output))]),
     read(pinStates) {
       const result = { outputs: {}, bridges: {}, motors: {} };
@@ -472,15 +512,138 @@ export function compileDrives(diagram, catalog, inputs = { pressed: new Set() },
   };
 }
 
+/** Why a buzzer's pin is neither HIGH nor LOW: { pin, why: "open" | "short" | "input" (a GPIO) | "off" (a driver's output), at }. */
+function buzzerFault(pin, { strong, weak }, pinStates) {
+  const names = [...new Set([...strong.gpios, ...weak.gpios])];
+  if (!names.length) {
+    return { pin, why: "open", at: null };
+  }
+  if (names.some((name) => pinStates[name]?.drive === "output")) {
+    return { pin, why: "short", at: null };
+  }
+  return { pin, why: names[0].includes(":") ? "off" : "input", at: names[0].replace(":", " ") };
+}
+
 /**
- * The lights of the parts marked `multiplexed` (a four-digit display, an LED matrix),
- * worked out once per circuit so that they can be read on every pin change: { parts:
- * [{ id, names }], lit(pinStates) } where lit() gives, for each part, bit masks of its
- * lights lit by evaluateCircuit()'s rule, 32 lights a mask (isLit() reads light i: names[i]).
+ * The circuit's buzzers, worked out once per circuit so that they can be read on every
+ * pin change (D-054). `drive` is the voltage from + to −, as levels: 1 (+ HIGH, − LOW),
+ * -1 (the other way round), 0 (both the same) or null (a pin of it is not driven: `fault`
+ * says which and why). `signal` is the level at +.
+ *
+ * @returns {{ buzzers: string[], gpios: Record<string, string[]>, read(pinStates): Record<string, { drive: 1|0|-1|null, signal: 1|0|null, fault: object|null }> }}
+ *   `gpios` are the GPIOs that reach each buzzer.
  */
-export function compileLights(diagram, catalog, inputs = { pressed: new Set() }) {
-  if (!diagram.parts.some((part) => catalog[part.type].multiplexed)) {
-    return { parts: [], lit: () => ({}) };
+export function compileBuzzers(diagram, catalog, inputs = { pressed: new Set() }, nets = null) {
+  const parts = diagram.parts.filter((part) => catalog[part.type].kind === "buzzer");
+  if (!parts.length) {
+    return { buzzers: [], gpios: {}, read: () => ({}) };
+  }
+  nets ??= buildNets(diagram, catalog, inputs);
+  const drives = compileDrives(diagram, catalog, inputs, nets); // a buzzer may sit on an H-bridge's output
+  const buzzers = parts.map(({ id }) => {
+    const [signal, ground] = ["+", "-"].map((pin) => netDrivers(nets, node(id, pin), diagram, catalog));
+    const gpios = new Set([signal, ground].flatMap(({ strong, weak }) => [...strong.gpios, ...weak.gpios]).filter((name) => !name.includes(":")));
+    return { id, signal, ground, gpios: [...gpios].sort() };
+  });
+  return {
+    buzzers: buzzers.map(({ id }) => id),
+    gpios: Object.fromEntries(buzzers.map(({ id, gpios }) => [id, gpios])),
+    read(states) {
+      const pinStates = drives.pins.length ? { ...states, ...drives.read(states).outputs } : states;
+      return Object.fromEntries(buzzers.map(({ id, signal, ground }) => {
+        const [high, low] = [driversLevel(signal, pinStates), driversLevel(ground, pinStates)];
+        const fault = high === null ? buzzerFault("+", signal, pinStates) : low === null ? buzzerFault("−", ground, pinStates) : null;
+        return [id, { drive: fault ? null : high - low, signal: high, fault }];
+      }));
+    },
+  };
+}
+
+/**
+ * What is wrong at a servo's supply pins, or null: { pin, why, at }. Its motor needs the supply itself, so neither a
+ * GPIO pin nor a supply behind a resistor will do.
+ */
+function servoSupply(nets, part, { minVolts, maxVolts }, diagram, catalog) {
+  const [vcc, gnd] = ["VCC", "GND"].map((pin) => {
+    const { strong, weak } = netDrivers(nets, node(part.id, pin), diagram, catalog);
+    return { volts: voltsAt(nets, node(part.id, pin), diagram, catalog), drivers: strong.gpios, behind: weak.power + weak.ground + weak.gpios.length > 0 };
+  });
+  const named = (volts) => (volts === 0 ? "GND" : volts === 5 ? "5V" : `${volts} V`);
+  const without = (pin, { drivers, behind }) => (drivers.length ? { pin, why: "driver", at: drivers[0].replace(":", " ") } : { pin, why: behind ? "resistor" : "open", at: null });
+  if (vcc.volts.length === 1 && gnd.volts.length === 1 && vcc.volts[0] === 0 && gnd.volts[0] > 0) {
+    return { pin: "VCC", why: "swapped", at: null };
+  }
+  for (const [pin, { volts }] of [["VCC", vcc], ["GND", gnd]]) {
+    if (volts.length > 1) {
+      return { pin, why: "short", at: null };
+    }
+  }
+  if (!vcc.volts.length) {
+    return without("VCC", vcc);
+  }
+  if (vcc.volts[0] < minVolts || vcc.volts[0] > maxVolts) {
+    return { pin: "VCC", why: "supply", at: named(vcc.volts[0]) };
+  }
+  return !gnd.volts.length ? without("GND", gnd) : gnd.volts[0] > 0 ? { pin: "GND", why: "supply", at: named(gnd.volts[0]) } : null;
+}
+
+/** The period of the timer that sends pulses on a pin, in ns, or null: the program switches the pin itself, or the timer holds it HIGH or LOW. */
+const timerPeriod = (pin) => (pin?.pwm && pin.pwm.duty > 0 && pin.pwm.duty < 1 ? pin.pwm.periodNs : null);
+
+/**
+ * The circuit's servos, worked out once per circuit so that they can be read on every pin change (D-056): the level on the
+ * PWM wire, `timerNs`, how often a timer sends a pulse on it (or null), and `problem`, what keeps the servo from turning at
+ * a wire (servo.js puts it into words) or null.
+ *
+ * @returns {{ servos: string[], gpios: Record<string, string[]>, read(pinStates): Record<string, { level: 1|0|null, timerNs: number|null, problem: { pin: string, why: string, at: string|null }|null }> }}
+ *   `gpios` are the GPIO pins that reach each servo's PWM wire.
+ */
+export function compileServos(diagram, catalog, inputs = { pressed: new Set() }, nets = null) {
+  const parts = diagram.parts.filter((part) => catalog[part.type].kind === "servo");
+  if (!parts.length) {
+    return { servos: [], gpios: {}, read: () => ({}) };
+  }
+  nets ??= buildNets(diagram, catalog, inputs);
+  const drives = compileDrives(diagram, catalog, inputs, nets); // the signal may come from an H-bridge's output
+  const servos = parts.map((part) => {
+    const signal = netDrivers(nets, node(part.id, "PWM"), diagram, catalog);
+    const drivers = [...new Set([...signal.strong.gpios, ...signal.weak.gpios])];
+    const [supply] = voltsAt(nets, node(part.id, "PWM"), diagram, catalog);
+    const problem = servoSupply(nets, part, catalog[part.type].supply, diagram, catalog)
+      ?? (!drivers.length && supply !== undefined ? { pin: "PWM", why: "supply", at: supply === 0 ? "GND" : supply === 5 ? "5V" : `${supply}V` } : null)
+      ?? (!drivers.length && !signal.weak.power && !signal.weak.ground ? { pin: "PWM", why: "open", at: null } : null);
+    return { id: part.id, signal, drivers, problem };
+  });
+  return {
+    servos: servos.map(({ id }) => id),
+    gpios: Object.fromEntries(servos.map(({ id, drivers }) => [id, drivers.filter((name) => !name.includes(":")).sort()])),
+    read(states) {
+      const pinStates = drives.pins.length ? { ...states, ...drives.read(states).outputs } : states;
+      return Object.fromEntries(servos.map(({ id, signal, drivers, problem }) => {
+        const level = driversLevel(signal, pinStates);
+        const undriven = () => {
+          if (drivers.some((name) => pinStates[name]?.drive === "output")) {
+            return { pin: "PWM", why: "short", at: null };
+          }
+          return { pin: "PWM", why: drivers[0]?.includes(":") ? "off" : "input", at: drivers[0]?.replace(":", " ") ?? null };
+        };
+        return [id, { level, timerNs: drivers.length === 1 ? timerPeriod(pinStates[drivers[0]]) : null, problem: problem ?? (level === null ? undriven() : null) }];
+      }));
+    },
+  };
+}
+
+/**
+ * The lights of the parts marked `multiplexed` (a four-digit display, an LED matrix), or of
+ * those that `followed` picks, worked out once per circuit so that they can be read on every
+ * pin change: { parts: [{ id, names }], pins, lit(pinStates) } where lit() gives, for each part,
+ * bit masks of its lights lit by evaluateCircuit()'s rule, 32 lights a mask (isLit() reads
+ * light i: names[i]), or with { bare: true } only of those lit without a series resistor;
+ * pins[id][i] are the GPIO pins that light i of a part hangs on.
+ */
+export function compileLights(diagram, catalog, inputs = { pressed: new Set() }, followed = (definition) => definition.multiplexed) {
+  if (!diagram.parts.some((part) => followed(catalog[part.type]))) {
+    return { parts: [], pins: {}, lit: () => ({}) };
   }
   const nets = buildNets(diagram, catalog, inputs);
   const drives = compileDrives(diagram, catalog, inputs, nets); // a light may sit on an H-bridge's output
@@ -494,15 +657,18 @@ export function compileLights(diagram, catalog, inputs = { pressed: new Set() })
     }
     return netIds.get(root);
   };
-  const parts = diagram.parts.filter((part) => catalog[part.type].multiplexed).map((part) => {
-    const lights = catalog[part.type].lights(part);
+  const parts = diagram.parts.filter((part) => followed(catalog[part.type])).map((part) => {
+    const lights = catalog[part.type].lights?.(part) ?? [{ name: "LED", anode: "A", cathode: "C" }]; // a single LED
     return { id: part.id, names: lights.map((light) => light.name), anodes: lights.map((light) => netOf(node(part.id, light.anode))), cathodes: lights.map((light) => netOf(node(part.id, light.cathode))) };
   });
+  // The GPIO pins on a light's two nets. On an H-bridge's output, those of the bridge's own pins.
+  const pinsOn = (net) => [drivers[net].strong, drivers[net].weak].flatMap(({ gpios }) => gpios.flatMap((pin) => (pin.includes(":") ? drives.gpios : [pin])));
   return {
     parts: parts.map(({ id, names }) => ({ id, names })),
-    lit(states) {
+    pins: Object.fromEntries(parts.map(({ id, names, anodes, cathodes }) => [id, names.map((_, i) => [...new Set([...pinsOn(anodes[i]), ...pinsOn(cathodes[i])])])])),
+    lit(states, { bare = false } = {}) {
       const pinStates = drives.pins.length ? { ...states, ...drives.read(states).outputs } : states;
-      const levels = drivers.map((net) => driversLevel(net, pinStates));
+      const levels = drivers.map(({ strong, weak }) => driversLevel(bare ? { strong, weak: { power: 0, ground: 0, gpios: [] } } : { strong, weak }, pinStates));
       const masks = {};
       for (const { id, anodes, cathodes } of parts) {
         const words = new Array(Math.ceil(anodes.length / 32)).fill(0);
@@ -518,6 +684,56 @@ export function compileLights(diagram, catalog, inputs = { pressed: new Set() })
   };
 }
 
+/** The level that the simulator gives the GPIOs of a net (1 or 0), null for a conflict, undefined when it gives none. */
+function resolvedLevel(gpios, pinStates) {
+  let level;
+  for (const gpio of gpios) {
+    const state = pinStates[gpio];
+    if (state?.state === "conflict") {
+      return null;
+    }
+    if (state?.level === 1 || state?.level === 0) {
+      if (level !== undefined && level !== state.level) {
+        return null;
+      }
+      level = state.level;
+    }
+  }
+  return level;
+}
+
+/**
+ * The wired channels of the logic analyzers, worked out once per circuit so that they can be read on every
+ * pin change (D-060): { list: [{ id: "la1:D0", part, name, pins }], levels(pinStates) }, `pins` the GPIOs on the
+ * channel's net, and levels() in the order of the list: 1, 0, or null for none. A GPIO's own level comes first, since
+ * it changes at the simulator's time; then what else drives the net: a supply, an H-bridge, or a pin behind a resistor.
+ */
+export function compileChannels(diagram, catalog, inputs = { pressed: new Set() }) {
+  const analyzers = diagram.parts.filter((part) => catalog[part.type].kind === "logic-analyzer");
+  if (!analyzers.length) {
+    return { list: [], levels: () => [] };
+  }
+  const nets = buildNets(diagram, catalog, inputs);
+  const drives = compileDrives(diagram, catalog, inputs, nets);
+  const wired = new Set([...diagram.connections, ...pluggedPins(diagram, catalog)].flatMap(([from, to]) => [from, to]));
+  const list = analyzers.flatMap((part) => catalog[part.type].pins.filter(({ name }) => name !== "GND" && wired.has(node(part.id, name))).map(({ name }) => {
+    const id = node(part.id, name);
+    const drivers = netDrivers(nets, id, diagram, catalog);
+    const pins = drivers.strong.gpios.length ? drivers.strong.gpios : drivers.weak.gpios;
+    return { id, part: part.id, name, pins: pins.map((pin) => pin.replace(":", " ")), drivers };
+  }));
+  return {
+    list: list.map(({ id, part, name, pins }) => ({ id, part, name, pins })),
+    levels(states) {
+      const pinStates = drives.pins.length ? { ...states, ...drives.read(states).outputs } : states;
+      return list.map(({ drivers }) => {
+        const own = resolvedLevel(drivers.strong.gpios, pinStates);
+        return own !== undefined ? own : driversLevel(drivers, pinStates) ?? resolvedLevel(drivers.weak.gpios, pinStates) ?? null;
+      });
+    },
+  };
+}
+
 /**
  * Evaluates the circuit for the current simulator pin states.
  *
@@ -526,6 +742,7 @@ export function compileLights(diagram, catalog, inputs = { pressed: new Set() })
  *   lights: Record<string, Record<string, { on: boolean, reason: string, warning?: string }>>, // a 7-segment display's segments, an RGB LED's colors
  *   bridges: Record<string, { problem: string|null, volts: number|null, levels: Record<string, 1|0|null> }>,   // H-bridges (compileDrives)
  *   motors: Record<string, { drive: number|null, reason: string, short: boolean }>,   // DC motors (compileDrives)
+ *   buzzers: Record<string, { drive: 1|0|-1|null, signal: 1|0|null, fault: object|null }>,   // buzzers (compileBuzzers)
  *   boardInputs: Record<string, { level: boolean|null, strength: string }>,
  *   links: string[][],   // GPIOs joined through held keypad keys and ON DIP switches (linkedGpioGroups)
  *   errors: string[],
@@ -536,8 +753,9 @@ export function evaluateCircuit(diagram, catalog, pinStates, inputs = { pressed:
   const links = linkedGpioGroups(diagram, catalog, nets);
   const linked = new Set(links.flat());
   const drives = compileDrives(diagram, catalog, inputs, nets).read(pinStates);
+  const buzzers = compileBuzzers(diagram, catalog, inputs, nets).read(pinStates);
   pinStates = { ...pinStates, ...drives.outputs };
-  const result = { leds: {}, lights: {}, bridges: drives.bridges, motors: drives.motors, boardInputs: {}, links, errors: [] };
+  const result = { leds: {}, lights: {}, bridges: drives.bridges, motors: drives.motors, buzzers, boardInputs: {}, links, errors: [] };
   for (const [id, motor] of Object.entries(drives.motors)) {
     if (motor.short) {
       result.errors.push(`${id}: ${motor.reason}.`);
@@ -572,7 +790,10 @@ export function evaluateCircuit(diagram, catalog, pinStates, inputs = { pressed:
       const member = node(part.id, pin.name);
       // Only external connections count: ignore the pin's own output. The GPIO model
       // resolves the outputs of linked GPIOs itself (links), so they don't count here.
-      const level = netLevel(nets, member, diagram, catalog, pinStates, member, linked.has(role.gpio));
+      let level = netLevel(nets, member, diagram, catalog, pinStates, member, linked.has(role.gpio));
+      if (level.contention) {
+        level = pulledLevel(nets, member, diagram, catalog, pinStates, member, linked.has(role.gpio));
+      }
       if (level.short) {
         result.errors.push(`Short circuit on the net of ${pin.name} (${role.gpio}): HIGH and LOW are tied together.`);
       }

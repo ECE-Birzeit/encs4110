@@ -7,7 +7,8 @@
  * applied to every ADC-capable board GPIO (AIN0-AIN11) directly wired to it;
  * the ADC model in Renode then converts it when the firmware samples. The
  * voltage on an LCD1602's V0, from a wiper, a supply or GND, sets its
- * contrast (lcd.js).
+ * contrast (lcd.js). A joystick is two such potentiometers that share their
+ * ends: its axes are evaluated as the wipers "joy1 VRx" and "joy1 VRy".
  *
  * A TMP36 is a source of its own: Vout = 0.5 V + 10 mV/°C while +Vs (2.7-5.5 V)
  * and GND are wired. A photoresistor (LDR) is a resistance set by its light,
@@ -24,7 +25,7 @@
 import { ANALOG_INPUTS } from "../board-state.js";
 import { splitEndpoint } from "./diagram.js";
 import { SUPPLY_VOLTS, buildNets } from "./netlist.js";
-import { LUX_LIMITS, TMP36_LIMITS, formatLux, formatOhms, parseOhms } from "./parts.js";
+import { JOYSTICK_AXES, LUX_LIMITS, TMP36_LIMITS, formatLux, formatOhms, parseOhms, stickPosition } from "./parts.js";
 
 export { SUPPLY_VOLTS };
 export const ADC_FULL_SCALE_VOLTS = 3.3;
@@ -56,6 +57,21 @@ export function potPosition(part) {
   return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 50;
 }
 
+/** A part's wipers: { name, pin, position }. A potentiometer's is named by its part ("pot1"), a joystick's with the pin too ("joy1 VRx"). */
+function wipersOf(part, catalog) {
+  const kind = catalog[part.type]?.kind;
+  if (kind === "potentiometer") {
+    return [{ name: part.id, pin: "SIG", position: potPosition(part) }];
+  }
+  return kind === "joystick" ? Object.entries(JOYSTICK_AXES).map(([pin, axis]) => ({ name: `${part.id} ${pin}`, pin, position: stickPosition(part)[axis] })) : [];
+}
+
+/** The part and the pin of a wiper's name: "pot1" is pot1's SIG, "joy1 VRx" is joy1's VRx. */
+function wiperAt(name) {
+  const [partId, pin = "SIG"] = name.split(" ");
+  return { partId, pin };
+}
+
 function netInfo(nets, diagram, catalog, member) {
   const root = nets.strong.find(member);
   const info = { volts: [], gpios: [], pots: [], lcds: [] };
@@ -75,6 +91,8 @@ function netInfo(nets, diagram, catalog, member) {
       info.gpios.push(role.gpio);
     } else if (definition.kind === "potentiometer" && pin === "SIG") {
       info.pots.push(partId);
+    } else if (definition.kind === "joystick" && JOYSTICK_AXES[pin]) {
+      info.pots.push(`${partId} ${pin}`);
     } else if (definition.kind === "lcd1602" && pin === "V0") {
       info.lcds.push(partId);
     }
@@ -94,11 +112,12 @@ function endVoltage(info) {
 }
 
 /**
- * `positions` ({ partId: percent }) stands in for the stored knob positions
- * while a knob is being turned, and `values` ({ partId: lux or °C }) for a
+ * `positions` ({ wiper: percent }, by the names in `pots`) stands in for the stored
+ * positions while a knob is turned or a joystick tilted, and `values` ({ partId: lux or °C }) for a
  * photoresistor's light or a TMP36's temperature while its slider is dragged.
  * @returns {{
- *   pots: Record<string, { volts: number|null, position: number, reason: string, pins: string[], lcds: string[] }>,
+ *   pots: Record<string, { volts: number|null, position: number, reason: string, pins: string[], lcds: string[] }>,   // "pot1", "joy1 VRx", "joy1 VRy"
+ *   supplies: Record<string, { volts: number|null, ground: number|null }>,   // a joystick's VCC and GND, an encoder's + and GND
  *   sensors: Record<string, { kind: "ldr"|"tmp36", value: number, volts: number|null, ohms?: number, reason: string, pins: string[], source: string }>,
  *   inputs: Record<string, number>,   // AIN-capable GPIO -> volts
  *   v0: Record<string, { volts: number|null, open: boolean, pot: string|null }>,   // each LCD's contrast pin
@@ -107,22 +126,35 @@ function endVoltage(info) {
  */
 export function evaluateAnalog(diagram, catalog, { positions = {}, values = {} } = {}) {
   const nets = buildNets(diagram, catalog);
-  const result = { pots: {}, sensors: {}, inputs: {}, v0: {}, errors: [], notes: [] };
+  const result = { pots: {}, supplies: {}, sensors: {}, inputs: {}, v0: {}, errors: [], notes: [] };
   const sources = new Map(); // gpio -> pot ids
 
   for (const part of diagram.parts) {
-    if (catalog[part.type]?.kind !== "potentiometer") {
+    if (catalog[part.type]?.kind === "encoder") {
+      const [supply, ground] = ["+", "GND"].map((pin) => endVoltage(netInfo(nets, diagram, catalog, `${part.id}:${pin}`)).volts);
+      result.supplies[part.id] = { volts: supply, ground };
+    }
+    const wipers = wipersOf(part, catalog);
+    if (!wipers.length) {
       continue;
     }
-    const position = positions[part.id] ?? potPosition(part);
     const high = endVoltage(netInfo(nets, diagram, catalog, `${part.id}:VCC`));
     const low = endVoltage(netInfo(nets, diagram, catalog, `${part.id}:GND`));
-    const wiper = netInfo(nets, diagram, catalog, `${part.id}:SIG`);
     for (const [end, info] of [["VCC", high], ["GND", low]]) {
       if (info.error) {
         result.errors.push(`${part.id} ${end} is ${info.error}.`);
       }
     }
+    if (catalog[part.type].kind === "joystick") {
+      result.supplies[part.id] = { volts: high.volts, ground: low.volts };
+    }
+    for (const wiper of wipers) {
+      evaluateWiper(wiper, high, low);
+    }
+  }
+  function evaluateWiper({ name, pin, position: stored }, high, low) {
+    const position = positions[name] ?? stored;
+    const wiper = netInfo(nets, diagram, catalog, `${wiperAt(name).partId}:${pin}`);
     const pins = wiper.gpios.filter((gpio) => ANALOG_INPUTS[gpio] !== undefined);
     let volts = null;
     let reason;
@@ -133,25 +165,25 @@ export function evaluateAnalog(diagram, catalog, { positions = {}, values = {} }
       reason = `${volts.toFixed(3)} V at ${position}%`;
       // Only a wiper that reaches the MCU's ADC: on an LCD's V0 (a 5 V contrast divider) this is fine.
       if (volts > ADC_FULL_SCALE_VOLTS && pins.length) {
-        result.notes.push(`${part.id} wiper is at ${volts.toFixed(2)} V, above the 3.3 V ADC range; on hardware this can damage the MCU.`);
+        result.notes.push(`${name} wiper is at ${volts.toFixed(2)} V, above the 3.3 V ADC range; on hardware this can damage the MCU.`);
       }
     }
     for (const gpio of wiper.gpios.filter((g) => ANALOG_INPUTS[g] === undefined)) {
-      result.notes.push(`${part.id} wiper is wired to ${gpio}, which has no ADC input (AIN pins: PE0-PE5, PD0-PD3, PB4-PB5).`);
+      result.notes.push(`${name} wiper is wired to ${gpio}, which has no ADC input (AIN pins: PE0-PE5, PD0-PD3, PB4-PB5).`);
     }
     if (wiper.volts.length) {
-      result.errors.push(`${part.id} wiper is wired directly to a supply or GND.`);
+      result.errors.push(`${name} wiper is wired directly to a supply or GND.`);
     }
     if (wiper.pots.length) {
-      result.errors.push(`${part.id} wiper is wired to another potentiometer's wiper.`);
+      result.errors.push(`${name} wiper is wired to another potentiometer's wiper.`);
     }
     for (const gpio of pins) {
-      sources.set(gpio, [...(sources.get(gpio) ?? []), part.id]);
+      sources.set(gpio, [...(sources.get(gpio) ?? []), name]);
       if (volts !== null) {
         result.inputs[gpio] = volts;
       }
     }
-    result.pots[part.id] = { volts, position, reason, pins, lcds: wiper.lcds };
+    result.pots[name] = { volts, position, reason, pins, lcds: wiper.lcds };
   }
   for (const part of diagram.parts) {
     if (catalog[part.type]?.kind === "lcd1602") {
@@ -191,7 +223,7 @@ function contrastPin(nets, diagram, catalog, id, pots) {
     }
     if (wipers.length) {
       const [pot] = wipers;
-      const ends = ["VCC", "GND"].map((end) => endVoltage(netInfo(nets, diagram, catalog, `${pot}:${end}`)).volts);
+      const ends = ["VCC", "GND"].map((end) => endVoltage(netInfo(nets, diagram, catalog, `${wiperAt(pot).partId}:${end}`)).volts);
       const end = pots[pot].volts ?? ends[0] ?? ends[1];
       return end === null ? { volts: null, open: true, pot } : known(end, pot);
     }
@@ -280,9 +312,10 @@ function solveLdrNetworks(diagram, catalog, nets, values, result, sources) {
       known.set(root, distinct[0]);
     }
   }
-  for (const [id, pot] of Object.entries(result.pots)) {
+  for (const [name, pot] of Object.entries(result.pots)) {
     if (pot.volts !== null) {
-      known.set(net(`${id}:SIG`), pot.volts);
+      const { partId, pin } = wiperAt(name);
+      known.set(net(`${partId}:${pin}`), pot.volts);
     }
   }
   for (const [id, sensor] of Object.entries(result.sensors)) {

@@ -14,6 +14,10 @@
  * every access to a register address goes to the peripheral models.
  * Scalar locals whose address is never taken live in JavaScript variables.
  *
+ * An access through a pointer also passes the place in the source it is
+ * written at (an index into `positions`), so that the machine can say which
+ * line used a register it does not model. It costs no simulated time.
+ *
  * Timing: `$c` counts instructions, estimated per C construct from what
  * arm-none-eabi-gcc -O0 emits for a Cortex-M4 (a load or store per variable
  * access, one instruction per operator, compare and branch per condition,
@@ -51,6 +55,26 @@ class Generator {
     this.rodataNext = RODATA_BASE;
     this.ramNext = RAM_BASE;
     this.functionAddresses = new Map();
+    this.positions = [null]; // { file, line } of each place that can reach a register; 0 is "none"
+    this.positionNumbers = new Map();
+  }
+
+  /** The number of a place in the source, for the machine's messages. */
+  position(file, line) {
+    const key = `${file}:${line}`;
+    if (!this.positionNumbers.has(key)) {
+      this.positionNumbers.set(key, this.positions.push({ file, line }) - 1);
+    }
+    return this.positionNumbers.get(key);
+  }
+
+  /** The place of a dereference that may be a register's; 0 for the program's own variables and strings. */
+  placeOf(lv) {
+    let p = lv.op === "deref" ? lv.ptr : null;
+    while (p && ["ptradd", "offset", "cast"].includes(p.op)) {
+      p = p.op === "ptradd" ? p.p : p.op === "offset" ? p.base : p.arg;
+    }
+    return p && p.op !== "addr" && p.op !== "str" && lv.token?.line ? this.position(lv.token.file, lv.token.line) : 0;
   }
 
   error(token, message) {
@@ -145,6 +169,7 @@ class Generator {
     return {
       code: out.join("\n"),
       rodata: this.rodata,
+      positions: this.positions,
       entry: main.asm ? asm.globalAddress("main") : this.functionAddresses.get(main),
       dataEnd: this.dataEnd,
       stackLimit: this.stackLimit,
@@ -171,6 +196,7 @@ class Generator {
       }
       return sym.kind === "var" && Number.isInteger(sym.address) ? { kind: "var", name, address: sym.address } : null;
     };
+    asm.context.position = (file, line) => this.position(file, line);
     asm.context.ramNext = this.ramNext;
     asm.context.rodataNext = this.rodataNext;
     const laid = asm.layout();
@@ -489,7 +515,7 @@ class Generator {
     if (lv.op === "var" && !lv.sym.memory && !isGlobal(lv.sym)) {
       return `${vname(lv.sym)} = ${value}`;
     }
-    return store(lv.type, this.address(lv), value);
+    return store(lv.type, this.address(lv), value, this.placeOf(lv));
   }
 
   // --- Expressions ------------------------------------------------------------
@@ -510,7 +536,7 @@ class Generator {
       if (e.type.k === "struct" || e.type.k === "union" || e.type.k === "array") {
         return this.expr(e.ptr);
       }
-      return load(e.type, this.expr(e.ptr));
+      return load(e.type, this.expr(e.ptr), this.placeOf(e));
     case "addr":
       return this.address(e.lv);
     case "offset":
@@ -661,7 +687,8 @@ class Generator {
     const { lv, value } = e;
     const local = lv.op === "var" && !lv.sym.memory && !isGlobal(lv.sym);
     const where = local ? { setup: "", js: null } : this.stableAddress(lv);
-    const current = local ? vname(lv.sym) : load(lv.type, where.js);
+    const place = this.placeOf(lv);
+    const current = local ? vname(lv.sym) : load(lv.type, where.js, place);
     let result;
     if (e.o === "ptr+") {
       const index = e.size === 1 ? this.expr(value) : `Math.imul(${this.expr(value)}, ${e.size})`;
@@ -673,7 +700,7 @@ class Generator {
     if (local) {
       return `(${vname(lv.sym)} = ${result})`;
     }
-    return `(${where.setup}${store(lv.type, where.js, result)})`;
+    return `(${where.setup}${store(lv.type, where.js, result, place)})`;
   }
 
   incDec(e, discard) {
@@ -681,7 +708,8 @@ class Generator {
     const type = lv.type;
     const local = lv.op === "var" && !lv.sym.memory && !isGlobal(lv.sym);
     const where = local ? { setup: "", js: null } : this.stableAddress(lv);
-    const current = local ? vname(lv.sym) : load(type, where.js);
+    const place = this.placeOf(lv);
+    const current = local ? vname(lv.sym) : load(type, where.js, place);
     const step = (js) => {
       if (isPointer(type)) {
         return `((${js} + ${delta * e.size}) >>> 0)`;
@@ -694,7 +722,7 @@ class Generator {
       }
       return convert(`(${js} + ${delta})`, UNNORMALIZED, type);
     };
-    const set = (js) => (local ? `${vname(lv.sym)} = ${js}` : store(type, where.js, js));
+    const set = (js) => (local ? `${vname(lv.sym)} = ${js}` : store(type, where.js, js, place));
     if (!e.post || discard) {
       return `(${where.setup}${set(step(current))})`;
     }
@@ -893,7 +921,8 @@ function jsComparison(o) {
   return o === "==" ? "===" : o === "!=" ? "!==" : o;
 }
 
-function load(type, address) {
+function load(type, at, place = 0) {
+  const address = place ? `${at}, ${place}` : at;
   if (isFloat(type)) {
     return type.size === 4 ? `$rf32(${address})` : `$rf64(${address})`;
   }
@@ -908,7 +937,8 @@ function load(type, address) {
   }
 }
 
-function store(type, address, value) {
+function store(type, address, js, place = 0) {
+  const value = place ? `${js}, ${place}` : js;
   if (isFloat(type)) {
     return type.size === 4 ? `$wf32(${address}, ${value})` : `$wf64(${address}, ${value})`;
   }

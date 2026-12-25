@@ -192,12 +192,12 @@ int main(void)
     ["board1:J2.10", "drv1:2A", "green", ["h57.6", "v67.2"]],
     ["drv1:1Y", "motor1:POS", "orange", ["h-9.6"]],
     ["drv1:2Y", "motor1:NEG", "white", ["h-19.2", "v-124.8", "h48"]],
-    ["board1:J3.1", "drv1:VCC2", "red", ["h48", "v172.8"]],
+    ["board1:J3.1", "drv1:VCC2", "red", ["v-4.8", "h-48", "v177.6"]],
     ["drv1:VCC2", "drv1:VCC1", "red", ["v28.8", "h153.6", "v-163.2"]],
-    ["board1:J3.2", "drv1:GND5", "black", ["h38.4", "v153.6", "h201.6", "v-48"]],
+    ["board1:J3.2", "drv1:GND5", "black", ["v4.8", "h-28.8", "v129.6", "h288", "v-28.8"]],
     ["board1:J1.1", "pot1:VCC", "red", ["h-86.4", "v0"]],
-    ["board1:J3.9", "pot1:SIG", "green", ["h9.6", "v19.2", "h0"]],
-    ["board1:J3.2", "pot1:GND", "black", ["h38.4", "v134.4", "h0"]]
+    ["board1:J3.9", "pot1:SIG", "green", ["v-4.8", "h-124.8"]],
+    ["board1:J3.2", "pot1:GND", "black", ["v-4.8", "h-38.4", "v43.2", "h-105.6"]]
   ]
 }
 `,

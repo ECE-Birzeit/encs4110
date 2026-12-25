@@ -30,6 +30,7 @@ import {
   routingFor,
   simplify,
   snap,
+  underParts,
   unionBounds,
   viewBoxShowing,
   zoomViewBox,
@@ -52,6 +53,17 @@ const grown = (bounds, margin) => ({ x: bounds.x - margin, y: bounds.y - margin,
 const WIRE_DRAG_PX = 4;
 /** Screen pixels a press on a knob moves before it turns the knob; less is a click, which selects the part. */
 const KNOB_DRAG_PX = 3;
+
+/** A joystick: how far (world units) the pointer drags its stick from the centre to an end. */
+const STICK_REACH = 28;
+/**
+ * The button (SW) under a joystick's stick or an encoder's knob: held still this long it is pressed until it is let go; a
+ * shorter click presses it too. No press is shorter than TAP_MS.
+ */
+const HOLD_MS = 500;
+const TAP_MS = 200;
+/** This near an encoder's axis (px) the pointer's direction says nothing. */
+const DIAL_DEAD_PX = 5;
 const WIRE_HEX = {
   green: "#2e9d4e", blue: "#2f6fd6", red: "#d93a3a", black: "#2a2a2a", orange: "#ea8a1d",
   yellow: "#e2c21f", purple: "#8a4fc9", gray: "#8a929c", white: "#e9edf1",
@@ -88,6 +100,12 @@ function drawnFrom(part, state) {
     value instanceof Set ? { set: [...value] } : value instanceof Map ? { map: [...value] } : value);
 }
 
+/** The pointer's direction from a knob's axis in degrees, clockwise from 12 o'clock; null too near the axis to tell. */
+function dialAngle(event, center) {
+  const [dx, dy] = [event.clientX - center.x, event.clientY - center.y];
+  return Math.hypot(dx, dy) < DIAL_DEAD_PX ? null : (Math.atan2(dx, -dy) * 180) / Math.PI;
+}
+
 export class Workspace extends EventTarget {
   #svg;
   #layers;
@@ -110,9 +128,13 @@ export class Workspace extends EventTarget {
   #routeObstacles = null; // { pads, bodies, wires } that automatic routes keep clear of; rebuilt after the wires change
   #lastRoute = null; // { key, obstacles, route }: the preview route, reused while the wire end stays put
   #tooltip;
+  #knobShown = null; // what #showKnobTooltip wrote last, and where the view was
   #showGrid = true;
   #snapToGrid = true;
   #pressedParts = new Set();
+  #tap = null; // { part, timer } while the button of a joystick or an encoder that was let go is still down
+  #keyed = null; // the part used or selected last on the drawing: during a run its own `keys` work it
+  #heldKeys = new Map(); // key → { part, target } it presses, until it is let go
   #marks = null; // { pins, wires, guide } highlighted by showMarks(), or null
   #initialFitDone = false;
   #hotPin = null; // the pin anchor a press or a wire's end at the pointer would take (#pinAt), marked .is-hot
@@ -123,7 +145,9 @@ export class Workspace extends EventTarget {
    * @param svg        root <svg> element
    * @param tooltip    HTML element used for pin tooltips
    * @param options    { catalog, history, getPartState(part), getPinInfo(part, pin),
-   *                     isInteractive(part) -> bool, isLive() -> bool (a simulation runs), onPress(part, pressed, target) }
+   *                     isInteractive(part) -> bool, isLive() -> bool (a simulation runs), onPress(part, pressed, target),
+   *                     onKnob(part, position, released), onStick(part, { x, y } | null once it is let go), onTurn(part, steps clockwise),
+   *                     getKnobInfo(part) }
    */
   constructor(svg, tooltip, options) {
     super();
@@ -158,6 +182,9 @@ export class Workspace extends EventTarget {
     svg.addEventListener("pointercancel", (event) => this.#onPointerUp(event));
     svg.addEventListener("wheel", (event) => this.#onWheel(event), { passive: false });
     svg.addEventListener("keydown", (event) => this.#onKeyDown(event));
+    // Wherever the focus is by then: a key whose end is missed would hold the part for ever.
+    window.addEventListener("keyup", (event) => this.#releaseKeys(event.key));
+    window.addEventListener("blur", () => this.#releaseKeys());
     svg.addEventListener("pointerleave", () => {
       this.#pointer = null;
       this.#markHotPin(null);
@@ -242,6 +269,7 @@ export class Workspace extends EventTarget {
 
   select(selection) {
     this.#selection = sanitizeSelection(selection, this.diagram);
+    this.#keyed = this.#selection?.kind === "part" ? this.#selection.id : null;
     this.#renderSelection();
     this.#emit("select", { selection });
   }
@@ -451,6 +479,13 @@ export class Workspace extends EventTarget {
     return pin ? partToWorld(pin, part, definition.size) : null;
   }
 
+  /** What the pin `endpoint` ("part:pin") is called in its tooltip: "J1 pin 7 · PB4", "lcd1 · SDA (I²C data)". */
+  pinTitle(endpoint) {
+    const { partId, pin } = splitEndpoint(endpoint);
+    const part = findPart(this.diagram, partId);
+    return (part && this.#options.getPinInfo?.(part, pin)?.title) || endpoint;
+  }
+
   /**
    * Highlights pins and wires for an explanation, until the next call; null
    * removes them. `pins`: { at: endpoint, label, tone }, `wires`: connection
@@ -621,8 +656,7 @@ export class Workspace extends EventTarget {
     this.#hotPin = null; // its anchor is gone; the next pointer move marks the new one
     this.#svg.classList.remove("has-hot-pin");
     const breadboard = (part) => this.#catalog[part.type].kind === "breadboard";
-    const covers = this.diagram.parts.filter((p) => !breadboard(p)).map((p) => partBounds(p, this.#catalog[p.type].size));
-    const covered = ({ x, y }) => covers.some((b) => x >= b.x - 0.01 && x <= b.x + b.width + 0.01 && y >= b.y - 0.01 && y <= b.y + b.height + 0.01);
+    const covered = underParts(this.diagram.parts, this.#catalog);
     for (const part of [...this.diagram.parts.filter(breadboard), ...this.diagram.parts.filter((p) => !breadboard(p))]) {
       const definition = this.#catalog[part.type];
       const state = this.#options.getPartState?.(part) ?? {};
@@ -747,6 +781,7 @@ export class Workspace extends EventTarget {
     if (ends?.every(Boolean)) {
       element("path", { class: "mark-guide", d: pathData(ends) }, layer);
     }
+    const spots = pins.map(({ at }) => this.pinPosition(at)).filter(Boolean);
     for (const { at, label, tone: pinTone } of pins) {
       const point = this.pinPosition(at);
       if (point) {
@@ -755,7 +790,13 @@ export class Workspace extends EventTarget {
           // Beside the pin, on the side where its part ends, so that neighbouring pins stay readable.
           const part = findPart(this.diagram, splitEndpoint(at).partId);
           const { x, width } = partBounds(part, this.#catalog[part.type].size);
-          const left = point.x < x + width / 2;
+          const outside = point.x < x + width / 2;
+          // Not over another marked pin of the same row (an LCD's): then on its other side, or not at all, since the part prints its pins' names.
+          const covers = (toLeft) => spots.some((spot) => Math.abs(spot.y - point.y) < GRID / 2 && (toLeft ? point.x - spot.x : spot.x - point.x) > 0 && Math.abs(spot.x - point.x) < GRID * (1.5 + 0.55 * label.length));
+          const left = covers(outside) ? !outside : outside;
+          if (covers(left)) {
+            continue;
+          }
           const place = { x: point.x + GRID * (left ? -0.9 : 0.9), y: point.y + GRID * 0.35, "text-anchor": left ? "end" : "start" };
           element("text", { class: "mark-label", "data-tone": pinTone, ...place }, layer).textContent = label;
         }
@@ -777,6 +818,11 @@ export class Workspace extends EventTarget {
     }
     for (const index of selectedWires(selection)) {
       this.#svg.querySelector(`.wire[data-wire="${index}"]`)?.classList.add("is-selected");
+    }
+    // One selected wire keeps both of its ends marked, to follow it once the pointer is elsewhere.
+    const connection = selection?.kind === "wire" ? this.diagram.connections[selection.index] : null;
+    for (const endpoint of connection?.slice(0, 2) ?? []) {
+      this.#anchorOf(endpoint)?.classList.add("is-selected");
     }
   }
 
@@ -981,11 +1027,41 @@ export class Workspace extends EventTarget {
       return;
     }
 
+    // A joystick's stick tilts while it is dragged and springs back when it is let go. A click presses its button (SW);
+    // held still first, it stays pressed while it tilts. A click beside the stick selects the part. As for a knob, the
+    // whole part tilts it during a run; before one, a drag moves the part. The arrows around it are buttons (data-input).
+    const stickNode = this.#options.isLive?.() && !interactiveNode ? partNode?.querySelector("[data-stick]") : null;
+    if (event.button === 0 && stickNode && this.#options.onStick && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      const part = findPart(this.diagram, partNode.dataset.part);
+      this.#startPress(event, { type: "stick", part, onButton: stickNode.contains(target), rest: this.#catalog[part.type].rest(part) });
+      return;
+    }
+
+    // An encoder's knob turns step by step while it is dragged around; a click or a hold presses its button, as on a
+    // joystick. The buttons beside the knob (data-input) turn it by one step each.
+    const dialNode = this.#options.isLive?.() ? target.closest?.("[data-dial]") : null;
+    if (event.button === 0 && partNode && dialNode && this.#options.onTurn && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      const box = dialNode.getBoundingClientRect();
+      const part = findPart(this.diagram, partNode.dataset.part);
+      const center = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      this.#startPress(event, {
+        type: "dial",
+        part,
+        onButton: true,
+        step: 360 / this.#catalog[part.type].detents, // degrees
+        center,
+        angle: dialAngle(event, center), // the pointer's direction from the axis
+        turned: 0, // degrees since the last step
+      });
+      return;
+    }
+
     if (event.button === 0 && partNode) {
       const part = findPart(this.diagram, partNode.dataset.part);
       // During simulation, interactive parts (pushbuttons, board switches) are pressed, not dragged.
       if (part && this.#options.isInteractive?.(part, interactiveNode)) {
         const targetName = interactiveNode?.dataset.input ?? null;
+        this.#keyed = part.id;
         this.#gesture = { type: "press", part, target: targetName, pointerId: event.pointerId };
         this.#svg.setPointerCapture(event.pointerId);
         this.#setPressed(part, targetName, true);
@@ -1135,6 +1211,34 @@ export class Workspace extends EventTarget {
         this.#options.onKnob(gesture.part, position, false);
       }
       this.#showKnobTooltip(event, gesture.part);
+    } else if (gesture.type === "stick") {
+      if (!this.#hasMoved(event, gesture)) {
+        return;
+      }
+      const [dx, dy] = [event.clientX - gesture.client.x, event.clientY - gesture.client.y];
+      // The pointer's way in the part's own directions: a rotated joystick tilts where it is dragged.
+      const turn = ((gesture.part.rotate ?? 0) * Math.PI) / 180;
+      const reach = STICK_REACH * (this.zoomLevel || 1);
+      const at = (rest, way) => Math.round(Math.min(100, Math.max(0, rest + (way / reach) * 50)));
+      this.#options.onStick(gesture.part, {
+        x: at(gesture.rest.x, dx * Math.cos(turn) + dy * Math.sin(turn)),
+        y: at(gesture.rest.y, dy * Math.cos(turn) - dx * Math.sin(turn)),
+      });
+      this.#showKnobTooltip(event, gesture.part);
+    } else if (gesture.type === "dial") {
+      const angle = dialAngle(event, gesture.center);
+      if (!this.#hasMoved(event, gesture) || angle === null) {
+        return;
+      }
+      gesture.angle ??= angle;
+      gesture.turned += ((angle - gesture.angle + 540) % 360) - 180; // the short way round
+      gesture.angle = angle;
+      const steps = Math.trunc(gesture.turned / gesture.step);
+      if (steps !== 0) {
+        gesture.turned -= steps * gesture.step;
+        this.#options.onTurn(gesture.part, steps);
+      }
+      this.#showKnobTooltip(event, gesture.part);
     } else if (gesture.type === "drag-part") {
       let left = gesture.origin.left + world.x - gesture.start.x;
       let top = gesture.origin.top + world.y - gesture.start.y;
@@ -1219,6 +1323,11 @@ export class Workspace extends EventTarget {
       } else {
         this.#options.onKnob(gesture.part, gesture.position, true);
       }
+    } else if (gesture.type === "stick" || gesture.type === "dial") {
+      if (gesture.type === "stick" && gesture.moved) {
+        this.#options.onStick(gesture.part, null);
+      }
+      this.#endPress(event, gesture);
     } else if (gesture.type === "drag-part" && gesture.moved) {
       const to = { left: gesture.part.left, top: gesture.part.top };
       Object.assign(gesture.part, gesture.origin); // the command applies the move
@@ -1247,6 +1356,73 @@ export class Workspace extends EventTarget {
     }
   }
 
+  /** Starts a gesture on a part that moves under the pointer and has a button: held still on it, it presses the button. */
+  #startPress(event, details) {
+    this.#endTap();
+    this.#keyed = details.part.id;
+    const gesture = {
+      ...details,
+      client: { x: event.clientX, y: event.clientY },
+      moved: false,
+      pressed: null, // since when, performance.now()
+      hold: null,
+      pointerId: event.pointerId,
+    };
+    if (gesture.onButton) {
+      // One frame later: on a busy computer the timer can come before a move that was made earlier, and a drag must not press.
+      gesture.hold = setTimeout(() => requestAnimationFrame(() => {
+        if (this.#gesture === gesture && !gesture.moved) {
+          gesture.pressed = performance.now();
+          this.#setPressed(gesture.part, null, true);
+          this.#showKnobTooltip(event, gesture.part);
+        }
+      }), HOLD_MS);
+    }
+    this.#gesture = gesture;
+    this.#svg.setPointerCapture(event.pointerId);
+    this.#svg.classList.add("is-turning");
+    event.preventDefault();
+  }
+
+  /** Whether the pointer has left the place it was pressed at: from then on the gesture is a drag. */
+  #hasMoved(event, gesture) {
+    if (!gesture.moved && Math.hypot(event.clientX - gesture.client.x, event.clientY - gesture.client.y) > KNOB_DRAG_PX) {
+      gesture.moved = true;
+      clearTimeout(gesture.hold);
+    }
+    return gesture.moved;
+  }
+
+  /** Lets go: ends the press of a hold, presses for a click on the button, selects the part for a click beside it. */
+  #endPress(event, gesture) {
+    clearTimeout(gesture.hold);
+    this.#svg.classList.remove("is-turning");
+    this.#hideTooltip();
+    const release = (ms) => {
+      this.#tap = { part: gesture.part, timer: setTimeout(() => this.#endTap(), ms) };
+    };
+    if (gesture.pressed !== null) {
+      release(Math.max(0, gesture.pressed + TAP_MS - performance.now()));
+    } else if (!gesture.moved && event.type === "pointerup") {
+      if (gesture.onButton) {
+        this.#setPressed(gesture.part, null, true);
+        release(TAP_MS);
+      } else {
+        this.select({ kind: "part", id: gesture.part.id });
+      }
+    }
+  }
+
+  /** Ends the press of a button that was let go, at the latest when the next one begins. */
+  #endTap() {
+    if (this.#tap) {
+      const { part, timer } = this.#tap;
+      this.#tap = null;
+      clearTimeout(timer);
+      this.#setPressed(part, null, false);
+    }
+  }
+
   #setPressed(part, target, pressed) {
     const key = target ? `${part.id}:${target}` : part.id;
     if (pressed) {
@@ -1269,8 +1445,37 @@ export class Workspace extends EventTarget {
     this.#onKeyDown(event);
   }
 
+  /**
+   * During a run the keys of a part that has some (a joystick, an encoder: the arrows and Space) press on it what they stand for,
+   * once it was used or selected on the drawing, and again as they repeat. True when this key is one of them.
+   */
+  #pressKey(event) {
+    const part = this.#options.isLive?.() ? findPart(this.diagram, this.#keyed) : null;
+    const target = part ? this.#catalog[part.type].keys?.(event.key, part) : undefined;
+    if (target === undefined || (event.key === " " && event.target.closest?.("button"))) { // Space on a toolbar button is that button's
+      return false;
+    }
+    this.#heldKeys.set(event.key, { part, target });
+    this.#setPressed(part, target, true);
+    return true;
+  }
+
+  /** Lets go what a key presses, or every key when none is named. */
+  #releaseKeys(key = null) {
+    for (const [held, { part, target }] of this.#heldKeys) {
+      if (key === null || key === held) {
+        this.#heldKeys.delete(held);
+        this.#setPressed(part, target, false);
+      }
+    }
+  }
+
   #onKeyDown(event) {
     const ctrl = event.ctrlKey || event.metaKey;
+    if (!ctrl && !event.altKey && this.#pressKey(event)) {
+      event.preventDefault();
+      return;
+    }
     const key = event.key.toLowerCase();
     if (ctrl && key === "z" && !event.shiftKey) {
       this.undo();
@@ -1569,9 +1774,14 @@ export class Workspace extends EventTarget {
     }
     wire.classList.add("is-hovered");
     for (const endpoint of [wire.dataset.from, wire.dataset.to]) {
-      const { partId, pin } = splitEndpoint(endpoint);
-      this.#svg.querySelector(`.pin-anchor[data-part="${CSS.escape(partId)}"][data-pin="${CSS.escape(pin)}"]`)?.classList.add("is-wire-end");
+      this.#anchorOf(endpoint)?.classList.add("is-wire-end");
     }
+  }
+
+  /** The anchor of the pin `endpoint` ("part:pin"), or null (a breadboard hole under a part has none). */
+  #anchorOf(endpoint) {
+    const { partId, pin } = splitEndpoint(endpoint);
+    return this.#svg.querySelector(`.pin-anchor[data-part="${CSS.escape(partId)}"][data-pin="${CSS.escape(pin)}"]`);
   }
 
   #setHotPin(pin) {
@@ -1711,15 +1921,10 @@ export class Workspace extends EventTarget {
       this.#hideTooltip();
       return;
     }
-    const name = (endpoint) => {
-      const { partId, pin } = splitEndpoint(endpoint);
-      const part = findPart(this.diagram, partId);
-      return (part && this.#options.getPinInfo?.(part, pin)?.title) || endpoint;
-    };
     this.#tooltip.innerHTML = [
       `<strong>Wire</strong>`,
-      `<span>${escapeHtml(name(wire.dataset.from))}</span>`,
-      `<span>${escapeHtml(name(wire.dataset.to))}</span>`,
+      `<span>${escapeHtml(this.pinTitle(wire.dataset.from))}</span>`,
+      `<span>${escapeHtml(this.pinTitle(wire.dataset.to))}</span>`,
       `<span class="muted">Drag it to reroute; Delete removes it</span>`,
     ].join("");
     this.#tooltip.hidden = false;
@@ -1734,7 +1939,13 @@ export class Workspace extends EventTarget {
     if (!info) {
       return;
     }
-    this.#tooltip.innerHTML = [`<strong>${escapeHtml(info.title)}</strong>`, ...info.lines.map((line) => `<span>${escapeHtml(line)}</span>`)].join("");
+    const text = [`<strong>${escapeHtml(info.title)}</strong>`, ...info.lines.map((line) => `<span>${escapeHtml(line)}</span>`)].join("");
+    const shown = [part.id, ...Object.values(this.#viewBox), text].join("\n");
+    if (this.#tooltip.dataset.knob === part.id && this.#knobShown === shown) {
+      return; // it says so already: writing it again would have the browser lay out the page for every move of the pointer
+    }
+    this.#knobShown = shown;
+    this.#tooltip.innerHTML = text;
     this.#tooltip.hidden = false;
     delete this.#tooltip.dataset.pin;
     delete this.#tooltip.dataset.wire;
@@ -1787,6 +1998,13 @@ export class Workspace extends EventTarget {
    */
   #refreshPointer() {
     if (!this.#pointer) {
+      return;
+    }
+    if (this.#gesture?.type === "dial") {
+      // Its tooltip stands beside the part, whatever the pointer is over; the contacts still move after the hand has stopped.
+      if (this.#tooltip.dataset.knob) {
+        this.#showKnobTooltip(this.#pointer, this.#gesture.part);
+      }
       return;
     }
     const { clientX, clientY } = this.#pointer;

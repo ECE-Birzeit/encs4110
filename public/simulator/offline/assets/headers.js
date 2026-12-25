@@ -598,6 +598,22 @@ typedef struct
     __IO uint32_t PC;                     /* 0xFC4 */
 } I2C0_Type;
 
+/** Quadrature encoder interface (SPMS376E chapter 21) */
+typedef struct
+{
+    __IO uint32_t CTL;                    /* 0x000 */
+    __I  uint32_t STAT;                   /* 0x004 */
+    __IO uint32_t POS;                    /* 0x008 */
+    __IO uint32_t MAXPOS;                 /* 0x00C */
+    __IO uint32_t LOAD;                   /* 0x010 */
+    __I  uint32_t TIME;                   /* 0x014 */
+    __I  uint32_t COUNT;                  /* 0x018 */
+    __I  uint32_t SPEED;                  /* 0x01C */
+    __IO uint32_t INTEN;                  /* 0x020 */
+    __I  uint32_t RIS;                    /* 0x024 */
+    __IO uint32_t ISC;                    /* 0x028 */
+} QEI0_Type;
+
 /** ADC (SPMS376E chapter 13) */
 typedef struct
 {
@@ -677,6 +693,7 @@ typedef GPIOA_Type GPIO_Type;
 typedef TIMER0_Type TIMER_Type;
 typedef UART0_Type UART_Type;
 typedef I2C0_Type I2C_Type;
+typedef QEI0_Type QEI_Type;
 typedef ADC0_Type ADC_Type;
 
 /* --- Base addresses (SPMS376E Table 2-4, memory map) ------------------------ */
@@ -717,6 +734,8 @@ typedef ADC0_Type ADC_Type;
 #define I2C1_BASE           (0x40021000UL)
 #define I2C2_BASE           (0x40022000UL)
 #define I2C3_BASE           (0x40023000UL)
+#define QEI0_BASE           (0x4002C000UL)
+#define QEI1_BASE           (0x4002D000UL)
 #define ADC0_BASE           (0x40038000UL)
 #define ADC1_BASE           (0x40039000UL)
 #define SYSCTL_BASE         (0x400FE000UL)
@@ -759,6 +778,8 @@ typedef ADC0_Type ADC_Type;
 #define I2C1                ((I2C0_Type *) I2C1_BASE)
 #define I2C2                ((I2C0_Type *) I2C2_BASE)
 #define I2C3                ((I2C0_Type *) I2C3_BASE)
+#define QEI0                ((QEI0_Type *) QEI0_BASE)
+#define QEI1                ((QEI0_Type *) QEI1_BASE)
 #define ADC0                ((ADC0_Type *) ADC0_BASE)
 #define ADC1                ((ADC0_Type *) ADC1_BASE)
 #define SYSCTL              ((SYSCTL_Type *) SYSCTL_BASE)

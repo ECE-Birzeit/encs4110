@@ -76,6 +76,10 @@ function escapeXml(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
+/** The opacity of an LED's light and of the halo around it at a brightness from 0 to 1 (workspace.css has the halo's at 1). */
+const lightOf = (glow) => Number((0.95 * glow).toFixed(3));
+const haloOf = (glow) => Number((0.38 * glow).toFixed(3));
+
 const led = {
   title: "LED (5 mm)",
   kind: "led",
@@ -89,16 +93,20 @@ const led = {
     { name: "A", x: 1 * G, y: 6 * G, label: "Anode (+)" },
     { name: "C", x: 2 * G, y: 6 * G, label: "Cathode (−)" },
   ],
+  /** `state.glow`: how bright it looks while it is on, 0 to 1, when a PWM signal lights it for a part of the time. */
   render(part, state = {}) {
     const color = LED_COLORS[part.attrs?.color] ?? LED_COLORS.red;
-    const lit = state.on === true;
+    const glow = state.on === true ? state.glow ?? 1 : 0;
+    const lit = glow > 0;
+    const dimmed = lit && glow < 1;
+    const dome = `M${0.25 * G} ${3.3 * G} V${1.5 * G} A${1.25 * G} ${1.25 * G} 0 0 1 ${2.75 * G} ${1.5 * G} V${3.3 * G} Z`;
     return `
       <g class="part-led${lit ? " lit" : ""}">
         <line x1="${G}" y1="${3.4 * G}" x2="${G}" y2="${6 * G}" class="lead" />
         <polyline points="${2 * G},${3.4 * G} ${2 * G},${4.4 * G} ${2 * G},${6 * G}" class="lead" />
-        ${lit ? `<circle cx="${1.5 * G}" cy="${1.6 * G}" r="${2.4 * G}" fill="${color.glow}" class="led-glow" />` : ""}
-        <path d="M${0.25 * G} ${3.3 * G} V${1.5 * G} A${1.25 * G} ${1.25 * G} 0 0 1 ${2.75 * G} ${1.5 * G} V${3.3 * G} Z"
-              fill="${lit ? color.glow : color.body}" fill-opacity="${lit ? 0.95 : 0.78}" stroke="rgba(0,0,0,0.35)" stroke-width="0.6" />
+        ${lit ? `<circle cx="${1.5 * G}" cy="${1.6 * G}" r="${2.4 * G}" fill="${color.glow}" class="led-glow"${dimmed ? ` style="opacity: ${haloOf(glow)}"` : ""} />` : ""}
+        <path d="${dome}"
+              fill="${glow === 1 ? color.glow : color.body}" fill-opacity="${glow === 1 ? 0.95 : 0.78}" stroke="rgba(0,0,0,0.35)" stroke-width="0.6" />${dimmed ? `<path d="${dome}" fill="${color.glow}" fill-opacity="${lightOf(glow)}" class="led-dimmed" />` : ""}
         <rect x="${0.05 * G}" y="${3.15 * G}" width="${2.9 * G}" height="${0.35 * G}" rx="1" fill="${color.body}" opacity="0.9" />
         <path d="M${0.8 * G} ${1.0 * G} q ${0.3 * G} ${-0.5 * G} ${0.9 * G} ${-0.55 * G}" stroke="#fff" stroke-opacity="0.55" stroke-width="1.2" fill="none" />
       </g>`;
@@ -196,6 +204,188 @@ const potentiometer = {
                 transform="rotate(${angle.toFixed(1)} ${3 * G} ${2.2 * G})" class="pot-pointer" />
         </g>
         <text x="${3 * G}" y="${-0.35 * G}" class="part-value">${Number.isFinite(position) ? position : 50}%</text>
+        ${terminals}
+      </g>`;
+  },
+};
+
+/** A joystick's two wipers, and the attribute with the place of each: 0 (left, up) to 100 (right, down), 50 at the centre. */
+export const JOYSTICK_AXES = Object.freeze({ VRx: "x", VRy: "y" });
+
+/** Where a joystick's stick rests: { x, y } in percent, the centre unless its sliders hold it elsewhere. */
+export function stickPosition(part) {
+  const percent = (value) => (value !== undefined && Number.isFinite(Number(value)) ? Math.min(100, Math.max(0, Number(value))) : 50);
+  return { x: percent(part.attrs?.x), y: percent(part.attrs?.y) };
+}
+
+/** The ways a joystick's arrows hold its stick over, clockwise from the top. */
+export const STICK_WAYS = Object.freeze(["up", "right", "down", "left"]);
+
+const STICK = Object.freeze({ x: 6 * G, y: 6.2 * G, travel: 1.5 * G }); // its centre on the module, and how far the cap moves
+
+const joystick = {
+  title: "Joystick (2 axes + button)",
+  kind: "joystick",
+  category: "Inputs",
+  status: "simulated",
+  idPrefix: "joy",
+  description: "An analog thumb joystick (KY-023 type). VRx and VRy are voltages, half of VCC with the stick at the centre; SW is a push button to GND. Wire VCC to 3.3V, GND to GND, VRx and VRy to ADC pins (PE0–PE5, PD0–PD3, PB4–PB5), and SW to a GPIO pin with its pull-up on: it reads LOW while pressed.",
+  size: { width: 12 * G, height: 14 * G },
+  defaultAttrs: { x: 50, y: 50 },
+  // In the module's order, twice the real pin spacing: the names can be read and the pins clicked.
+  pins: [
+    { name: "GND", x: 2 * G, y: 14 * G, use: "ground", label: "GND" },
+    { name: "VCC", x: 4 * G, y: 14 * G, use: "power", label: "VCC (to 3.3V; many modules print +5V)" },
+    { name: "VRx", x: 6 * G, y: 14 * G, use: "axis", label: "VRx (left–right, to an ADC pin)" },
+    { name: "VRy", x: 8 * G, y: 14 * G, use: "axis", label: "VRy (up–down, to an ADC pin)" },
+    { name: "SW", x: 10 * G, y: 14 * G, use: "switch", label: "SW (button to GND, to a GPIO pin)" },
+  ],
+  /** Where the stick goes back to when it is let go. */
+  rest: stickPosition,
+  // The button joins SW to the module's GND only while it is pressed.
+  links: (part, inputs) => (inputs?.pressed?.has(part.id) ? [{ a: "SW", b: "GND" }] : []),
+  interactive: true,
+  /** During a run an arrow key holds the stick over that way on the screen, however the module is rotated; Space is SW (null). */
+  keys(key, part) {
+    const way = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"].indexOf(key);
+    return way >= 0 ? STICK_WAYS[(way + 4 - (part.rotate ?? 0) / 90) % 4] : key === " " ? null : undefined;
+  },
+  /** `state.x`, `state.y`: where the stick is while it is tilted; `state.pressed`: its button is down. */
+  render(part, state = {}) {
+    const rest = stickPosition(part);
+    const [x, y] = [state.x ?? rest.x, state.y ?? rest.y];
+    const pressed = state.pressed === true;
+    const cap = { x: STICK.x + ((x - 50) / 50) * STICK.travel, y: STICK.y + ((y - 50) / 50) * STICK.travel };
+    // The arrows printed around the stick hold it over while they are pressed.
+    const arrow = (way, i) => `
+        <g class="joy-way" data-input="${way}" role="button" aria-label="Tilt ${way}" transform="translate(${STICK.x} ${STICK.y}) rotate(${i * 90})">
+          <rect x="${-2 * G}" y="${-5 * G}" width="${4 * G}" height="${2.3 * G}" class="joy-way-area" />
+          <path d="M${-0.75 * G} ${-3.7 * G} L0 ${-4.4 * G} L${0.75 * G} ${-3.7 * G} Z" class="joy-arrow" />
+        </g>`;
+    const holes = [[0.9, 0.9], [11.1, 0.9], [0.9, 10.9], [11.1, 10.9]].map(([hx, hy]) => `<circle cx="${hx * G}" cy="${hy * G}" r="${0.42 * G}" class="joy-hole" />`).join("");
+    const terminals = joystick.pins.map((pin) =>
+      `<circle cx="${pin.x}" cy="${pin.y}" r="${0.45 * G}" class="pot-pad" data-terminal="${pin.name}" /><circle cx="${pin.x}" cy="${pin.y}" r="${0.17 * G}" class="pot-pad-hole" />` +
+      // The names stand a little further apart than their pins: GND, VCC and VRx would nearly touch.
+      `<text x="${6 * G + (pin.x - 6 * G) * 1.1}" y="${12.95 * G}" class="pin-silk joy-pin joy-${pin.use}">${pin.name}</text>`).join("");
+    const arc = (radius, from, to) => {
+      const at = (degrees) => `${(radius * Math.cos((degrees * Math.PI) / 180)).toFixed(2)} ${(radius * Math.sin((degrees * Math.PI) / 180)).toFixed(2)}`;
+      return `M${at(from)} A${radius} ${radius} 0 0 1 ${at(to)}`;
+    };
+    return `
+      <g class="part-joystick${pressed ? " pressed" : ""}" data-x="${x}" data-y="${y}" data-pressed="${pressed}">
+        <rect x="0" y="0" width="${12 * G}" height="${13.85 * G}" rx="4" class="joy-board" />
+        ${holes}
+        <text x="${STICK.x}" y="${1.35 * G}" class="joy-name">KY-023</text>
+        <rect x="${STICK.x - 3.4 * G}" y="${STICK.y - 3.4 * G}" width="${6.8 * G}" height="${6.8 * G}" rx="3" class="joy-frame" />
+        <circle cx="${STICK.x}" cy="${STICK.y}" r="${3.15 * G}" class="joy-dome" />
+        <circle cx="${STICK.x}" cy="${STICK.y}" r="${2.2 * G}" class="joy-skirt" />
+        ${STICK_WAYS.map(arrow).join("")}
+        <line x1="${STICK.x}" y1="${STICK.y}" x2="${cap.x}" y2="${cap.y}" class="joy-shaft" />
+        <g class="joy-stick" data-stick="" transform="translate(${cap.x.toFixed(2)} ${cap.y.toFixed(2)})">
+          <circle cx="1" cy="2" r="${2.7 * G}" class="joy-shadow" />
+          <circle r="${2.6 * G}" class="joy-cap" />
+          <circle r="${2.3 * G}" class="joy-grip" />
+          <path d="${arc(2.48 * G, 190, 290)}" class="joy-shine" />
+          <circle r="${1.9 * G}" class="joy-dimple" />
+          <path d="${arc(1.62 * G, 15, 125)}" class="joy-hollow" />
+          <text y="${0.32 * G}" class="joy-sw">SW</text>
+        </g>
+        <text x="${6 * G}" y="${-0.45 * G}" class="part-value joy-value">X ${Math.round(x)}%  Y ${Math.round(y)}%${pressed ? "  SW" : ""}</text>
+        ${terminals}
+      </g>`;
+  },
+};
+
+/** A rotary encoder's detents in one turn, and the quarter steps (contact changes) from one detent to the next. */
+export const ENCODER_DETENTS = 20;
+export const ENCODER_QUARTERS = 4;
+
+/**
+ * Which of a rotary encoder's two contacts are closed, `quarter` quarter steps clockwise from a detent. At a detent both
+ * are open. Clockwise, CLK (A) closes first, then DT (B); CLK opens, then DT: counterclockwise it runs backwards, DT first.
+ */
+export function encoderContacts(quarter = 0) {
+  const phase = ((quarter % ENCODER_QUARTERS) + ENCODER_QUARTERS) % ENCODER_QUARTERS;
+  return { CLK: phase === 1 || phase === 2, DT: phase === 2 || phase === 3 };
+}
+
+const DIAL = Object.freeze({ x: 6 * G, y: 5.6 * G }); // the knob's axis on the module
+
+const encoder = {
+  title: "Rotary encoder (with push button)",
+  kind: "encoder",
+  category: "Inputs",
+  status: "simulated",
+  idPrefix: "enc",
+  description: "An incremental rotary encoder module (KY-040), 20 steps a turn. Wire + to 3.3V and GND to GND: CLK and DT are HIGH at rest, through the module's pull-ups. One step clockwise takes CLK LOW first, then DT; counterclockwise, DT first. SW is a push button to GND: wire it to a GPIO pin with its pull-up on, and it reads LOW while pressed.",
+  size: { width: 12 * G, height: 14 * G },
+  defaultAttrs: {},
+  // In the module's order, twice the real pin spacing: the names can be read and the pins clicked.
+  pins: [
+    { name: "CLK", x: 2 * G, y: 14 * G, use: "axis", label: "CLK (contact A, to a GPIO pin)" },
+    { name: "DT", x: 4 * G, y: 14 * G, use: "axis", label: "DT (contact B, to a GPIO pin)" },
+    { name: "SW", x: 6 * G, y: 14 * G, use: "switch", label: "SW (button to GND, to a GPIO pin)" },
+    { name: "+", x: 8 * G, y: 14 * G, use: "power", label: "+ (to 3.3V: supplies the pull-ups of CLK and DT)" },
+    { name: "GND", x: 10 * G, y: 14 * G, use: "ground", label: "GND" },
+  ],
+  // The module has a pull-up on CLK and on DT. Its contacts and its button join their pins to GND while they are closed.
+  links(part, inputs) {
+    const closed = encoderContacts(inputs?.turned?.get(part.id));
+    return [
+      { a: "CLK", b: "+", strength: "weak" },
+      { a: "DT", b: "+", strength: "weak" },
+      ...["CLK", "DT"].filter((pin) => closed[pin]).map((pin) => ({ a: pin, b: "GND" })),
+      ...(inputs?.pressed?.has(part.id) ? [{ a: "SW", b: "GND" }] : []),
+    ];
+  },
+  interactive: true,
+  detents: ENCODER_DETENTS,
+  /** During a run the right and up arrow keys turn it one step clockwise, left and down counterclockwise; Space is SW (null). */
+  keys: (key) => ({ ArrowRight: "cw", ArrowUp: "cw", ArrowLeft: "ccw", ArrowDown: "ccw", " ": null })[key],
+  /** `state.steps`: steps turned in this run, clockwise positive; `state.pressed`: its button is down. */
+  render(part, state = {}) {
+    const steps = state.steps ?? 0;
+    const pressed = state.pressed === true;
+    const at = (radius, degrees) => {
+      const angle = (degrees * Math.PI) / 180;
+      return `${(radius * Math.sin(angle)).toFixed(2)} ${(-radius * Math.cos(angle)).toFixed(2)}`;
+    };
+    const degrees = 360 / ENCODER_DETENTS;
+    const ticks = Array.from({ length: ENCODER_DETENTS }, (_, n) => `M${at(2.95 * G, n * degrees)} L${at(3.2 * G, n * degrees)}`).join(" ");
+    // One button beside the knob for a step each way: a curved arrow, and the way's name.
+    const button = (input, x, name, sweep) => {
+      const [from, to] = sweep ? [-120, 100] : [120, -100];
+      const tip = sweep ? 100 : -100;
+      const ahead = sweep ? 32 : -32;
+      return `
+        <g class="enc-step" data-input="${input}" role="button" aria-label="One step ${name}" transform="translate(${x} ${DIAL.y})">
+          <rect x="${-1.15 * G}" y="${-2.3 * G}" width="${2.3 * G}" height="${4.6 * G}" rx="3" class="enc-button" />
+          <path d="M${at(0.68 * G, from)} A${0.68 * G} ${0.68 * G} 0 1 ${sweep ? 1 : 0} ${at(0.68 * G, to)}" transform="translate(0 ${-0.55 * G})" class="enc-turn" />
+          <path d="M${at(0.36 * G, tip)} L${at(1.02 * G, tip)} L${at(0.74 * G, tip + ahead)} Z" transform="translate(0 ${-0.55 * G})" class="enc-tip" />
+          <text y="${1.75 * G}" class="enc-way">${sweep ? "CW" : "CCW"}</text>
+          <title>One step ${name}</title>
+        </g>`;
+    };
+    const terminals = encoder.pins.map((pin) =>
+      `<circle cx="${pin.x}" cy="${pin.y}" r="${0.45 * G}" class="pot-pad" data-terminal="${escapeXml(pin.name)}" /><circle cx="${pin.x}" cy="${pin.y}" r="${0.17 * G}" class="pot-pad-hole" />` +
+      `<text x="${pin.x}" y="${12.95 * G}" class="pin-silk joy-pin joy-${pin.use}">${escapeXml(pin.name)}</text>`).join("");
+    const turned = steps === 0 ? "" : `${steps > 0 ? "+" : "−"}${Math.abs(steps)} step${Math.abs(steps) === 1 ? "" : "s"}`;
+    return `
+      <g class="part-encoder${pressed ? " pressed" : ""}" data-steps="${steps}" data-pressed="${pressed}">
+        <rect x="0" y="0" width="${12 * G}" height="${13.85 * G}" rx="4" class="enc-board" />
+        <text x="${DIAL.x}" y="${1.35 * G}" class="enc-name">KY-040</text>
+        <text x="${DIAL.x}" y="${11.15 * G}" class="enc-name">${pressed ? "SW pressed" : "20 steps a turn"}</text>
+        <rect x="${DIAL.x - 3.4 * G}" y="${DIAL.y - 3.4 * G}" width="${6.8 * G}" height="${6.8 * G}" rx="3" class="joy-frame" />
+        <path d="${ticks}" transform="translate(${DIAL.x} ${DIAL.y})" class="enc-ticks" />
+        ${button("ccw", 1.35 * G, "counterclockwise", false)}
+        ${button("cw", 10.65 * G, "clockwise", true)}
+        <g class="enc-dial" data-dial="" transform="translate(${DIAL.x} ${DIAL.y})">
+          <circle r="${2.7 * G}" class="enc-knob" />
+          <g transform="rotate(${(steps * degrees) % 360})"><rect x="${-0.2 * G}" y="${-2.6 * G}" width="${0.4 * G}" height="${1.05 * G}" rx="1.5" class="enc-mark" /></g>
+          <circle r="${1.4 * G}" class="enc-cap" />
+          <text y="${0.32 * G}" class="joy-sw">SW</text>
+        </g>
+        <text x="${DIAL.x}" y="${-0.45 * G}" class="part-value joy-value">${turned}${pressed ? "  SW" : ""}</text>
         ${terminals}
       </g>`;
   },
@@ -686,22 +876,27 @@ const rgbLed = {
     { name: "B", x: 4 * G, y: 6 * G, label: "B (blue)" },
   ],
   lights: (part) => commonLights(["R", "G", "B"], "COM", part),
-  /** `state.lights`: { R: true, ... } for the colors lit now. */
+  /** `state.lights`: { R: true, ... } for the colors lit now; `state.glow`: { R: 0.5, ... } how bright one on PWM looks, 0 to 1. */
   render(part, state = {}) {
     const anode = part.attrs?.common === "anode";
-    const lit = ["R", "G", "B"].filter((name) => state.lights?.[name] === true);
+    const glow = Object.fromEntries(["R", "G", "B"].map((name) => [name, state.lights?.[name] === true ? state.glow?.[name] ?? 1 : 0]));
+    const lit = ["R", "G", "B"].filter((name) => glow[name] > 0);
+    const brightest = Math.max(...Object.values(glow));
+    const dimmed = lit.length > 0 && brightest < 1;
+    // The color is that of the lights against the brightest one; how strong it shows is the brightest one's.
     const mix = lit.length
-      ? `rgb(${[0, 1, 2].map((i) => Math.min(255, lit.reduce((sum, name) => sum + RGB_MIX[name][i], 0))).join(", ")})`
+      ? `rgb(${[0, 1, 2].map((i) => Math.min(255, Math.round(lit.reduce((sum, name) => sum + (RGB_MIX[name][i] * glow[name]) / brightest, 0)))).join(", ")})`
       : null;
+    const dome = `M${0.5 * G} ${3.3 * G} V${2.2 * G} A${2 * G} ${2 * G} 0 0 1 ${4.5 * G} ${2.2 * G} V${3.3 * G} Z`;
     const legs = rgbLed.pins.map(({ x, y }) => `<line x1="${x}" y1="${3.4 * G}" x2="${x}" y2="${y}" class="lead" />`).join("");
     const names = rgbLed.pins.map(({ name, x }) =>
       `<text x="${x}" y="${3.0 * G}" class="pin-silk pin-on-body" style="fill: ${RGB_LABEL[name]}">${name === "COM" ? (anode ? "+" : "−") : name}</text>`).join("");
     return `
       <g class="part-rgb${mix ? " lit" : ""}" data-common="${anode ? "anode" : "cathode"}" data-lit="${lit.join(" ")}">
         ${legs}
-        ${mix ? `<circle cx="${2.5 * G}" cy="${1.9 * G}" r="${3 * G}" fill="${mix}" class="led-glow" />` : ""}
-        <path d="M${0.5 * G} ${3.3 * G} V${2.2 * G} A${2 * G} ${2 * G} 0 0 1 ${4.5 * G} ${2.2 * G} V${3.3 * G} Z"
-              fill="${mix ?? "#e8eaed"}" fill-opacity="${mix ? 0.95 : 0.62}" stroke="rgba(0,0,0,0.35)" stroke-width="0.6" />
+        ${mix ? `<circle cx="${2.5 * G}" cy="${1.9 * G}" r="${3 * G}" fill="${mix}" class="led-glow"${dimmed ? ` style="opacity: ${haloOf(brightest)}"` : ""} />` : ""}
+        <path d="${dome}"
+              fill="${dimmed ? "#e8eaed" : mix ?? "#e8eaed"}" fill-opacity="${mix && !dimmed ? 0.95 : 0.62}" stroke="rgba(0,0,0,0.35)" stroke-width="0.6" />${dimmed ? `<path d="${dome}" fill="${mix}" fill-opacity="${lightOf(brightest)}" class="led-dimmed" />` : ""}
         <rect x="${0.3 * G}" y="${3.15 * G}" width="${4.4 * G}" height="${0.35 * G}" rx="1" fill="#d0d4da" opacity="0.9" />
         ${names}
         <path d="M${1.1 * G} ${1.2 * G} q ${0.45 * G} ${-0.75 * G} ${1.4 * G} ${-0.85 * G}" stroke="#fff" stroke-opacity="0.55" stroke-width="1.2" fill="none" />
@@ -905,6 +1100,84 @@ const dcMotor = {
       body.querySelector(".motor-arrow-turn").setAttribute("transform", direction === "reverse" ? "scale(-1 1)" : "scale(1 1)");
     }
     body.querySelector(".motor-wheel").setAttribute("transform", `rotate(${(motion?.angle ?? 0).toFixed(1)})`);
+  },
+};
+
+/*
+ * The SG90 micro servo, with the wires of its data sheet: orange = PWM, red = Vcc, brown = Ground. Seen from above, as
+ * that sheet draws it: a blue case with a tab at each end and the shaft near one of them. The scale round the arm is this
+ * library's own, as is the drawing.
+ */
+const HORN = Object.freeze({ x: 7 * G, y: 6.5 * G, scale: 5.2 * G });
+/** The arm is drawn pointing up, which is 90°: 0° is to the left of it and 180° to the right. */
+const hornTurn = (degrees) => `rotate(${(degrees - 90).toFixed(1)})`;
+
+const sg90 = {
+  title: "Servo motor (SG90)",
+  kind: "servo",
+  category: "Motors",
+  status: "simulated",
+  idPrefix: "servo",
+  description: "A small hobby servo. Its arm turns to the angle that the pulse on its PWM wire sets: 1 ms is 0°, 1.5 ms is 90° (the middle) and 2 ms is 180°, with a pulse every 20 ms (50 Hz). Wire PWM (orange) to the pin that gives the pulses, VCC (red) to 5V and GND (brown) to GND.",
+  size: { width: 14 * G, height: 16 * G },
+  defaultAttrs: {},
+  // Twice the real pin spacing: the names can be read and the pins clicked.
+  pins: [
+    { name: "PWM", x: 5 * G, y: 16 * G, use: "signal", label: "PWM (orange: the pulse that sets the angle)" },
+    { name: "VCC", x: 7 * G, y: 16 * G, use: "power", label: "VCC (red: to 5V)" },
+    { name: "GND", x: 9 * G, y: 16 * G, use: "ground", label: "GND (brown: to GND)" },
+  ],
+  /** The data sheet: 4.8 V (about 5 V). The maker allows up to 6 V. */
+  supply: Object.freeze({ minVolts: 4.8, maxVolts: 6 }),
+  render() {
+    const { x, y, scale } = HORN;
+    const at = (degrees, r) => `${(x - r * Math.cos((degrees * Math.PI) / 180)).toFixed(2)} ${(y - r * Math.sin((degrees * Math.PI) / 180)).toFixed(2)}`;
+    const ticks = [0, 45, 90, 135, 180].map((degrees) => `M${at(degrees, scale - 0.3 * G)} L${at(degrees, scale + 0.3 * G)}`).join(" ");
+    const wires = sg90.pins.map((pin, index) => {
+      const from = x + (index - 1) * 0.5 * G;
+      return `<path d="M${from} ${12.9 * G} V${13.3 * G} C${from} ${13.9 * G} ${pin.x} ${13.6 * G} ${pin.x} ${14.3 * G} V${pin.y}" class="servo-wire servo-${pin.use}" />`;
+    }).join("");
+    const terminals = sg90.pins.map((pin) =>
+      `<circle cx="${pin.x}" cy="${pin.y}" r="${0.45 * G}" class="pot-pad" /><circle cx="${pin.x}" cy="${pin.y}" r="${0.17 * G}" class="pot-pad-hole" />` +
+      `<text x="${pin.x}" y="${15.13 * G}" class="servo-pin">${pin.name}</text>`).join("");
+    const tab = (top) => `<rect x="${4.65 * G}" y="${top * G}" width="${4.7 * G}" height="${1.9 * G}" rx="2" class="servo-tab" />`;
+    return `
+      <g class="part-servo" role="img" data-mode="idle" data-angle="0">
+        <path d="M${at(0, scale)} A${scale} ${scale} 0 0 1 ${at(180, scale)}" class="servo-scale" /><path d="${ticks}" class="servo-scale" />
+        <text x="${x - scale}" y="${y + 1.25 * G}" class="servo-degrees">0°</text>
+        <text x="${x}" y="${0.85 * G}" class="servo-degrees">90°</text>
+        <text x="${x + scale}" y="${y + 1.25 * G}" class="servo-degrees">180°</text>
+        ${wires}
+        ${tab(2.35)}${tab(11.25)}
+        <circle cx="${x}" cy="${3.2 * G}" r="${0.4 * G}" class="servo-hole" /><circle cx="${x}" cy="${12.25 * G}" r="${0.4 * G}" class="servo-hole" />
+        <rect x="${4.65 * G}" y="${4.15 * G}" width="${4.7 * G}" height="${7.2 * G}" rx="2.4" class="servo-case" />
+        <circle cx="${x}" cy="${8.75 * G}" r="${1.05 * G}" class="servo-dome" />
+        <circle cx="${x}" cy="${y}" r="${2.1 * G}" class="servo-dome" />
+        <text x="${x}" y="${10.85 * G}" class="servo-name">SG90</text>
+        <rect x="${3.85 * G}" y="${14.2 * G}" width="${6.3 * G}" height="${1.35 * G}" rx="1.6" class="servo-plug" />
+        ${terminals}
+        <g transform="translate(${x} ${y})">
+          <g class="servo-arm" transform="${hornTurn(0)}">
+            <path d="M${-0.95 * G} 0 L${-0.45 * G} ${-4.1 * G} A${0.45 * G} ${0.45 * G} 0 0 1 ${0.45 * G} ${-4.1 * G} L${0.95 * G} 0 A${0.95 * G} ${0.95 * G} 0 0 1 ${-0.95 * G} 0 Z" class="servo-horn" />
+            ${[1.7, 2.5, 3.3, 4.1].map((r) => `<circle cy="${-r * G}" r="${0.15 * G}" class="servo-hole" />`).join("")}
+            <circle r="${0.5 * G}" class="servo-screw" /><path d="M${-0.28 * G} 0 H${0.28 * G} M0 ${-0.28 * G} V${0.28 * G}" class="servo-slot" />
+          </g>
+        </g>
+        <text x="${x}" y="${-0.35 * G}" class="part-value servo-value"></text>
+      </g>`;
+  },
+  /** `state.servo`: { mode, text } (describeServo()) and `angle`; null while no simulation runs. Only the arm and the text are touched. */
+  update(body, part, state = {}) {
+    const { mode = "idle", text = "", angle = 0 } = state.servo ?? {};
+    const group = body.querySelector(".part-servo");
+    const value = body.querySelector(".servo-value");
+    if (group.dataset.mode !== mode || value.textContent !== text) {
+      group.dataset.mode = mode;
+      group.setAttribute("aria-label", `Servo ${part.id}: ${text || "not running"}`);
+      value.textContent = text;
+    }
+    group.dataset.angle = String(Math.round(angle));
+    body.querySelector(".servo-arm").setAttribute("transform", hornTurn(angle));
   },
 };
 
@@ -1125,9 +1398,9 @@ const logicAnalyzer = {
   title: "Logic analyzer (8 ch)",
   kind: "logic-analyzer",
   category: "Instruments",
-  status: "editor",
+  status: "simulated",
   idPrefix: "la",
-  description: "Placeable and wireable. Waveform capture is planned; channels do not record yet.",
+  description: "Records when each wired channel is HIGH and LOW, in the simulator's own time. The signals are in the Analyzer tab of the output panel.",
   size: { width: 12 * G, height: 10 * G },
   defaultAttrs: {},
   pins: [...Array.from({ length: 8 }, (_, i) => ({ name: `D${i}`, x: 0, y: (1 + i) * G })), { name: "GND", x: 0, y: 9 * G }],
@@ -1143,12 +1416,85 @@ const logicAnalyzer = {
   },
 };
 
+/*
+ * A passive piezo buzzer with two pins, − and +, as in Wokwi ("Buzzer") and Tinkercad ("Piezo").
+ * The part is TDK's PS1240P02BT: a piezo without an oscillator circuit, 12.2 mm wide, with two
+ * leads 5 mm apart, rated with a 3 V square wave. Its data sheet gives the leads no polarity,
+ * and here it sounds either way round too. The drawing is this library's own.
+ */
+const DISC = Object.freeze({ x: 4 * G, y: 3.75 * G, r: 2.75 * G });
+
+const buzzer = {
+  title: "Buzzer (passive piezo)",
+  kind: "buzzer",
+  category: "Outputs",
+  status: "simulated",
+  idPrefix: "buz",
+  description: "A passive piezo buzzer, heard on this computer. It plays the frequency of its signal: a pin that switches HIGH and LOW 440 times a second gives 440 Hz, and a steady HIGH is silent. Wire + to a GPIO pin and − to GND.",
+  size: { width: 8 * G, height: 9 * G },
+  defaultAttrs: {},
+  // Two holes apart, as the real leads are.
+  pins: [
+    { name: "-", x: 3 * G, y: 9 * G, use: "ground", mark: "−", label: "− (to GND)" },
+    { name: "+", x: 5 * G, y: 9 * G, use: "signal", mark: "+", label: "+ (signal, to a GPIO pin)" },
+  ],
+  interactive: true,
+  render() {
+    const terminals = buzzer.pins.map(({ x, y, use, mark }) =>
+      `<path d="M${x} ${6 * G} V${y}" class="buzzer-lead" />` +
+      `<circle cx="${x}" cy="${y}" r="${0.45 * G}" class="pot-pad" /><circle cx="${x}" cy="${y}" r="${0.17 * G}" class="pot-pad-hole" />` +
+      `<text x="${x + Math.sign(x - DISC.x) * 1.15 * G}" y="${8.35 * G}" class="buzzer-pin buzzer-${use}">${mark}</text>`).join("");
+    // Sound waves on both sides, shown while it sounds.
+    const waves = [1, -1].map((side) => [3.55, 4.3, 5.05].map((r, index) => {
+      const [dx, dy] = [side * r * Math.cos(0.42) * G, r * Math.sin(0.42) * G];
+      return `<path d="M${(DISC.x + dx).toFixed(2)} ${(DISC.y - dy).toFixed(2)} A${(r * G).toFixed(2)} ${(r * G).toFixed(2)} 0 0 ${side > 0 ? 1 : 0} ${(DISC.x + dx).toFixed(2)} ${(DISC.y + dy).toFixed(2)}" class="buzzer-wave wave-${index + 1}" />`;
+    }).join("")).join("");
+    return `
+      <g class="part-buzzer" data-sound="idle" data-hz="" data-off="false">
+        <g class="buzzer-waves">${waves}</g>
+        ${terminals}
+        <circle cx="${DISC.x}" cy="${DISC.y}" r="${DISC.r}" class="buzzer-can" />
+        <circle cx="${DISC.x}" cy="${DISC.y}" r="${DISC.r - 0.45 * G}" class="buzzer-face" />
+        <circle cx="${DISC.x}" cy="${DISC.y}" r="${0.62 * G}" class="buzzer-hole" />
+        <g class="buzzer-mute" data-input="MUTE" role="button" aria-label="Mute the buzzers on this computer">
+          <title>Mute</title>
+          <rect x="${6.05 * G}" y="0" width="${1.95 * G}" height="${1.85 * G}" rx="2.5" class="buzzer-button" />
+          <g transform="translate(${6.23 * G} ${0.12 * G})">
+            <path d="M2.6 6.1h2.3l3.3-2.7v9.2L4.9 9.9H2.6z" class="buzzer-speaker" />
+            <path d="M10.3 6.1a2.9 2.9 0 0 1 0 3.8M12.2 4.4a5.4 5.4 0 0 1 0 7.2" class="buzzer-loud" />
+            <path d="M10.2 6.2l3.6 3.6M13.8 6.2l-3.6 3.6" class="buzzer-off" />
+          </g>
+        </g>
+        <text x="${4 * G}" y="${-0.55 * G}" class="part-value buzzer-value"></text>
+      </g>`;
+  },
+  /** `state.sound`: what describeBuzzer() says, with `off` (muted, or a volume of 0); the library's tile has none. */
+  update(body, part, state = {}) {
+    const { mode = "idle", text = "", hz = null, off = false } = state.sound ?? {};
+    const group = body.querySelector(".part-buzzer");
+    const value = body.querySelector(".buzzer-value");
+    if (group.dataset.sound === mode && value.textContent === text && group.dataset.off === String(off)) {
+      return;
+    }
+    group.dataset.sound = mode;
+    group.dataset.hz = mode === "tone" ? String(Math.round(hz)) : "";
+    group.dataset.off = String(off);
+    group.setAttribute("aria-label", `Buzzer ${part.id}: ${text}`);
+    value.textContent = text;
+    const mute = body.querySelector(".buzzer-mute");
+    mute.setAttribute("aria-label", off ? "Unmute the buzzers on this computer" : "Mute the buzzers on this computer");
+    mute.querySelector("title").textContent = off ? "Unmute" : "Mute";
+  },
+};
+
 export const CATALOG = Object.freeze({
   [BOARD_PART.type]: BOARD_PART,
   led,
   resistor,
   pushbutton,
   potentiometer,
+  joystick,
+  "rotary-encoder": encoder,
   ldr: photoresistor,
   tmp36,
   keypad,
@@ -1156,9 +1502,11 @@ export const CATALOG = Object.freeze({
   "seven-segment-4": fourDigitSegment,
   "led-matrix-8x8": ledMatrix,
   "rgb-led": rgbLed,
+  buzzer,
   "dip-switch-8": dipSwitch,
   "dc-motor": dcMotor,
   l293d,
+  servo: sg90,
   lcd1602,
   "lcd1602-i2c": lcd1602I2c,
   "logic-analyzer": logicAnalyzer,
@@ -1167,7 +1515,7 @@ export const CATALOG = Object.freeze({
 });
 
 /** Parts offered in the library panel, in display order. */
-export const LIBRARY = Object.freeze(["led", "rgb-led", "resistor", "pushbutton", "potentiometer", "dip-switch-8", "keypad", "ldr", "tmp36", "lcd1602", "lcd1602-i2c", "seven-segment", "seven-segment-4", "led-matrix-8x8", "dc-motor", "l293d", "logic-analyzer"]);
+export const LIBRARY = Object.freeze(["led", "rgb-led", "buzzer", "resistor", "pushbutton", "potentiometer", "joystick", "rotary-encoder", "dip-switch-8", "keypad", "ldr", "tmp36", "lcd1602", "lcd1602-i2c", "seven-segment", "seven-segment-4", "led-matrix-8x8", "dc-motor", "l293d", "servo", "logic-analyzer"]);
 
 /** Library groups, in display order; every library part declares one of them as its category. */
 export const LIBRARY_CATEGORIES = Object.freeze(["Outputs", "Inputs", "Passive", "Displays", "Motors", "Instruments"]);

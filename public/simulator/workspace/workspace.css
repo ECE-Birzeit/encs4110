@@ -286,6 +286,244 @@
   font-size: 9px;
 }
 
+/* Joystick: a dark module, a metal frame, a rubber dome, and a thumb cap that moves with the stick: a ribbed rim round a
+   hollow top, lit from the upper left. The pins are coloured by use as a chip's are. */
+.joy-board { fill: #262b33; stroke: #5b6472; stroke-width: 1; }
+.joy-hole { fill: #0d1117; stroke: #aeb6c2; stroke-width: 1; }
+.joy-frame { fill: #8b95a3; stroke: #5b6472; stroke-width: 0.8; }
+.joy-name { fill: #aab6c4; font: 600 6.6px "Inter", "Segoe UI", sans-serif; text-anchor: middle; }
+.joy-dome { fill: #14181e; stroke: #2b3038; stroke-width: 1; }
+.joy-skirt { fill: #1b2027; stroke: #2b3038; stroke-width: 1; }
+.joy-arrow { fill: #c9d1d9; }
+.joy-way-area { fill: transparent; }
+.joy-shaft { stroke: #5b6472; stroke-width: 8; stroke-linecap: round; }
+.joy-shadow { fill: rgba(0, 0, 0, 0.4); }
+.joy-cap { fill: #2f3640; stroke: #07090c; stroke-width: 1; }
+.joy-grip { fill: none; stroke: #5d6875; stroke-width: 3.4; stroke-dasharray: 2 2.62; }
+.joy-shine { fill: none; stroke: #aeb8c4; stroke-width: 1; stroke-linecap: round; }
+.joy-dimple { fill: #1f252d; stroke: #444e5a; stroke-width: 1.2; }
+.joy-hollow { fill: none; stroke: #4c5766; stroke-width: 2.6; stroke-linecap: round; }
+
+.joy-sw {
+  fill: #ffd866;
+  font: 700 8px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.pin-silk.joy-pin {
+  font-size: 8px;
+  font-weight: 700;
+}
+
+/* Five names side by side: a little smaller, for a clear gap between GND and VCC. */
+.part-joystick .pin-silk.joy-pin {
+  font-size: 7.6px;
+}
+
+.pin-silk.joy-ground { fill: #c3cad4; }
+.pin-silk.joy-power { fill: #ff8a80; }
+.pin-silk.joy-axis { fill: #8fd3ff; }
+.pin-silk.joy-switch { fill: #ffd866; }
+
+.part-value.joy-value {
+  font-size: 9px;
+  white-space: pre;
+}
+
+.part-joystick.pressed .joy-cap { stroke: #ffd866; stroke-width: 2; }
+.part-joystick.pressed .joy-dimple { fill: #7a6a35; }
+
+/* Rotary encoder: a module with a button for one step on each side of the knob; the knob itself turns and presses. */
+.enc-board { fill: #17383d; stroke: #4c7a80; stroke-width: 1; }
+.enc-ticks { fill: none; stroke: #2b3038; stroke-width: 1.2; }
+.enc-knob { fill: #1b2027; stroke: #0b0d10; stroke-width: 1; }
+.enc-cap { fill: #3a424e; stroke: #5b6472; stroke-width: 0.8; }
+.enc-mark { fill: #ffffff; }
+.enc-button { fill: #0f2529; stroke: #6fa3aa; stroke-width: 0.9; }
+.enc-turn { fill: none; stroke: #d6f3f6; stroke-width: 1.7; stroke-linecap: round; }
+.enc-tip { fill: #d6f3f6; }
+.enc-way,
+.enc-name {
+  fill: #d6f3f6;
+  font: 700 6.6px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.enc-name { fill: #9cc7cc; font-weight: 600; }
+.part-encoder.pressed .enc-cap { fill: #7a6a35; stroke: #ffd866; stroke-width: 1.6; }
+.is-live .enc-dial { cursor: grab; }
+.is-live .enc-dial:hover .enc-cap { stroke: #79b8ff; stroke-width: 1.4; }
+.is-live .enc-step:hover .enc-button { fill: #1f4d54; stroke: #79b8ff; stroke-width: 1.4; }
+
+.is-live .part:has(.joy-stick) { cursor: grab; }
+.is-live .joy-way { cursor: pointer; }
+.is-live .joy-way:hover .joy-arrow { fill: #79b8ff; }
+.is-live .joy-stick:hover .joy-cap { stroke: #79b8ff; stroke-width: 1.6; }
+
+.stick-buttons {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.stick-buttons button:disabled { opacity: 0.5; cursor: default; }
+.stick-buttons button.is-held { background: rgba(255, 216, 102, 0.3); border-color: #ffd866; }
+
+/* Buzzer: a black disc on two leads; the waves beside it show that it sounds, also while this computer is muted. */
+.buzzer-lead { stroke: #b9c0ca; stroke-width: 2.4; }
+.buzzer-can { fill: #0d1014; stroke: #59616d; stroke-width: 1; }
+.buzzer-face { fill: #1d2229; stroke: #2f3640; stroke-width: 1; }
+.buzzer-hole { fill: #000; stroke: #4c5766; stroke-width: 1.2; }
+
+.buzzer-pin {
+  font: 700 12px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.buzzer-pin.buzzer-signal { fill: #ff9d94; }
+.buzzer-pin.buzzer-ground { fill: #e3e8f2; }
+
+.part-value.buzzer-value { font-size: 9px; }
+.part-buzzer:not([data-sound="tone"]) .buzzer-value { fill: #a9b4c2; }
+
+.buzzer-wave {
+  fill: none;
+  stroke: #ffb454;
+  stroke-width: 2;
+  stroke-linecap: round;
+  visibility: hidden;
+}
+
+.part-buzzer[data-sound="tone"] .buzzer-wave {
+  visibility: visible;
+  animation: buzzer-wave 0.9s linear infinite;
+}
+
+.part-buzzer[data-sound="tone"] .wave-2 { animation-delay: 0.15s; }
+.part-buzzer[data-sound="tone"] .wave-3 { animation-delay: 0.3s; }
+
+@keyframes buzzer-wave {
+  0%, 100% { opacity: 0.35; }
+  35% { opacity: 1; }
+}
+
+/* Its speaker button, beside the disc: mutes and unmutes this computer. */
+.buzzer-mute { cursor: pointer; }
+.buzzer-button { fill: #14203b; stroke: #6079b0; stroke-width: 0.9; }
+.buzzer-speaker { fill: #d6e2fa; }
+
+.buzzer-loud,
+.buzzer-off {
+  fill: none;
+  stroke: #d6e2fa;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
+.buzzer-off { visibility: hidden; stroke: #ff8a80; stroke-width: 1.5; }
+.buzzer-mute:hover .buzzer-button { fill: #2a4274; stroke: #79b8ff; stroke-width: 1.4; }
+.part-buzzer[data-off="true"] .buzzer-loud { visibility: hidden; }
+.part-buzzer[data-off="true"] .buzzer-off { visibility: visible; }
+.part-buzzer[data-off="true"] .buzzer-button { stroke: #ff8a80; }
+.part-buzzer[data-off="true"] .buzzer-wave { stroke: #7d8a9c; }
+
+@media (prefers-reduced-motion: reduce) {
+  .part-buzzer[data-sound="tone"] .buzzer-wave { animation: none; }
+}
+
+/* Servo: a blue case with a tab at each end, a white arm on its shaft and a scale round it, and the three wires of its plug. */
+.servo-case {
+  fill: #2a63c8;
+  stroke: #16376f;
+  stroke-width: 0.9;
+}
+
+.servo-tab {
+  fill: #22519f;
+  stroke: #16376f;
+  stroke-width: 0.8;
+}
+
+.servo-dome {
+  fill: #3a78e0;
+  stroke: #1c479a;
+  stroke-width: 0.8;
+}
+
+.servo-hole {
+  fill: #10161d;
+}
+
+.servo-horn {
+  fill: #f5f7fa;
+  stroke: #7d8794;
+  stroke-width: 0.8;
+}
+
+.servo-screw {
+  fill: #b9c1cb;
+  stroke: #6b7480;
+  stroke-width: 0.6;
+}
+
+.servo-slot {
+  fill: none;
+  stroke: #4b5563;
+  stroke-width: 0.9;
+}
+
+.servo-scale {
+  fill: none;
+  stroke: #6b7785;
+  stroke-width: 1;
+}
+
+.servo-degrees {
+  fill: #9fb0c3;
+  font: 600 6.6px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.servo-name {
+  fill: #fff;
+  font: 700 7px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+  letter-spacing: 0.06em;
+}
+
+.servo-wire {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.servo-signal { stroke: #f58a1f; }
+.servo-power { stroke: #e05252; }
+.servo-ground { stroke: #96613a; }
+
+.servo-plug {
+  fill: #171c22;
+  stroke: #5b6673;
+  stroke-width: 0.8;
+}
+
+.servo-pin {
+  fill: #eef2f6;
+  font: 700 6.2px "Inter", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.part-value.servo-value {
+  font-size: 9px;
+}
+
+.part-servo[data-mode="wiring"] .servo-value,
+.part-servo[data-mode="steady"] .servo-value,
+.part-servo[data-mode="period"] .servo-value,
+.part-servo[data-mode="width"] .servo-value {
+  fill: #e3b341;
+}
+
 .part-title {
   fill: #9fb0c3;
   font: 700 7px "Inter", "Segoe UI", sans-serif;
@@ -648,6 +886,13 @@
 .wire.is-selected .wire-casing {
   stroke: #58a6ff;
   stroke-width: 4.4;
+}
+
+/* The selected wire's two pins stay marked; not while the next wire is drawn, when every pin is a target. */
+.circuit-canvas:not(.is-wiring) .pin-anchor.is-selected {
+  fill: rgba(88, 166, 255, 0.55);
+  stroke: #58a6ff;
+  stroke-width: 3;
 }
 
 .selection-box {
@@ -1155,7 +1400,8 @@
   border-left-color: #ffb84d;
 }
 
-.wiring-check[data-status="lit"] {
+.wiring-check[data-status="lit"],
+.wiring-check[data-status="ok"] {
   border-left-color: #56d364;
 }
 

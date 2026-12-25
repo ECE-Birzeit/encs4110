@@ -113,8 +113,8 @@ int main(void)
   ],
   "connections": [
     ["board1:J1.1", "tmp1:VS", "red", ["h-115.2", "v76.8", "h19.2"]],
-    ["board1:J3.9", "tmp1:VOUT", "green", ["h9.6", "v19.2", "h-105.6"]],
-    ["board1:J3.2", "tmp1:GND", "black", ["h38.4", "v134.4", "h-124.8"]]
+    ["board1:J3.9", "tmp1:VOUT", "green", ["v-4.8", "h-96"]],
+    ["board1:J3.2", "tmp1:GND", "black", ["v4.8", "h-67.2", "v43.2"]]
   ]
 }
 `,

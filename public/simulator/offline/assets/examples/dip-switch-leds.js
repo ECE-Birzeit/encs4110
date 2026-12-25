@@ -67,11 +67,11 @@ int main(void)
     {"type": "dip-switch-8", "id": "dip1", "top": 278.4, "left": -38.4, "rotate": 0, "attrs": {"switches": "10000000"}}
   ],
   "connections": [
-    ["board1:J3.3", "dip1:1a", "orange", ["h67.2", "v230.4", "h-115.2"]],
-    ["board1:J3.4", "dip1:2a", "orange", ["h57.6", "v211.2", "h-96"]],
-    ["board1:J3.5", "dip1:3a", "orange", ["h48", "v192", "h-76.8"]],
-    ["board1:J3.6", "dip1:4a", "orange", ["h38.4", "v172.8", "h-57.6"]],
-    ["board1:J3.2", "dip1:1b", "black", ["h76.8", "v249.6", "h-144", "v-105.6", "h19.2"]],
+    ["board1:J3.3", "dip1:1a", "orange", ["v4.8", "h-57.6", "v187.2"]],
+    ["board1:J3.4", "dip1:2a", "orange", ["v4.8", "h-67.2", "v187.2", "h28.8"]],
+    ["board1:J3.5", "dip1:3a", "orange", ["v4.8", "h-76.8", "v187.2", "h48"]],
+    ["board1:J3.6", "dip1:4a", "orange", ["v4.8", "h-28.8", "v91.2", "h67.2", "v76.8", "h-57.6"]],
+    ["board1:J3.2", "dip1:1b", "black", ["v4.8", "h-48"]],
     ["dip1:1b", "dip1:2b", "black", ["v-9.6", "h9.6"]],
     ["dip1:2b", "dip1:3b", "black", ["v-9.6", "h9.6"]],
     ["dip1:3b", "dip1:4b", "black", ["v-9.6", "h9.6"]]

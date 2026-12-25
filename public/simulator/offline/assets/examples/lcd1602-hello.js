@@ -151,18 +151,18 @@ int main(void)
     {"type": "lcd1602", "id": "lcd1", "top": 297.6, "left": -67.2, "rotate": 0, "attrs": {}}
   ],
   "connections": [
-    ["board1:J2.1", "lcd1:VSS", "black", ["v-9.6", "h0"]],
-    ["board1:J3.1", "lcd1:VDD", "red", ["v-19.2", "h0"]],
-    ["board1:J3.2", "lcd1:V0", "black", ["h9.6", "v86.4", "h0"]],
+    ["board1:J2.1", "lcd1:VSS", "black", ["h19.2", "v-124.8", "h-249.6"]],
+    ["board1:J3.1", "lcd1:VDD", "red", ["v-4.8", "h-57.6"]],
+    ["board1:J3.2", "lcd1:V0", "black", ["v-4.8", "h-48"]],
     ["board1:J1.3", "lcd1:RS", "orange", []],
     ["board1:J1.4", "lcd1:RW", "gray", []],
-    ["board1:J3.2", "lcd1:RW", "black", ["h86.4", "v163.2", "h0"]],
-    ["board1:J2.2", "lcd1:E", "yellow", ["h9.6", "v153.6", "h0"]],
-    ["board1:J1.7", "lcd1:D4", "green", ["h-9.6", "v96", "h0"]],
-    ["board1:J1.2", "lcd1:D5", "green", ["h-9.6", "v-38.4", "h0"]],
+    ["board1:J3.2", "lcd1:RW", "black", ["v4.8", "h-33.6", "v158.4", "h4.8"]],
+    ["board1:J2.2", "lcd1:E", "yellow", ["h48", "v153.6", "h-230.4"]],
+    ["board1:J1.7", "lcd1:D4", "green", ["h-14.4", "v96", "h52.8"]],
+    ["board1:J1.2", "lcd1:D5", "green", ["h-9.6", "v134.4", "h48"]],
     ["board1:J2.7", "lcd1:D6", "blue", ["h19.2", "v96", "h0"]],
     ["board1:J2.6", "lcd1:D7", "blue", ["h28.8", "v96", "h0"]],
-    ["board1:J3.1", "lcd1:A", "red", []],
+    ["board1:J3.1", "lcd1:A", "red", ["v-4.8", "h-28.8", "v-129.6", "h249.6", "v307.2", "h-153.6"]],
     ["board1:J2.1", "lcd1:K", "black", ["h38.4", "v0"]]
   ]
 }

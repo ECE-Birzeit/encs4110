@@ -200,6 +200,7 @@ code {
 .example-picker select:focus-visible,
 .console-tab:focus-visible,
 .problem-row:focus-visible,
+.console-place:focus-visible,
 .splitter:focus-visible,
 .inspector-section > summary:focus-visible {
   outline: 2px solid var(--accent);
@@ -480,6 +481,9 @@ code {
 .workspace {
   display: grid;
   grid-template-columns: minmax(280px, var(--editor-width, 38%)) 7px minmax(0, 1fr);
+  /* The window sets the row's height, not what is in it: with an auto row the browser lays out the whole drawing twice
+     more for every text that changes in the inspector, and a turned knob then slows the simulation down. */
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -906,6 +910,7 @@ body.is-resizing {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr); /* as in .workspace */
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -1004,6 +1009,12 @@ body.is-resizing {
 .pin-table tr.pin-low td:nth-child(3) {
   color: #58a6ff;
   font-weight: 700;
+}
+
+.pin-table tr.pin-pwm td:nth-child(3) {
+  color: #d2a8ff;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .pin-table tr.pin-floating td:nth-child(3),
@@ -1440,6 +1451,22 @@ body.is-resizing {
   border-radius: 999px;
 }
 
+/* Where in the code a message comes from: a click opens it, as in the Problems list. */
+.console-place {
+  padding: 0;
+  color: var(--text-muted);
+  font: inherit;
+  background: none;
+  border: 0;
+}
+
+button.console-place {
+  color: #79b8ff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .console-details summary {
   color: var(--text-muted);
   cursor: pointer;
@@ -1512,6 +1539,47 @@ button.problem-row:hover .problem-message {
   justify-content: flex-end;
   gap: 10px;
   min-width: 0;
+}
+
+/* The Analyzer tab (D-060) */
+.analyzer-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--surface-0);
+}
+
+.analyzer-canvas {
+  --logic-ink: #5fd38d;
+  display: block;
+  width: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.analyzer-canvas:active {
+  cursor: grabbing;
+}
+
+.analyzer-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.analyzer-hint {
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.console-segmented .analyzer-scale {
+  min-width: 84px;
+  margin-left: -1px;
+  color: var(--text-soft);
+  line-height: 22px;
+  text-align: center;
+  border-radius: 0;
 }
 
 .serial-status {

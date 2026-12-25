@@ -8,13 +8,16 @@
 import deviceSources from "./assets/device-sources.js";
 import headers from "./assets/headers.js";
 import lab5Blink from "./assets/examples/lab5-blink.js";
+import extraQeiPosition from "./assets/examples/extra-qei-position.js";
 import lab9Potentiometer from "./assets/examples/lab9-potentiometer.js";
 import lab6Polling from "./assets/examples/lab6-polling.js";
 import lab7Systick from "./assets/examples/lab7-systick.js";
 import lab9Temperature from "./assets/examples/lab9-temperature.js";
 import lab5Rgb from "./assets/examples/lab5-rgb.js";
+import extraQeiSpeed from "./assets/examples/extra-qei-speed.js";
 import lab6Interrupt from "./assets/examples/lab6-interrupt.js";
 import lab7Timers from "./assets/examples/lab7-timers.js";
+import extraPwmFade from "./assets/examples/extra-pwm-fade.js";
 import lab8Lcd from "./assets/examples/lab8-lcd.js";
 import extraI2cLcd from "./assets/examples/extra-i2c-lcd.js";
 import lab10UartEcho from "./assets/examples/lab10-uart-echo.js";
@@ -38,20 +41,27 @@ import adcTemperature from "./assets/examples/adc-temperature.js";
 import threeTimers from "./assets/examples/three-timers.js";
 import timer1aPrescaled from "./assets/examples/timer1a-prescaled.js";
 import tmp36Temperature from "./assets/examples/tmp36-temperature.js";
+import buzzerMelody from "./assets/examples/buzzer-melody.js";
 import dcMotorControl from "./assets/examples/dc-motor-control.js";
+import joystickLedMatrix from "./assets/examples/joystick-led-matrix.js";
+import rotaryEncoderCounter from "./assets/examples/rotary-encoder-counter.js";
 import ledMatrixScroll from "./assets/examples/led-matrix-scroll.js";
+import servoSweep from "./assets/examples/servo-sweep.js";
 import fourDigitStopwatch from "./assets/examples/four-digit-stopwatch.js";
 
 globalThis.__TM4C123_OFFLINE_ASSETS__ = {
   examples: [
     lab5Blink,
+    extraQeiPosition,
     lab9Potentiometer,
     lab6Polling,
     lab7Systick,
     lab9Temperature,
     lab5Rgb,
+    extraQeiSpeed,
     lab6Interrupt,
     lab7Timers,
+    extraPwmFade,
     lab8Lcd,
     extraI2cLcd,
     lab10UartEcho,
@@ -75,8 +85,12 @@ globalThis.__TM4C123_OFFLINE_ASSETS__ = {
     threeTimers,
     timer1aPrescaled,
     tmp36Temperature,
+    buzzerMelody,
     dcMotorControl,
+    joystickLedMatrix,
+    rotaryEncoderCounter,
     ledMatrixScroll,
+    servoSweep,
     fourDigitStopwatch,
   ],
   headers,
