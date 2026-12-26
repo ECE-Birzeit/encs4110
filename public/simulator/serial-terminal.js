@@ -5,8 +5,9 @@
  * session, which the ENCS4110 UART lab uses: a carriage return (\r) goes back
  * to the start of the line and a line feed (\n) goes down one line without
  * going back (so "\r\n" starts a new line), a backspace moves left without
- * erasing (so "\b \b" erases), text is UTF-8, and a few ANSI escape sequences
- * clear the screen or a line and move the cursor. Keys are sent as PuTTY sends
+ * erasing (so "\b \b" erases) while 0x7F erases the character before the
+ * cursor, text is UTF-8, and a few ANSI escape sequences clear the screen or a
+ * line and move the cursor. Keys are sent as PuTTY sends
  * them: Enter as \r, Backspace as 0x7F, the arrow keys as ESC [ A to D, and
  * typed or pasted text as UTF-8 with each line break as \r. Each key is sent
  * at once; what a Backspace deletes is up to the program that reads it.
@@ -54,7 +55,7 @@ export class TerminalScreen {
       if (byte === 0x7F) {
         if (typed > 0) {
           typed--;
-          this.write([0x08, 0x20, 0x08]); // back, a space over it, back
+          this.write([byte]); // which erases it
         }
         continue;
       }
@@ -66,7 +67,7 @@ export class TerminalScreen {
       }
     }
     if (escape >= 0) {
-      this.write(bytes.slice(escape));
+      this.write(bytes.slice(escape).filter((byte) => byte !== 0x7F)); // from there on, a Backspace erases nothing
       typed = 0;
     }
     this.typed = typed;
@@ -128,10 +129,14 @@ export class TerminalScreen {
     case 0x1B:
       this.escape = { csi: false, params: "" };
       return;
+    case 0x7F: // DEL, what the Backspace key sends: a program that sends the key back erases with it
+      this.col = Math.max(0, this.col - 1);
+      this.blank(this.col, this.col + 1);
+      return;
     default:
-      if (byte >= 0x20 && byte < 0x7F) {
+      if (byte >= 0x20) {
         this.put(String.fromCharCode(byte));
-      } // other control characters (BEL, NUL, DEL, ...) show nothing
+      } // other control characters (BEL, NUL, ...) show nothing
     }
   }
 

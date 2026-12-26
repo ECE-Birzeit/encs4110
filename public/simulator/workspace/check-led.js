@@ -215,8 +215,8 @@ export function nearestBoardPin(matches, from, diagram, catalog, pinPosition) {
   return candidates.sort((a, b) => a.score - b.score)[0]?.at ?? null;
 }
 
-/** C that writes `level` to a pin: GPIOF->DATA |= (1U << 1); */
-const writeCode = (gpio, level) => `GPIO${gpio[1]}->DATA ${level ? `|= (1U << ${gpio[2]})` : `&= ~(1U << ${gpio[2]})`};`;
+/** C that writes `level` to a pin, in the course's style: GPIOF->DATA |= (1 << 1); */
+const writeCode = (gpio, level) => `GPIO${gpio[1]}->DATA ${level ? `|= (1 << ${gpio[2]})` : `&= ~(1 << ${gpio[2]})`};`;
 
 /**
  * @param id       the LED

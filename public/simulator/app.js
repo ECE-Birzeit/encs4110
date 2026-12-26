@@ -626,6 +626,13 @@ function workspaceMessage(text, level = "info") {
   elements.workspaceMessage.dataset.level = level;
 }
 
+/** What a student should read on opening the page; the Run hint would cover it. */
+function openingMessage(text) {
+  shell.hideRunHint();
+  workspaceMessage(text);
+  log(text, "warning", undefined, { category: "workspace" });
+}
+
 // ---------------------------------------------------------------------------
 // Code files
 // ---------------------------------------------------------------------------
@@ -1005,7 +1012,7 @@ function playBuzzers() {
   }
 }
 
-/** A rest shorter than this (ms) leaves the last note in view: a tune's text would flicker between the notes. */
+/** A rest shorter than this (ms) leaves the last note in view: the text would flicker between the notes. */
 const NOTE_HOLD_MS = 200;
 /** buzzer id -> { now (as below), seenMs }: the tone it had when it was last drawn. */
 const lastTones = new Map();
@@ -4313,9 +4320,30 @@ function exampleCircuitText(example) {
   return serializeDiagram(diagram ?? createDiagram({ author: "" }));
 }
 
+/**
+ * The example that saved work started from. One that this simulator does not have (any more) is only { id, gone }: the
+ * menu then names the work itself, and all of it is the student's.
+ */
+const exampleOfWork = (id) => state.examples.find((example) => example.id === id) ?? { id, gone: true };
+
+/** What the work is compared with, to tell edits: the example's code and circuit, or nothing if it is gone. */
+function baselineOf(example) {
+  return example.gone
+    ? { exampleId: example.id, source: null, diagramText: null }
+    : { exampleId: example.id, source: projectKey(example.files), diagramText: exampleCircuitText(example) };
+}
+
 function showExample(example) {
+  elements.exampleSelect.querySelector("option[data-gone]")?.remove();
+  if (example.gone) {
+    const option = new Option("Your own work", example.id);
+    option.dataset.gone = "";
+    elements.exampleSelect.prepend(option);
+  }
   elements.exampleSelect.value = example.id;
-  elements.exampleSummary.textContent = `${example.summary} Expected: ${example.expected}.`;
+  elements.exampleSummary.textContent = example.gone
+    ? "Your own code and circuit. The example they started from is no longer in this simulator."
+    : `${example.summary} Expected: ${example.expected}.`;
   setAboutExpanded(false);
 }
 
@@ -4352,12 +4380,12 @@ const workNames = (files) => fileNames([...files, { name: "circuit" }]);
 
 /** Opens work that was set aside: its files, circuit and knob positions, as they were. The student presses Run. */
 function openEarlierWork(work) {
-  const example = startingExample(state.examples, work.exampleId);
+  const example = exampleOfWork(work.exampleId);
   showExample(example);
   setFiles(work.files);
   showProblems([], null);
   loadDiagramText(work.diagramText, "your earlier circuit");
-  state.baseline = { exampleId: example.id, source: projectKey(example.files), diagramText: exampleCircuitText(example) };
+  state.baseline = baselineOf(example);
   saveSourceDraft();
   if (drafts.status === "saved") {
     // It is the current work again, and stored as that.
@@ -4386,16 +4414,20 @@ function loadExample(id) {
 /**
  * First example load: work restored from this browser (or typed while the
  * examples were loading) is kept, and the example it started from becomes
- * the baseline again, so edits stay recognizable as edits.
+ * the baseline again, so edits stay recognizable as edits. Unedited code is
+ * stored only as its example's name: when that example is gone, the starting
+ * example's code takes its place, beside the circuit as it was.
  */
 function restoreWork() {
   const draft = restored.source;
-  const example = startingExample(state.examples, draft?.exampleId);
+  const keepSource = restoredFiles(draft) !== null || elements.editor.value !== "";
+  const keepCircuit = restored.diagram !== null;
+  const from = draft?.exampleId ? exampleOfWork(draft.exampleId) : null;
+  const codeGone = from?.gone && !keepSource;
+  const example = from && !codeGone ? from : startingExample(state.examples);
   if (!example) {
     return;
   }
-  const keepSource = restoredFiles(draft) !== null || elements.editor.value !== "";
-  const keepCircuit = restored.diagram !== null;
   if (!keepSource && !keepCircuit) {
     loadExample(example.id);
     return;
@@ -4407,13 +4439,15 @@ function restoreWork() {
   if (!keepCircuit) {
     loadDiagramText(exampleCircuitText(example), `the "${example.title}" circuit`);
   }
-  state.baseline = { exampleId: example.id, source: projectKey(example.files), diagramText: exampleCircuitText(example) };
+  state.baseline = baselineOf(example);
   saveSourceDraft();
   const changes = compareWork(currentWork(), state.baseline);
   const what = [changes.source && fileNames(state.files), changes.circuit && "circuit"].filter(Boolean).join(" and ");
-  if (what) {
-    workspaceMessage(`Restored your ${what} from this browser (example "${example.title}").`);
-    log(`Restored your edited ${what} from this browser's local storage (started from example "${example.title}").`, "success", undefined, { category: "workspace" });
+  if (codeGone) {
+    openingMessage(`The example you had open is no longer in this simulator. This is "${example.title}"${changes.circuit ? ", with the circuit you had" : ""}.`);
+  } else if (what) {
+    workspaceMessage(`Restored your ${what} from this browser${example.gone ? "" : ` (example "${example.title}")`}.`);
+    log(`Restored your edited ${what} from this browser's local storage (${example.gone ? "the example they started from is no longer in this simulator" : `started from example "${example.title}"`}).`, "success", undefined, { category: "workspace" });
   }
   render();
 }
@@ -4428,7 +4462,7 @@ function openLinkedExample() {
     return;
   }
   if (!state.examples.some((example) => example.id === id)) {
-    log(`This link asks for an example named "${id}", which this simulator does not have. Choose one from the Example menu.`, "warning", undefined, { category: "workspace" });
+    openingMessage(`This link asks for an example named "${id}", which this simulator does not have. Choose one from the Example menu.`);
     return;
   }
   if (confirmExampleSwitch(id)) {
@@ -4514,8 +4548,8 @@ async function initialize() {
       }),
     );
     renderEarlierWork();
-    restoreWork();
     log("Workspace ready. Choose an example, then Run (compiles automatically).", "success");
+    restoreWork(); // after it, so that the line under the circuit shows what these two say
     openLinkedExample();
   } catch (error) {
     log(`Cannot reach the local orchestrator: ${error.message}. Start it with \`npm start\`.`, "error");

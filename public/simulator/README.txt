@@ -23,6 +23,11 @@ offline/                   The engine in the tab: transport.js answers the
 offline/cc/                The C compiler and the assembler.
 offline/assets.js          Generated: the examples, headers and device
 offline/assets/            sources, one module per example.
+                           The code of the course's examples is not here: the
+                           site puts it in from snippets/ when it is built
+                           (.vitepress/simulator-examples.mts). Only the Lab 5
+                           programs, adapted for GCC, and the three optional
+                           projects are kept here.
 
 The license notices of the course code are at the top of index.html and of
 each example's module. Student work is saved in the browser for this site.

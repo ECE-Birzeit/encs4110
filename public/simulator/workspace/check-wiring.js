@@ -642,7 +642,7 @@ function checkButton(diagram, catalog, id, context) {
   }
   const toGround = target === "GND";
   const pull = toGround ? "PUR" : "PDR";
-  const writePull = `GPIO${gpio[1]}->${pull} |= (1U << ${gpio[2]});`;
+  const writePull = `GPIO${gpio[1]}->${pull} |= (1 << ${gpio[2]});`;
   if (!live.ok) {
     return b.problem("The wiring is correct", `Pressing ${id} joins ${gpio} to ${target}. No live reading: ${live.reason}.`, live.next, { status: "waiting", ...b.path(["1", "2"], "path") });
   }

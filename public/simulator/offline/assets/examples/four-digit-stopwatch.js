@@ -12,150 +12,143 @@ export default {
   files: [
     {
       name: "main.c",
-      text: String.raw`/*
- * TM4C123 Simulator — optional project: Stopwatch
- *
- * A four-digit 7-segment display (5641AS, common cathode) shows the time as
- * SS.hh, from 00.00 to 99.99 seconds. Start/Pause starts the stopwatch and
- * pauses it; Reset stops it at 00.00.
- *
- * The four digits share their segment lines: segment pin A lights segment A
- * of every digit that is selected, and so on. Each digit has its own select
- * pin (DIG1-DIG4), the common cathode of its LEDs. The firmware lights one
- * digit at a time: every 2.5 ms Timer0A turns the digits off, puts the next
- * digit's segments on PB0-PB7 and selects that digit. Each digit is lit a
- * quarter of the time, 100 times a second, and the eye sees all four at once
- * (multiplexing).
- *
- * Wiring (in the workspace):
- *
- *   Segments  PB0 -> A (J1.3)    PB1 -> B (J1.4)    PB2 -> C (J2.2)    PB3 -> D (J4.3)
- *             PB4 -> E (J1.7)    PB5 -> F (J1.2)    PB6 -> G (J2.7)    PB7 -> DP (J2.6)
- *   Digits    PA5 -> DIG1 (J1.8)    PA2 -> DIG2 (J2.10)    PA3 -> DIG3 (J2.9)    PA4 -> DIG4 (J2.8)
- *             each through a 330 ohm resistor; a LOW pin selects its digit
- *   Buttons   PA6 (J1.9) -> Start/Pause -> GND, PA7 (J1.10) -> Reset -> GND,
- *             with the internal pull-ups on: a held button reads LOW
- *
- * The digit pins are out of order (PA5, PA2, PA3, PA4) so that the wires on
- * the canvas cross less: DIGIT_SELECT maps each digit to its pin. For a
- * common-anode 5641BS, set the display to "common anode" and invert both
- * sides: GPIOB->DATA = ~pattern, and a HIGH pin selects a digit.
- *
- * Watch ${"`"}hundredths${"`"}, ${"`"}running${"`"} and ${"`"}digit${"`"}.
- */
+      text: String.raw`// Optional project: Stopwatch
+//
+// A four-digit 7-segment display (5641AS, common cathode) shows the time as
+// SS.hh, from 00.00 to 99.99 seconds. Start/Pause starts the stopwatch and
+// pauses it; Reset stops it at 00.00.
+//
+// The four digits share their segment lines: segment pin A lights segment A
+// of every digit that is selected, and so on. Each digit has its own select
+// pin (DIG1-DIG4), the common cathode of its LEDs. The firmware lights one
+// digit at a time: every 2.5 ms Timer0A turns the digits off, puts the next
+// digit's segments on PB0-PB7 and selects that digit. Each digit is lit a
+// quarter of the time, 100 times a second, and the eye sees all four at once
+// (multiplexing).
+//
+// Wiring (in the workspace):
+//
+//   Segments  PB0 -> A (J1.3)    PB1 -> B (J1.4)    PB2 -> C (J2.2)    PB3 -> D (J4.3)
+//             PB4 -> E (J1.7)    PB5 -> F (J1.2)    PB6 -> G (J2.7)    PB7 -> DP (J2.6)
+//   Digits    PA5 -> DIG1 (J1.8)    PA2 -> DIG2 (J2.10)    PA3 -> DIG3 (J2.9)    PA4 -> DIG4 (J2.8)
+//             each through a 330 ohm resistor; a LOW pin selects its digit
+//   Buttons   PA6 (J1.9) -> Start/Pause -> GND, PA7 (J1.10) -> Reset -> GND,
+//             with the internal pull-ups on: a held button reads LOW
+//
+// The digit pins are out of order (PA5, PA2, PA3, PA4) so that the wires on
+// the canvas cross less: DIGIT_SELECT maps each digit to its pin. For a
+// common-anode 5641BS, set the display to "common anode" and invert both
+// sides: GPIOB->DATA = ~pattern, and a HIGH pin selects a digit.
+//
+// Watch hundredths, running and digit.
 #include "TM4C123.h"
 
-/* The segments of 0-9: bit 0 is A, ..., bit 6 is G. Bit 7, the decimal point, is added below. */
+// The segments of 0-9: bit 0 is A, ..., bit 6 is G. Bit 7, the decimal point, is added below.
 static const uint8_t DIGITS[10] = {
-	0x3Fu, 0x06u, 0x5Bu, 0x4Fu, 0x66u, 0x6Du, 0x7Du, 0x07u, 0x7Fu, 0x6Fu,
+	0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F,
 };
-#define DP (1u << 7)
+#define DP (1 << 7)
 
-/* The select pin of each digit, left to right: DIG1 PA5, DIG2 PA2, DIG3 PA3, DIG4 PA4. */
-static const uint8_t DIGIT_SELECT[4] = { 1u << 5, 1u << 2, 1u << 3, 1u << 4 };
-/* What each digit shows of the time in hundredths: tens of seconds, seconds, tenths, hundredths. */
-static const uint32_t PLACE[4] = { 1000u, 100u, 10u, 1u };
-#define ALL_DIGITS   0x3Cu         /* PA2-PA5 */
-#define START_PAUSE  (1u << 6)     /* PA6 */
-#define RESET_BUTTON (1u << 7)     /* PA7 */
+// The select pin of each digit, left to right: DIG1 PA5, DIG2 PA2, DIG3 PA3, DIG4 PA4
+static const uint8_t DIGIT_SELECT[4] = { (1 << 5), (1 << 2), (1 << 3), (1 << 4) };
+// What each digit shows of the time in hundredths: tens of seconds, seconds, tenths, hundredths
+static const uint32_t PLACE[4] = { 1000, 100, 10, 1 };
+#define ALL_DIGITS   0x3C                           // PA2-PA5
+#define START_PAUSE  (1 << 6)                       // PA6
+#define RESET_BUTTON (1 << 7)                       // PA7
 
-#define TICK_US             2500u  /* one timer interrupt, and one digit, every 2.5 ms */
-#define TICKS_PER_HUNDREDTH 4u     /* 4 x 2.5 ms = 10 ms */
-#define STABLE_TICKS        8u     /* a button counts once it reads the same for 8 ticks (20 ms) */
+#define TICK_US             2500                    // One timer interrupt, and one digit, every 2.5 ms
+#define TICKS_PER_HUNDREDTH 4                       // 4 x 2.5 ms = 10 ms
+#define STABLE_TICKS        8                       // A button counts once it reads the same for 8 ticks (20 ms)
 
-volatile uint32_t hundredths;      /* the time shown, in hundredths of a second: 0 to 9999 */
-volatile uint32_t running;         /* 1 while the stopwatch counts */
-volatile uint32_t digit;           /* the digit lit now: 0 (DIG1, the leftmost) to 3 (DIG4) */
+volatile uint32_t hundredths;                       // The time shown, in hundredths of a second: 0 to 9999
+volatile uint32_t running;                          // 1 while the stopwatch counts
+volatile uint32_t digit;                            // The digit lit now: 0 (DIG1, the leftmost) to 3 (DIG4)
 
-static uint32_t ticks;             /* ticks since the last hundredth */
+static uint32_t ticks;                              // Ticks since the last hundredth
 static uint32_t start_held, start_count;
 static uint32_t reset_held, reset_count;
 
-/*
- * Debounces one button: returns 1 once per press, when the pin has read LOW
- * for STABLE_TICKS ticks in a row. ${"`"}held${"`"} is the button's settled state and
- * ${"`"}count${"`"} how many ticks in a row it has read otherwise.
- */
-static uint32_t pressed(uint32_t pin, uint32_t *held, uint32_t *count)
+// Debounces one button: returns 1 once per press, when the pin has read LOW
+// for STABLE_TICKS ticks in a row. held is the button's settled state and
+// count how many ticks in a row it has read otherwise.
+uint32_t pressed(uint32_t pin, uint32_t *held, uint32_t *count)
 {
-	uint32_t down = ((GPIOA->DATA & pin) == 0u) ? 1u : 0u;
+	uint32_t down = ((GPIOA->DATA & pin) == 0) ? 1 : 0;
 	if (down == *held)
 	{
-		*count = 0u;
-		return 0u;
+		*count = 0;
+		return 0;
 	}
-	*count += 1u;
+	*count += 1;
 	if (*count < STABLE_TICKS)
 	{
-		return 0u;
+		return 0;
 	}
 	*held = down;
-	*count = 0u;
+	*count = 0;
 	return down;
 }
 
 void TIMER0A_Handler(void)
 {
-	TIMER0->ICR = 0x1u;                          /* acknowledge the time-out */
+	TIMER0->ICR = (1 << 0);                         // Acknowledge the time-out
 
 	if (pressed(START_PAUSE, &start_held, &start_count))
 	{
-		running = running ? 0u : 1u;
+		running = running ? 0 : 1;
 	}
 	if (pressed(RESET_BUTTON, &reset_held, &reset_count))
 	{
-		running = 0u;
-		hundredths = 0u;
-		ticks = 0u;
+		running = 0;
+		hundredths = 0;
+		ticks = 0;
 	}
 
 	if (running)
 	{
-		ticks += 1u;
+		ticks += 1;
 		if (ticks == TICKS_PER_HUNDREDTH)
 		{
-			ticks = 0u;
-			hundredths = (hundredths + 1u) % 10000u;   /* 99.99 -> 00.00 */
+			ticks = 0;
+			hundredths = (hundredths + 1) % 10000;   // 99.99 -> 00.00
 		}
 	}
 
-	/* Multiplexing: the next digit, whether the stopwatch runs or not. */
-	digit = (digit + 1u) % 4u;
-	GPIOA->DATA_BITS[ALL_DIGITS] = ALL_DIGITS;   /* all digits off (HIGH) */
-	GPIOB->DATA = DIGITS[(hundredths / PLACE[digit]) % 10u] | ((digit == 1u) ? DP : 0u);
-	GPIOA->DATA_BITS[ALL_DIGITS] = ALL_DIGITS & ~DIGIT_SELECT[digit];   /* select it (LOW) */
+	// Multiplexing: the next digit, whether the stopwatch runs or not
+	digit = (digit + 1) % 4;
+	GPIOA->DATA |= ALL_DIGITS;                      // All digits off (HIGH)
+	GPIOB->DATA = DIGITS[(hundredths / PLACE[digit]) % 10] | ((digit == 1) ? DP : 0);
+	GPIOA->DATA &= ~DIGIT_SELECT[digit];            // Select it (LOW)
 }
 
 int main(void)
 {
-	SYSCTL->RCGCGPIO |= (1u << 0) | (1u << 1);   /* GPIO Ports A and B */
-	while ((SYSCTL->PRGPIO & 0x03u) != 0x03u)
-	{
-	}
-	GPIOB->DIR = 0xFFu;                          /* PB0-PB7: the segments */
-	GPIOB->DEN = 0xFFu;
-	GPIOA->DATA_BITS[ALL_DIGITS] = ALL_DIGITS;   /* the digits off before they drive */
-	GPIOA->DIR |= ALL_DIGITS;                    /* PA2-PA5: the digit selects */
-	GPIOA->DIR &= ~(START_PAUSE | RESET_BUTTON); /* PA6, PA7: the buttons */
+	SYSCTL->RCGCGPIO |= (1 << 0) | (1 << 1);        // GPIO Ports A and B
+	while ((SYSCTL->PRGPIO & 0x03) != 0x03);        // Wait until both are ready
+
+	GPIOB->DIR = 0xFF;                              // PB0-PB7: the segments
+	GPIOB->DEN = 0xFF;
+	GPIOA->DATA |= ALL_DIGITS;                      // The digits off before they drive
+	GPIOA->DIR |= ALL_DIGITS;                       // PA2-PA5: the digit selects
+	GPIOA->DIR &= ~(START_PAUSE | RESET_BUTTON);    // PA6, PA7: the buttons
 	GPIOA->PUR |= START_PAUSE | RESET_BUTTON;
 	GPIOA->DEN |= ALL_DIGITS | START_PAUSE | RESET_BUTTON;
 
-	SYSCTL->RCGCTIMER |= 0x01u;                  /* Timer0 */
-	while ((SYSCTL->PRTIMER & 0x01u) == 0u)
-	{
-	}
-	TIMER0->CTL = 0x0u;
-	TIMER0->CFG = 0x0u;                          /* 32-bit */
-	TIMER0->TAMR = 0x2u;                         /* periodic, count down */
-	TIMER0->TAILR = (SystemCoreClock / 1000000u) * TICK_US - 1u;   /* 2.5 ms at 50 MHz */
-	TIMER0->ICR = 0x1u;
-	TIMER0->IMR = 0x1u;                          /* interrupt on time-out */
+	SYSCTL->RCGCTIMER |= (1 << 0);                  // Timer0
+	while ((SYSCTL->PRTIMER & (1 << 0)) == 0);      // Wait until it's ready
+	TIMER0->CTL = 0x0;
+	TIMER0->CFG = 0x0;                              // 32-bit
+	TIMER0->TAMR = 0x2;                             // Periodic, counting down
+	TIMER0->TAILR = (SystemCoreClock / 1000000) * TICK_US - 1;   // 2.5 ms at 50 MHz
+	TIMER0->ICR = (1 << 0);
+	TIMER0->IMR = (1 << 0);                         // Interrupt on time-out
 	NVIC_EnableIRQ(TIMER0A_IRQn);
-	TIMER0->CTL = 0x1u;
+	TIMER0->CTL = (1 << 0);
 
 	while (1)
 	{
-		__WFI();                                 /* the timer interrupt does the work */
+		__WFI();                                    // Sleep until the next interrupt: the handler does the work
 	}
 }
 `,
