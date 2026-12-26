@@ -45,8 +45,9 @@
   text-anchor: end;
 }
 
+/* The height of TI's print: 35 mil. */
 .lp-pinlabel {
-  font-size: 3.5px;
+  font-size: 4.5px;
   font-weight: 600;
 }
 
@@ -59,10 +60,6 @@
   font-weight: 800;
   letter-spacing: 0.06em;
   text-decoration: underline;
-}
-
-.lp-column-title.dim {
-  fill-opacity: 0.72;
 }
 
 .lp-title {
@@ -170,10 +167,6 @@
 
 .lp-switch-corner {
   fill: #6b7280;
-}
-
-.lp-pinlabel.dim {
-  fill-opacity: 0.72;
 }
 
 .lp-usb-shell {
