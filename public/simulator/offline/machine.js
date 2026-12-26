@@ -3,11 +3,12 @@
  *
  * Original project code. A JavaScript port of the register models in
  * simulator/renode/peripherals (SYSCTL clock gating and clock tree, GPIO
- * ports A-F, general-purpose timers, ADC) and of the core peripherals the
- * Renode platform provides (NVIC, SysTick), with the same register behavior
- * and the same structured events (docs/RUNTIME_EVENTS.md); and, only in this
- * edition, UART0 with its serial link to the terminal (uart.js), and I2C0 as
- * the master of the devices wired to PB2 and PB3.
+ * ports A-F, general-purpose timers, ADC, quadrature encoder interfaces) and
+ * of the core peripherals the Renode platform provides (NVIC, SysTick), with
+ * the same register behavior and the same structured events
+ * (docs/RUNTIME_EVENTS.md); and, only in this edition, UART0 with its serial
+ * link to the terminal (uart.js), and I2C0 as the master of the devices wired
+ * to PB2 and PB3.
  * Memory map as in simulator/renode/platforms: 256 KB flash at 0, 32 KB SRAM
  * at 0x20000000, named placeholders for the peripherals that exist on the
  * silicon but are not modeled.
@@ -21,6 +22,7 @@
 import { Adc } from "./adc.js";
 import { FLASH_SIZE, RAM_BASE, RAM_SIZE } from "./cc/codegen.js";
 import { CorePeripherals } from "./core.js";
+import { QEI_PCTL, QEI_PINS, QuadratureEncoderInterface } from "./qei.js";
 import { GeneralPurposeTimer } from "./timers.js";
 import { SerialPort, Uart } from "./uart.js";
 
@@ -43,7 +45,7 @@ const PLACEHOLDERS = [
   [0x4000B000, "SSI3"], [0x4000C000, "UART0"], [0x4000D000, "UART1"], [0x4000E000, "UART2"], [0x4000F000, "UART3"],
   [0x40010000, "UART4"], [0x40011000, "UART5"], [0x40012000, "UART6"], [0x40013000, "UART7"], [0x40020000, "I2C0"],
   [0x40021000, "I2C1"], [0x40022000, "I2C2"], [0x40023000, "I2C3"], [0x40028000, "PWM0"], [0x40029000, "PWM1"],
-  [0x4002C000, "QEI0"], [0x4002D000, "QEI1"], [0x40036000, "WTIMER0"], [0x40037000, "WTIMER1"], [0x4003C000, "COMP"],
+  [0x40036000, "WTIMER0"], [0x40037000, "WTIMER1"], [0x4003C000, "COMP"],
   [0x40040000, "CAN0"], [0x40041000, "CAN1"], [0x4004C000, "WTIMER2"], [0x4004D000, "WTIMER3"], [0x4004E000, "WTIMER4"],
   [0x4004F000, "WTIMER5"], [0x40050000, "USB0"], [0x40058000, "GPIOA_AHB"], [0x40059000, "GPIOB_AHB"],
   [0x4005A000, "GPIOC_AHB"], [0x4005B000, "GPIOD_AHB"], [0x4005C000, "GPIOE_AHB"], [0x4005D000, "GPIOF_AHB"],
@@ -51,6 +53,9 @@ const PLACEHOLDERS = [
 ];
 
 export { PLACEHOLDERS };
+
+/** Events that say which line of the program caused them (`file`, `line`): it uses hardware without a model. */
+const LOCATED = new Set(["unsupported-feature", "unsupported-register-access", "unimplemented-peripheral-access"]);
 
 /** Placeholders of the Renode platform that this edition models. */
 const MODELED_HERE = new Set(["UART0", "I2C0"]);
@@ -74,6 +79,7 @@ export class Machine {
     this.nextEventCount = Infinity;
     this.nextEventModel = null;
     this.firingNs = null;
+    this.pinSetups = 0; // writes to the registers that hand a pin to a peripheral, on any port
     this.sliceEnd = 0; // instruction count at which the current run slice ends
     const machine = this;
     const masks = { primask: 0, basepri: 0, faultmask: 0 };
@@ -95,6 +101,7 @@ export class Machine {
     this.core = new CorePeripherals(this);
     this.timers = Array.from({ length: 6 }, (_, index) => new GeneralPurposeTimer(this, index));
     this.adc = [new Adc(this, 0), new Adc(this, 1)];
+    this.qei = [new QuadratureEncoderInterface(this, 0), new QuadratureEncoderInterface(this, 1)];
     /** The serial link to the terminal; the session replaces it with its own, which outlives an MCU reset. */
     this.serialPort = new SerialPort();
     this.uart = new Uart(this);
@@ -104,6 +111,7 @@ export class Machine {
       ...this.gpio.map((g, port) => ({ base: port < 4 ? 0x40004000 + 0x1000 * port : 0x40024000 + 0x1000 * (port - 4), size: 0x1000, device: g })),
       ...this.timers.map((t) => ({ base: t.base, size: 0x1000, device: t })),
       ...this.adc.map((a) => ({ base: a.base, size: 0x1000, device: a })),
+      ...this.qei.map((q) => ({ base: q.base, size: 0x1000, device: q })),
       { base: this.uart.base, size: 0x1000, device: this.uart },
       { base: this.i2c.base, size: 0x1000, device: this.i2c },
       ...PLACEHOLDERS.filter(([, name]) => !MODELED_HERE.has(name)).map(([base, name]) => ({ base, size: 0x1000, device: new Placeholder(this, name, base, `${name} is not modeled yet; reads return 0 and writes are ignored`) })),
@@ -154,6 +162,9 @@ export class Machine {
     this.core?.systick.clockChanged();
     for (const timer of this.timers ?? []) {
       timer.clockChanged();
+    }
+    for (const qei of this.qei ?? []) {
+      qei.clockChanged();
     }
     this.uart?.clockChanged(); // its baud rate follows the clock
     this.reschedule();
@@ -250,6 +261,35 @@ export class Machine {
     }
   }
 
+  /** The level a timer half gives its CCP pins may have changed (PWM mode). */
+  timerOutputChanged(timer, half) {
+    for (const [pin, [index, side]] of CCP_PINS) {
+      if (index === timer && side === half) {
+        this.gpio[pin >>> 3].timerOutputChanged(pin & 7);
+      }
+    }
+  }
+
+  /**
+   * The CCP pins of a timer half that are handed to a peripheral (AFSEL = 1), but whose setup is not finished, so that they
+   * do not carry its signal: [{ pinId, problem }]. Empty when another of its pins carries it.
+   */
+  timerPinProblems(timer, half) {
+    const problems = [];
+    for (const [pin, [index, side]] of CCP_PINS) {
+      if (index === timer && side === half) {
+        const problem = this.gpio[pin >>> 3].timerPinProblem(pin & 7);
+        if (problem === "") {
+          return [];
+        }
+        if (problem) {
+          problems.push({ pinId: `P${"ABCDEF"[pin >>> 3]}${pin & 7}`, problem });
+        }
+      }
+    }
+    return problems;
+  }
+
   /**
    * Reads a 32-bit word as the register and watch panels do: between steps,
    * without side effects (no FIFO pop, no COUNTFLAG clear, no fault).
@@ -280,6 +320,10 @@ export class Machine {
   emit(type, fields = {}) {
     if (this.peeking) {
       return;
+    }
+    const place = LOCATED.has(type) ? this.positions?.[this.place] : null;
+    if (place) {
+      fields = { ...fields, file: place.file, line: place.line };
     }
     this.sink({ type, sequence: ++this.sequence, virtualTimeNs: String(Math.round(this.firingNs ?? this.nowNs())), ...fields });
   }
@@ -347,6 +391,9 @@ export class Machine {
     for (const adc of this.adc) {
       adc.reset();
     }
+    for (const qei of this.qei) {
+      qei.reset();
+    }
     this.uart.reset();
     this.i2c.reset();
   }
@@ -355,59 +402,60 @@ export class Machine {
 
   createMemory() {
     const { ram, flash, scratch } = this;
-    const io = (address, size, write, value) => this.io(address >>> 0, size, write, value);
+    // `at`: the place in the source (codegen.js), for a register the machine does not model.
+    const io = (address, size, write, value, at) => this.io(address >>> 0, size, write, value, at);
     const inRam = (a, size) => ((a - RAM_BASE) >>> 0) <= RAM_SIZE - size;
     const inFlash = (a, size) => (a >>> 0) <= FLASH_SIZE - size;
-    const r8 = (a) => (inRam(a, 1) ? ram.getUint8(a - RAM_BASE) : inFlash(a, 1) ? flash.getUint8(a) : io(a, 1, false));
-    const r16 = (a) => (inRam(a, 2) ? ram.getUint16(a - RAM_BASE, true) : inFlash(a, 2) ? flash.getUint16(a, true) : io(a, 2, false));
-    const r32 = (a) => (inRam(a, 4) ? ram.getUint32(a - RAM_BASE, true) : inFlash(a, 4) ? flash.getUint32(a, true) : io(a, 4, false));
-    const w8 = (a, v) => {
+    const r8 = (a, at) => (inRam(a, 1) ? ram.getUint8(a - RAM_BASE) : inFlash(a, 1) ? flash.getUint8(a) : io(a, 1, false, 0, at));
+    const r16 = (a, at) => (inRam(a, 2) ? ram.getUint16(a - RAM_BASE, true) : inFlash(a, 2) ? flash.getUint16(a, true) : io(a, 2, false, 0, at));
+    const r32 = (a, at) => (inRam(a, 4) ? ram.getUint32(a - RAM_BASE, true) : inFlash(a, 4) ? flash.getUint32(a, true) : io(a, 4, false, 0, at));
+    const w8 = (a, v, at) => {
       if (inRam(a, 1)) {
         ram.setUint8(a - RAM_BASE, v);
       } else if (inFlash(a, 1)) {
         flash.setUint8(a, v);
       } else {
-        io(a, 1, true, v & 0xFF);
+        io(a, 1, true, v & 0xFF, at);
       }
       return v;
     };
-    const w16 = (a, v) => {
+    const w16 = (a, v, at) => {
       if (inRam(a, 2)) {
         ram.setUint16(a - RAM_BASE, v, true);
       } else if (inFlash(a, 2)) {
         flash.setUint16(a, v, true);
       } else {
-        io(a, 2, true, v & 0xFFFF);
+        io(a, 2, true, v & 0xFFFF, at);
       }
       return v;
     };
-    const w32 = (a, v) => {
+    const w32 = (a, v, at) => {
       if (inRam(a, 4)) {
         ram.setUint32(a - RAM_BASE, v, true);
       } else if (inFlash(a, 4)) {
         flash.setUint32(a, v, true);
       } else {
-        io(a, 4, true, v >>> 0);
+        io(a, 4, true, v >>> 0, at);
       }
       return v;
     };
-    const r64 = (a) => (BigInt(r32(a + 4)) << 32n) | BigInt(r32(a));
-    const w64 = (a, v) => {
-      w32(a, Number(BigInt.asUintN(32, v)));
-      w32(a + 4, Number(BigInt.asUintN(32, v >> 32n)));
+    const r64 = (a, at) => (BigInt(r32(a + 4, at)) << 32n) | BigInt(r32(a, at));
+    const w64 = (a, v, at) => {
+      w32(a, Number(BigInt.asUintN(32, v)), at);
+      w32(a + 4, Number(BigInt.asUintN(32, v >> 32n)), at);
       return v;
     };
     return {
       r8,
-      rs8: (a) => (r8(a) << 24) >> 24,
+      rs8: (a, at) => (r8(a, at) << 24) >> 24,
       r16,
-      rs16: (a) => (r16(a) << 16) >> 16,
+      rs16: (a, at) => (r16(a, at) << 16) >> 16,
       r32,
-      rs32: (a) => r32(a) | 0,
+      rs32: (a, at) => r32(a, at) | 0,
       r64,
-      rs64: (a) => BigInt.asIntN(64, r64(a)),
-      rf32: (a) => {
-        scratch.setUint32(0, r32(a), true);
+      rs64: (a, at) => BigInt.asIntN(64, r64(a, at)),
+      rf32: (a, at) => {
+        scratch.setUint32(0, r32(a, at), true);
         return scratch.getFloat32(0, true);
       },
       rf64: (a) => {
@@ -419,9 +467,9 @@ export class Machine {
       w16,
       w32,
       w64,
-      wf32: (a, v) => {
+      wf32: (a, v, at) => {
         scratch.setFloat32(0, v, true);
-        w32(a, scratch.getUint32(0, true));
+        w32(a, scratch.getUint32(0, true), at);
         return v;
       },
       wf64: (a, v) => {
@@ -444,10 +492,17 @@ export class Machine {
   }
 
   /** Peripheral access, with the byte/halfword-to-word translation the Renode models allow. */
-  io(address, size, write, value) {
+  io(address, size, write, value, at = 0) {
     if (this.program && this.program.count >= this.program.limit) {
       this.advance(); // a register read or write sees every event due before it
     }
+    this.place = at;
+    const result = this.access(address, size, write, value);
+    this.place = 0;
+    return result;
+  }
+
+  access(address, size, write, value) {
     const page = (address - 0x40000000) >>> 12;
     const entry = page < 0x100 ? this.pages[page] : (address >>> 12) === 0xE000E ? this.corePage : null;
     if (!entry) {
@@ -570,7 +625,7 @@ const RCC_RESET = 0x078E3AD1;
 const RCC2_RESET = 0x07C06810;
 const RIS_PLL_LOCK = 1 << 6;
 const RIS_MASK = 0x00000052;
-const UNSUPPORTED_GATES = { 0x618: "UART", 0x61C: "SSI", 0x620: "I2C", 0x634: "CAN", 0x640: "PWM", 0x644: "QEI", 0x65C: "WTIMER" };
+const UNSUPPORTED_GATES = { 0x618: "UART", 0x61C: "SSI", 0x620: "I2C", 0x634: "CAN", 0x640: "PWM", 0x65C: "WTIMER" };
 const XTAL_HZ = {
   0x06: 4_000_000, 0x07: 4_096_000, 0x08: 4_915_200, 0x09: 5_000_000, 0x0A: 5_120_000, 0x0B: 6_000_000, 0x0C: 6_144_000,
   0x0D: 7_372_800, 0x0E: 8_000_000, 0x0F: 8_192_000, 0x10: 10_000_000, 0x11: 12_000_000, 0x12: 12_288_000, 0x13: 13_560_000,
@@ -596,6 +651,11 @@ class SystemControl {
 
   get adcClocks() {
     return (this.rcgcadc | ((this.rcgc0 >>> 16) & 0x3)) & 0x3;
+  }
+
+  /** QEI0 and QEI1 (RCGCQEI), also in the legacy RCGC1 (bits 8 and 9). */
+  get qeiClocks() {
+    return (this.rcgcqei | (this.rcgc1 >>> 8)) & 0x3;
   }
 
   /** UART0 to UART7 (RCGCUART), and UART0 to UART2 in the legacy RCGC1 (bits 0-2). */
@@ -637,6 +697,8 @@ class SystemControl {
     this.rcgcadc = 0;
     this.rcgcuart = 0;
     this.rcgci2c = 0;
+    this.rcgcqei = 0;
+    this.srqei = 0;
     this.rcc = RCC_RESET;
     this.rcc2 = RCC2_RESET;
     this.ris = 0;
@@ -666,11 +728,14 @@ class SystemControl {
     case 0x618: return this.rcgcuart;
     case 0x620: return this.rcgci2c;
     case 0x638: return this.rcgcadc;
+    case 0x544: return this.srqei;
+    case 0x644: return this.rcgcqei;
     case 0xA04: return this.timerClocks;
     case 0xA08: return this.gpioClocks;
     case 0xA38: return this.adcClocks;
     case 0xA18: return this.uartClocks & 0x01; // only UART0 is modeled: the others never get ready
     case 0xA20: return this.i2cClocks & 0x01; // only I2C0 is modeled
+    case 0xA44: return this.qeiClocks & ~this.srqei; // a module held in reset is not ready
     default:
       this.reportUnsupported(offset, "read", 0);
       return 0;
@@ -683,6 +748,7 @@ class SystemControl {
     const adcBefore = this.adcClocks;
     const uartBefore = this.uartClocks & 0x01;
     const i2cBefore = this.i2cClocks & 0x01;
+    const qeiBefore = this.qeiClocks;
     switch (offset) {
     case 0x108: this.rcgc2 = value & 0x0001203F; break;
     case 0x104: this.rcgc1 = value; break;
@@ -698,6 +764,15 @@ class SystemControl {
       this.rcgci2c = value & 0xF;
       this.reportUnsupportedModules(offset, value & ~0x01); // I2C1-3
       break;
+    case 0x644: this.rcgcqei = value & 0x3; break;
+    case 0x544:
+      this.srqei = value & 0x3;
+      for (const qei of this.machine.qei) {
+        if (this.srqei & (1 << qei.index)) {
+          qei.reset();
+        }
+      }
+      return;
     case 0x054:
       this.imc = value & RIS_MASK;
       if (this.imc !== 0) {
@@ -729,6 +804,7 @@ class SystemControl {
     case 0xA18:
     case 0xA20:
     case 0xA38:
+    case 0xA44:
       this.reportUnsupported(offset, "write", value, "register is read-only");
       return;
     default:
@@ -741,6 +817,12 @@ class SystemControl {
     this.gateChanges(adcBefore, this.adcClocks, 2, (n) => `ADC${n}`);
     this.gateChanges(uartBefore, this.uartClocks & 0x01, 1, () => "UART0");
     this.gateChanges(i2cBefore, this.i2cClocks & 0x01, 1, () => "I2C0");
+    this.gateChanges(qeiBefore, this.qeiClocks, 2, (n) => `QEI${n}`);
+    if (qeiBefore !== this.qeiClocks) {
+      for (const qei of this.machine.qei) {
+        qei.runTimer(); // without its clock the velocity timer rests
+      }
+    }
     if (gpioBefore !== this.gpioClocks) {
       for (const port of this.machine.gpio) {
         port.update();
@@ -1223,7 +1305,16 @@ class I2cMaster {
 
 const MAX_CHANGES_PER_WINDOW = 500;
 const WINDOW_NS = 5_000_000;
+/** 7 in a pin's PCTL field is its timer signal, TnCCP0 (timer half A) or TnCCP1 (B). */
+const CCP_PCTL = 7;
+/** The pins that carry TIMER0-5's CCP signals (data sheet table 11-2): pin index (port * 8 + pin) → [timer, half]. */
+const CCP_PINS = new Map(Object.entries({
+  PB6: "0A", PF0: "0A", PB7: "0B", PF1: "0B", PB4: "1A", PF2: "1A", PB5: "1B", PF3: "1B", PB0: "2A", PF4: "2A", PB1: "2B",
+  PB2: "3A", PB3: "3B", PC0: "4A", PC1: "4B", PC2: "5A", PC3: "5B",
+}).map(([pin, half]) => ["ABCDEF".indexOf(pin[1]) * 8 + Number(pin[2]), [Number(half[0]), half[1]]]));
 const UNLOCK_KEY = 0x4C4F434B;
+/** GPIOAFSEL, GPIODEN, GPIOAMSEL and GPIOPCTL: what hands a pin to a peripheral. */
+const PIN_SETUP = [0x420, 0x51C, 0x528, 0x52C];
 const LEVEL = { floating: "floating", low: "low", high: "high", conflict: "conflict" };
 
 /** NVIC lines of GPIO ports A-F (tm4c123gh6pm.repl). */
@@ -1242,8 +1333,11 @@ class GpioPort {
     this.resetPur = port === 2 ? 0x0F : 0;
     this.resetPctl = port === 2 ? 0x00001111 : 0;
     this.analogPins = { B: 0x30, D: 0x0F, E: 0x3F }["ABCDEF"[port]] ?? 0;
+    this.qeiPins = [...QEI_PINS.keys()].reduce((pins, pin) => (pin >>> 3 === port ? pins | (1 << (pin & 7)) : pins), 0);
+    this.qeiSeen = 0; // the pins that carry a QEI signal now, and in bits 15:8 their levels
     this.levels = new Array(8).fill(LEVEL.floating);
     this.drives = new Array(8).fill("none");
+    this.sources = new Array(8).fill(null); // the timer half that drives a pin ("TIMER1A"), null for the port's own output
     this.externalDriven = 0;
     this.externalLevel = 0;
     this.busPullUps = 0; // pins held HIGH by an I2C device's pull-up resistors (Machine.setI2cDevices)
@@ -1256,7 +1350,7 @@ class GpioPort {
     this.floatingReadReported = 0;
     this.floatingPins = 0xFF;
     this.irqAsserted = false;
-    this.rates = Array.from({ length: 8 }, () => ({ windowStartNs: 0, changes: 0, fast: false, announced: false }));
+    this.rates = Array.from({ length: 8 }, () => ({ windowStartNs: 0, changes: 0, fast: false, announced: false, skipped: 0 }));
     this.resetRegisters();
   }
 
@@ -1342,6 +1436,9 @@ class GpioPort {
       const data = (this.data & ~mask) | (raw & mask);
       if (data !== this.data) {
         this.data = data;
+        if (this.afsel !== this.resetAfsel) {
+          this.reportDigitalAlternateFunctions();
+        }
         this.update();
       }
       return;
@@ -1412,6 +1509,9 @@ class GpioPort {
       this.reportUnsupported(offset, "write", value, "register not modeled");
       return;
     }
+    if (PIN_SETUP.includes(offset)) {
+      this.machine.pinSetups += 1;
+    }
     this.update();
   }
 
@@ -1460,7 +1560,25 @@ class GpioPort {
     const uart0 = this.port === 0 ? [0, 1].reduce((pins, pin) => (((this.pctl >>> (4 * pin)) & 0xF) <= 1 ? pins | (1 << pin) : pins), 0) : 0;
     // The same for PB2 and PB3 with PCTL 3, which are I2C0's SCL and SDA (I2cMaster).
     const i2c0 = this.port === 1 ? [I2C0_SCL, I2C0_SDA].reduce((pins, pin) => ([0, I2C0_PCTL].includes((this.pctl >>> (4 * pin)) & 0xF) ? pins | (1 << pin) : pins), 0) : 0;
-    const digital = this.afsel & ~(this.analogPins & analogSetup) & ~uart0 & ~i2c0;
+    // And for the pins that carry a timer's signal with PCTL 7 (timers.js), which PWM mode drives, or a QEI's with PCTL 6
+    // (qei.js). With PCTL still 0 they wait for it too, but not once the program writes a 1 to their DATA: it takes them for
+    // GPIO outputs.
+    let carried = 0;
+    let waiting = 0;
+    let debug = 0; // PC0-PC3 as they are from reset on, the debugger's (PCTL 1), whatever the program does with the others
+    for (let pin = 0; pin < 8; pin++) {
+      const bit = 1 << pin;
+      const field = (this.pctl >>> (4 * pin)) & 0xF;
+      const ccp = CCP_PINS.has(this.port * 8 + pin);
+      const qei = (this.qeiPins & bit) !== 0;
+      carried |= (ccp && field === CCP_PCTL) || (qei && field === QEI_PCTL) ? bit : 0;
+      waiting |= field === 0 && (ccp || qei) ? bit : 0;
+      debug |= field === 1 ? this.resetAfsel & bit : 0;
+    }
+    if (!(this.afsel & waiting & (this.data | this.reportedAlternateFunctions))) {
+      carried |= waiting;
+    }
+    const digital = this.afsel & ~(this.analogPins & analogSetup) & ~uart0 & ~i2c0 & ~carried & ~debug;
     if (digital !== 0 && (digital & ~this.reportedAlternateFunctions) !== 0) {
       this.reportUnsupportedFeature("alternate-function", `AFSEL=0x${hex2(this.afsel)}: digital alternate functions on pins 0x${hex2(digital)} are not modeled; those pins are not driven by GPIO`);
     }
@@ -1471,11 +1589,86 @@ class GpioPort {
     this.resolve(true);
   }
 
-  /** 1 or 0 while this pin's own output drives it, else null (input, open drain high, alternate function, no clock). */
+  /**
+   * What keeps a QEI signal off a pin that can carry one: the setting that is missing, or "" when the pin carries it.
+   * Null when nothing is set up for it.
+   */
+  qeiPinProblem(pin) {
+    const bit = 1 << pin;
+    const field = (this.pctl >>> (4 * pin)) & 0xF;
+    if (!this.clock || (!(this.afsel & bit) && field !== QEI_PCTL)) {
+      return null;
+    }
+    return !(this.afsel & bit) ? `bit ${pin} of ${this.name}'s AFSEL is 0, not 1`
+      : field !== QEI_PCTL ? `bits ${4 * pin + 3}:${4 * pin} of ${this.name}'s PCTL are ${field}, not ${QEI_PCTL}`
+      : this.den & bit ? "" : `bit ${pin} of ${this.name}'s DEN is 0, not 1`;
+  }
+
+  /** The level of the QEI signal on a pin, true for HIGH; null while the pin carries none. */
+  qeiLevel(pin) {
+    return this.qeiPinProblem(pin) === "" ? (this.inputValue & (1 << pin)) !== 0 : null;
+  }
+
+  /** Tells the QEIs when a pin that carries one of their signals changes its level, or begins or ceases to carry one. */
+  followQei() {
+    let seen = 0;
+    for (let pin = 0; pin < 8; pin++) {
+      if (this.qeiPins & (1 << pin)) {
+        const level = this.qeiLevel(pin);
+        seen |= level === null ? 0 : (level ? 0x101 : 1) << pin;
+      }
+    }
+    if (seen !== this.qeiSeen) {
+      this.qeiSeen = seen;
+      for (const qei of this.machine.qei) {
+        qei.inputsChanged();
+      }
+    }
+  }
+
+  /**
+   * 1 or 0 while this pin's own output drives it: its DATA bit, or the timer it is handed to (AFSEL = 1). Else null
+   * (input, open drain high, another alternate function, no clock).
+   */
   drivenLevel(pin) {
     const bit = 1 << pin;
-    const driving = this.clock && (this.den & bit) && !(this.afsel & bit) && (this.dir & bit) && !((this.odr & bit) && (this.data & bit));
-    return driving ? (this.data & bit ? 1 : 0) : null;
+    if (!this.clock || !(this.den & bit)) {
+      return null;
+    }
+    const level = this.afsel & bit ? this.timerLevel(pin) : this.dir & bit ? (this.data & bit) !== 0 : null;
+    return level === null || (level && this.odr & bit) ? null : level ? 1 : 0;
+  }
+
+  /** The timer half whose signal is on a pin (7 in its PCTL field): [timer, "A"|"B"], or undefined. */
+  timerSignal(pin) {
+    return ((this.pctl >>> (4 * pin)) & 0xF) === CCP_PCTL ? CCP_PINS.get(this.port * 8 + pin) : undefined;
+  }
+
+  /**
+   * What keeps the timer signal off a CCP pin that is handed to a peripheral (AFSEL = 1): the setting that is missing, or ""
+   * when the pin carries it. Null when the pin is not handed over, or to another peripheral.
+   */
+  timerPinProblem(pin) {
+    const bit = 1 << pin;
+    const field = (this.pctl >>> (4 * pin)) & 0xF;
+    if (!this.clock || !(this.afsel & bit) || ![0, CCP_PCTL].includes(field) || (field === 0 && this.amsel & bit)) {
+      return null;
+    }
+    return field !== CCP_PCTL ? `bits ${4 * pin + 3}:${4 * pin} of ${this.name}'s PCTL are 0, not 7`
+      : this.den & bit ? "" : `bit ${pin} of ${this.name}'s DEN is 0, not 1`;
+  }
+
+  /** The level of the timer signal on a pin handed to it: true, false, or null when no timer drives it. */
+  timerLevel(pin) {
+    const signal = this.timerSignal(pin);
+    return signal ? this.machine.timers[signal[0]].halves[signal[1] === "A" ? 0 : 1].output : null;
+  }
+
+  /** The timer whose signal this pin can carry changed it. */
+  timerOutputChanged(pin) {
+    if (this.afsel & (1 << pin)) {
+      this.update();
+    }
   }
 
   resolve(emitChanges) {
@@ -1489,22 +1682,23 @@ class GpioPort {
       const bit = 1 << pin;
       let level;
       let drive;
-      const outputDriving = clock && (this.den & bit) && !(this.afsel & bit) && (this.dir & bit) && !((this.odr & bit) && (this.data & bit));
+      const driven = this.drivenLevel(pin);
+      const outputDriving = driven !== null;
       const externalDriving = (this.externalDriven & bit) !== 0;
       // What the pins linked to this one drive (setPinLinks): a pressed keypad key, for example.
       let linkedHigh = false;
       let linkedLow = false;
       for (const other of this.machine.pinLinks.get(this.port * 8 + pin) ?? []) {
-        const driven = this.machine.gpio[other >>> 3].drivenLevel(other & 7);
-        linkedHigh ||= driven === 1;
-        linkedLow ||= driven === 0;
+        const linked = this.machine.gpio[other >>> 3].drivenLevel(other & 7);
+        linkedHigh ||= linked === 1;
+        linkedLow ||= linked === 0;
       }
-      const own = (this.data & bit) !== 0;
+      const own = driven === 1;
       const high = (externalDriving && (this.externalLevel & bit) !== 0) || linkedHigh;
       const low = (externalDriving && (this.externalLevel & bit) === 0) || linkedLow;
       if (outputDriving) {
         drivenMask |= bit;
-        drivenBits |= this.data & bit;
+        drivenBits |= own ? bit : 0;
       }
       if (outputDriving && (own ? low : high)) {
         level = LEVEL.conflict;
@@ -1534,11 +1728,14 @@ class GpioPort {
       if (clock && this.den & bit && level === LEVEL.high) {
         newInput |= bit;
       }
-      if (emitChanges && (this.levels[pin] !== level || this.drives[pin] !== drive)) {
+      const signal = outputDriving && this.afsel & bit ? this.timerSignal(pin) : undefined;
+      const source = signal ? `TIMER${signal.join("")}` : null;
+      if (emitChanges && (this.levels[pin] !== level || this.drives[pin] !== drive || this.sources[pin] !== source)) {
         changed |= bit;
       }
       this.levels[pin] = level;
       this.drives[pin] = drive;
+      this.sources[pin] = source;
       floating = level === LEVEL.floating ? floating | bit : floating;
     }
     this.floatingPins = floating;
@@ -1548,6 +1745,9 @@ class GpioPort {
       this.updateInterrupts(this.inputValue, newInput);
     }
     this.inputValue = newInput;
+    if (this.afsel & this.qeiPins || this.qeiSeen) {
+      this.followQei();
+    }
     // Pins on other ports linked to an output that changed see the change now.
     const drivenChanged = (drivenMask ^ this.drivenMask) | ((drivenBits ^ this.drivenBits) & drivenMask);
     this.drivenMask = drivenMask;
@@ -1587,7 +1787,7 @@ class GpioPort {
       rate.changes++;
       if (!rate.fast && rate.changes > MAX_CHANGES_PER_WINDOW) {
         rate.fast = true;
-        if (!rate.announced) {
+        if (!rate.announced && !this.sources[pin]) { // each report of a timer's signal states the whole of it (sourceOf)
           rate.announced = true;
           this.machine.emit("pin-changes-summarized", {
             pin: { partId: "board1", pinId: `${this.prefix}${pin}` },
@@ -1596,6 +1796,7 @@ class GpioPort {
         }
       }
       if (rate.fast && rate.changes > 1) {
+        rate.skipped++;
         this.unreportedPins |= bit;
         changed &= ~bit;
       }
@@ -1620,14 +1821,18 @@ class GpioPort {
       if ((changed & (1 << pin)) === 0) {
         continue;
       }
+      const { skipped } = this.rates[pin];
+      this.rates[pin].skipped = 0;
       this.machine.emit("digital-pin-changed", {
         pin: { partId: "board1", pinId: `${this.prefix}${pin}` },
         level: levelJson(this.levels[pin]),
         state: this.levels[pin],
         drive: this.drives[pin],
+        ...this.sourceOf(pin),
         update: this.updateCount,
         updateIndex: index++,
         updateSize: size,
+        ...(skipped ? { skipped } : {}),
       });
     }
   }
@@ -1693,8 +1898,18 @@ class GpioPort {
       peripheral: this.name,
       partId: "board1",
       cause,
-      pins: this.levels.map((level, pin) => ({ pinId: `${this.prefix}${pin}`, level: levelJson(level), state: level, drive: this.drives[pin] })),
+      pins: this.levels.map((level, pin) => ({ pinId: `${this.prefix}${pin}`, level: levelJson(level), state: level, drive: this.drives[pin], ...this.sourceOf(pin) })),
     });
+  }
+
+  /** For the events of a pin that a timer drives: { source: "TIMER1A", pwm: { duty, periodNs } }, without `pwm` while it is off or one-shot; else nothing. */
+  sourceOf(pin) {
+    const at = this.sources[pin] && this.timerSignal(pin);
+    if (!at) {
+      return null;
+    }
+    const { signal } = this.machine.timers[at[0]].halves[at[1] === "A" ? 0 : 1];
+    return { source: this.sources[pin], ...(signal && { pwm: signal }) };
   }
 
   reportUnsupported(offset, access, value, reason) {

@@ -24,6 +24,18 @@ export const ANALOG_LIMITS = Object.freeze({ minVolts: 0, maxVolts: 5.5, minCels
 /** At most this many groups of pins joined through the circuit (pressed keypad keys) at once (TM4C123GPIO.MaxLinkGroups). */
 export const MAX_LINK_GROUPS = 24;
 
+/**
+ * Whether these are changes that the circuit makes at the board's pins one after the other, as the simulation takes them
+ * (timePasses()): lists of { pin: "PA6", level: "low", "high" or "release" } and { links }, the groups of pins it joins.
+ */
+export function areCircuitChanges(changes) {
+  const isPin = (name) => typeof name === "string" && /^P[A-F][0-7]$/.test(name);
+  const areLinks = (groups) => Array.isArray(groups) && groups.length <= MAX_LINK_GROUPS && groups.every((group) => Array.isArray(group) && group.length >= 2 && group.every(isPin))
+    && new Set(groups.flat()).size === groups.flat().length;
+  return Array.isArray(changes) && changes.length > 0 && changes.every((list) => Array.isArray(list)
+    && list.every((change) => (change?.links !== undefined ? areLinks(change.links) : isPin(change?.pin) && ["low", "high", "release"].includes(change.level))));
+}
+
 /** On-board RGB LED channels (driven through transistors; HIGH = on). */
 export const BOARD_LEDS = Object.freeze({
   red: "PF1",
@@ -42,9 +54,12 @@ export function createBoardState() {
   };
 }
 
-function setPin(state, pinId, { level, state: pinState, drive }) {
-  state.pins[pinId] = { level, state: pinState, drive };
+function setPin(state, pinId, { level, state: pinState, drive, source, pwm }) {
+  state.pins[pinId] = { level, state: pinState, drive, ...(source && { source }), ...(pwm && { pwm }) };
 }
+
+/** "TIMER1A", the timer half that drives a pin (the `source` of its events), as the course writes it: "Timer1A". */
+export const timerName = (source) => source.replace("TIMER", "Timer");
 
 /**
  * Applies one simulator event. Returns true if the board view changed.
@@ -94,7 +109,7 @@ export function describePin(state, pinId) {
   }
   const label = pin.state === "high" ? "HIGH" : pin.state === "low" ? "LOW" : pin.state === "conflict" ? "CONFLICT" : "FLOATING";
   const detail = {
-    output: "GPIO output",
+    output: pin.source ? `${timerName(pin.source)} PWM output` : "GPIO output",
     "pull-up": "internal pull-up",
     "pull-down": "internal pull-down",
     external: "external (switch)",

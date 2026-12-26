@@ -10,6 +10,7 @@ import { all, redirects, sidebar } from "./lab.mts"
 import { registerDiagrams, datasheetRefs } from "./registers.mts"
 import { registerHover } from "./register-hover.mts"
 import { folderGroup, merge, groupEdges } from "./extras.mts"
+import { simulatorExamples } from "./simulator-examples.mts"
 
 // Five top-level groups: Getting Started, Experiments (the parts, then the extras, its header is
 // the Lab Overview), Lab Notes, Training Assignments, Resources (Downloads and
@@ -123,6 +124,7 @@ export default withPwa(defineConfig({
           '.c': cProgramIcon,
         },
       }),
+      simulatorExamples(srcDir),
     ],
   },
 

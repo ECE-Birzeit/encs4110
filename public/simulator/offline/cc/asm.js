@@ -1144,11 +1144,12 @@ export class AssemblyProgram {
         break;
       }
       const { setup, address, after } = this.memoryOperand(ops, 1, ins, unit);
+      const place = this.context.position(unit.file, ins.line);
       body.push(...setup);
       if (load) {
-        body.push(...(rt === 15 ? [`{ const $t = ${read}(${address}); ${after.join(" ")} ${branch("$t & ~1").join(" ")} }`] : [`${REG_JS[rt]} = ${read}(${address}) >>> 0;`, ...after]));
+        body.push(...(rt === 15 ? [`{ const $t = ${read}(${address}, ${place}); ${after.join(" ")} ${branch("$t & ~1").join(" ")} }`] : [`${REG_JS[rt]} = ${read}(${address}, ${place}) >>> 0;`, ...after]));
       } else {
-        body.push(`${write}(${address}, ${rt === 15 ? hex(address + 4) : REG_JS[rt]});`, ...after);
+        body.push(`${write}(${address}, ${rt === 15 ? hex(address + 4) : REG_JS[rt]}, ${place});`, ...after);
       }
       break;
     }

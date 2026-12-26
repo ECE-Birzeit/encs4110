@@ -8,36 +8,19 @@
 import deviceSources from "./assets/device-sources.js";
 import headers from "./assets/headers.js";
 import lab5Blink from "./assets/examples/lab5-blink.js";
+import extraQeiPosition from "./assets/examples/extra-qei-position.js";
 import lab9Potentiometer from "./assets/examples/lab9-potentiometer.js";
 import lab6Polling from "./assets/examples/lab6-polling.js";
 import lab7Systick from "./assets/examples/lab7-systick.js";
 import lab9Temperature from "./assets/examples/lab9-temperature.js";
 import lab5Rgb from "./assets/examples/lab5-rgb.js";
+import extraQeiSpeed from "./assets/examples/extra-qei-speed.js";
 import lab6Interrupt from "./assets/examples/lab6-interrupt.js";
 import lab7Timers from "./assets/examples/lab7-timers.js";
+import extraPwmFade from "./assets/examples/extra-pwm-fade.js";
 import lab8Lcd from "./assets/examples/lab8-lcd.js";
 import extraI2cLcd from "./assets/examples/extra-i2c-lcd.js";
 import lab10UartEcho from "./assets/examples/lab10-uart-echo.js";
-import keypadScan from "./assets/examples/keypad-scan.js";
-import sevenSegmentCounter from "./assets/examples/seven-segment-counter.js";
-import gpiofBlink from "./assets/examples/gpiof-blink.js";
-import dipSwitchLeds from "./assets/examples/dip-switch-leds.js";
-import externalLedButton from "./assets/examples/external-led-button.js";
-import rgbLedColors from "./assets/examples/rgb-led-colors.js";
-import lcd1602Hello from "./assets/examples/lcd1602-hello.js";
-import ldrNightLight from "./assets/examples/ldr-night-light.js";
-import adcPotentiometer from "./assets/examples/adc-potentiometer.js";
-import gpiofLedOff from "./assets/examples/gpiof-led-off.js";
-import gpiofRedLed from "./assets/examples/gpiof-red-led.js";
-import switchInterrupts from "./assets/examples/switch-interrupts.js";
-import labGpioInterrupts from "./assets/examples/lab-gpio-interrupts.js";
-import sw1RedLed from "./assets/examples/sw1-red-led.js";
-import systickBlink from "./assets/examples/systick-blink.js";
-import labSystickTimer from "./assets/examples/lab-systick-timer.js";
-import adcTemperature from "./assets/examples/adc-temperature.js";
-import threeTimers from "./assets/examples/three-timers.js";
-import timer1aPrescaled from "./assets/examples/timer1a-prescaled.js";
-import tmp36Temperature from "./assets/examples/tmp36-temperature.js";
 import dcMotorControl from "./assets/examples/dc-motor-control.js";
 import ledMatrixScroll from "./assets/examples/led-matrix-scroll.js";
 import fourDigitStopwatch from "./assets/examples/four-digit-stopwatch.js";
@@ -45,36 +28,19 @@ import fourDigitStopwatch from "./assets/examples/four-digit-stopwatch.js";
 globalThis.__TM4C123_OFFLINE_ASSETS__ = {
   examples: [
     lab5Blink,
+    extraQeiPosition,
     lab9Potentiometer,
     lab6Polling,
     lab7Systick,
     lab9Temperature,
     lab5Rgb,
+    extraQeiSpeed,
     lab6Interrupt,
     lab7Timers,
+    extraPwmFade,
     lab8Lcd,
     extraI2cLcd,
     lab10UartEcho,
-    keypadScan,
-    sevenSegmentCounter,
-    gpiofBlink,
-    dipSwitchLeds,
-    externalLedButton,
-    rgbLedColors,
-    lcd1602Hello,
-    ldrNightLight,
-    adcPotentiometer,
-    gpiofLedOff,
-    gpiofRedLed,
-    switchInterrupts,
-    labGpioInterrupts,
-    sw1RedLed,
-    systickBlink,
-    labSystickTimer,
-    adcTemperature,
-    threeTimers,
-    timer1aPrescaled,
-    tmp36Temperature,
     dcMotorControl,
     ledMatrixScroll,
     fourDigitStopwatch,

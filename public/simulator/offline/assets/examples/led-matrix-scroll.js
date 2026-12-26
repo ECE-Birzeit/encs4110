@@ -12,131 +12,136 @@ export default {
   files: [
     {
       name: "main.c",
-      text: String.raw`/*
- * TM4C123 Simulator — optional project: Scrolling text on an 8x8 LED matrix
- *
- * MESSAGE runs from right to left across a 1088AS LED matrix. For the first
- * second all 64 LEDs are on (a lamp test): a missing wire shows as a dark row
- * or a dark column.
- *
- * The matrix has 64 LEDs but only 16 pins: each LED sits between a column pin
- * (its anode) and a row pin (its cathode), and lights while its column is HIGH
- * and its row is LOW. Two columns that show different patterns cannot be on at
- * the same time, because they share the row pins. So SysTick interrupts every
- * millisecond and lights one column: it turns the last column off, puts the next
- * column's pattern on the rows and turns that column on. Each column is on an
- * eighth of the time, 125 times a second, and the eye sees all eight at once
- * (multiplexing).
- *
- * Wiring (in the workspace): each row through a 1 kilohm resistor
- *
- *   Rows     R1 PE4 (J1.5)   R2 PE0 (J2.3)   R3 PE5 (J1.6)   R4 PB5 (J1.2)
- *            R5 PA4 (J2.8)   R6 PB4 (J1.7)   R7 PA3 (J2.9)   R8 PA6 (J1.9)
- *   Columns  C1 PB2 (J2.2)   C2 PA2 (J2.10)  C3 PA7 (J1.10)  C4 PB1 (J1.4)
- *            C5 PA5 (J1.8)   C6 PB0 (J1.3)   C7 PB7 (J2.6)   C8 PB6 (J2.7)
- *
- * The pins are the ones nearest to each other, so that no two wires cross. To
- * wire it another way, change the pin in ROWS or COLUMNS below as well.
- *
- * A column pin feeds every lit LED of its column, up to eight: about 1 mA each
- * with 1 kilohm, so 8 mA in all, the most a pin of the TM4C123 is made for. For
- * a brighter display, a real board needs a transistor for each column.
- *
- * Try: change MESSAGE (capital letters, digits and spaces) or STEP_MS and run
- * again.
- */
+      text: String.raw`// Optional project: Scrolling text on an 8x8 LED matrix
+//
+// MESSAGE runs from right to left across a 1088AS LED matrix. For the first
+// second all 64 LEDs are on (a lamp test): a missing wire shows as a dark row
+// or a dark column.
+//
+// The matrix has 64 LEDs but only 16 pins: each LED sits between a column pin
+// (its anode) and a row pin (its cathode), and lights while its column is HIGH
+// and its row is LOW. Two columns that show different patterns cannot be on at
+// the same time, because they share the row pins. So SysTick interrupts every
+// millisecond and lights one column: it turns the last column off, puts the next
+// column's pattern on the rows and turns that column on. Each column is on an
+// eighth of the time, 125 times a second, and the eye sees all eight at once
+// (multiplexing).
+//
+// Wiring (in the workspace): each row through a 1 kilohm resistor
+//
+//   Rows     R1 PE4 (J1.5)   R2 PE0 (J2.3)   R3 PE5 (J1.6)   R4 PB5 (J1.2)
+//            R5 PA4 (J2.8)   R6 PB4 (J1.7)   R7 PA3 (J2.9)   R8 PA6 (J1.9)
+//   Columns  C1 PB2 (J2.2)   C2 PA2 (J2.10)  C3 PA7 (J1.10)  C4 PB1 (J1.4)
+//            C5 PA5 (J1.8)   C6 PB0 (J1.3)   C7 PB7 (J2.6)   C8 PB6 (J2.7)
+//
+// The pins are the ones nearest to each other, so that no two wires cross. To
+// wire it another way, change the pin in ROWS or COLUMNS below as well.
+//
+// A column pin feeds every lit LED of its column, up to eight: about 1 mA each
+// with 1 kilohm, so 8 mA in all, the most a pin of the TM4C123 is made for. For
+// a brighter display, a real board needs a transistor for each column.
+//
+// Try: change MESSAGE (capital letters, digits and spaces) or STEP_MS and run
+// again.
 #include "TM4C123.h"
 
 static const char MESSAGE[] = "ENCS4110 ";
 
-#define LAMP_TEST_MS 1000u         /* all LEDs on at the start */
-#define STEP_MS      100u          /* the text moves one column every 100 ms */
+#define LAMP_TEST_MS 1000                           // All LEDs on at the start
+#define STEP_MS      100                            // The text moves one column every 100 ms
 
 typedef struct
 {
 	GPIOA_Type *port;
-	uint32_t pin;                  /* a mask: 1u << 4 is pin 4 */
+	uint32_t pin;                                   // A mask: (1 << 4) is pin 4
 } Pin;
 
-/* R1 (top) to R8 */
+// R1 (top) to R8
 static const Pin ROWS[8] = {
-	{ GPIOE, 1u << 4 }, { GPIOE, 1u << 0 }, { GPIOE, 1u << 5 }, { GPIOB, 1u << 5 },  /* R1-R4: PE4, PE0, PE5, PB5 */
-	{ GPIOA, 1u << 4 }, { GPIOB, 1u << 4 }, { GPIOA, 1u << 3 }, { GPIOA, 1u << 6 },  /* R5-R8: PA4, PB4, PA3, PA6 */
+	{ GPIOE, (1 << 4) }, { GPIOE, (1 << 0) }, { GPIOE, (1 << 5) }, { GPIOB, (1 << 5) },   // R1-R4: PE4, PE0, PE5, PB5
+	{ GPIOA, (1 << 4) }, { GPIOB, (1 << 4) }, { GPIOA, (1 << 3) }, { GPIOA, (1 << 6) },   // R5-R8: PA4, PB4, PA3, PA6
 };
-/* C1 (left) to C8 */
+// C1 (left) to C8
 static const Pin COLUMNS[8] = {
-	{ GPIOB, 1u << 2 }, { GPIOA, 1u << 2 }, { GPIOA, 1u << 7 }, { GPIOB, 1u << 1 },  /* C1-C4: PB2, PA2, PA7, PB1 */
-	{ GPIOA, 1u << 5 }, { GPIOB, 1u << 0 }, { GPIOB, 1u << 7 }, { GPIOB, 1u << 6 },  /* C5-C8: PA5, PB0, PB7, PB6 */
+	{ GPIOB, (1 << 2) }, { GPIOA, (1 << 2) }, { GPIOA, (1 << 7) }, { GPIOB, (1 << 1) },   // C1-C4: PB2, PA2, PA7, PB1
+	{ GPIOA, (1 << 5) }, { GPIOB, (1 << 0) }, { GPIOB, (1 << 7) }, { GPIOB, (1 << 6) },   // C5-C8: PA5, PB0, PB7, PB6
 };
 
-/* 5x7 characters, five columns each, left to right: bit 0 is the top row (R1), bit 6 is R7. */
+// 5x7 characters, five columns each, left to right: bit 0 is the top row (R1), bit 6 is R7
 static const uint8_t DIGITS[10][5] = {
-	{ 0x3E, 0x51, 0x49, 0x45, 0x3E },  /* 0 */
-	{ 0x00, 0x42, 0x7F, 0x40, 0x00 },  /* 1 */
-	{ 0x42, 0x61, 0x51, 0x49, 0x46 },  /* 2 */
-	{ 0x21, 0x41, 0x45, 0x4B, 0x31 },  /* 3 */
-	{ 0x18, 0x14, 0x12, 0x7F, 0x10 },  /* 4 */
-	{ 0x27, 0x45, 0x45, 0x45, 0x39 },  /* 5 */
-	{ 0x3C, 0x4A, 0x49, 0x49, 0x30 },  /* 6 */
-	{ 0x01, 0x71, 0x09, 0x05, 0x03 },  /* 7 */
-	{ 0x36, 0x49, 0x49, 0x49, 0x36 },  /* 8 */
-	{ 0x06, 0x49, 0x49, 0x29, 0x1E },  /* 9 */
+	{ 0x3E, 0x51, 0x49, 0x45, 0x3E },  // 0
+	{ 0x00, 0x42, 0x7F, 0x40, 0x00 },  // 1
+	{ 0x42, 0x61, 0x51, 0x49, 0x46 },  // 2
+	{ 0x21, 0x41, 0x45, 0x4B, 0x31 },  // 3
+	{ 0x18, 0x14, 0x12, 0x7F, 0x10 },  // 4
+	{ 0x27, 0x45, 0x45, 0x45, 0x39 },  // 5
+	{ 0x3C, 0x4A, 0x49, 0x49, 0x30 },  // 6
+	{ 0x01, 0x71, 0x09, 0x05, 0x03 },  // 7
+	{ 0x36, 0x49, 0x49, 0x49, 0x36 },  // 8
+	{ 0x06, 0x49, 0x49, 0x29, 0x1E },  // 9
 };
 static const uint8_t LETTERS[26][5] = {
-	{ 0x7E, 0x11, 0x11, 0x11, 0x7E },  /* A */
-	{ 0x7F, 0x49, 0x49, 0x49, 0x36 },  /* B */
-	{ 0x3E, 0x41, 0x41, 0x41, 0x22 },  /* C */
-	{ 0x7F, 0x41, 0x41, 0x22, 0x1C },  /* D */
-	{ 0x7F, 0x49, 0x49, 0x49, 0x41 },  /* E */
-	{ 0x7F, 0x09, 0x09, 0x09, 0x01 },  /* F */
-	{ 0x3E, 0x41, 0x49, 0x49, 0x7A },  /* G */
-	{ 0x7F, 0x08, 0x08, 0x08, 0x7F },  /* H */
-	{ 0x00, 0x41, 0x7F, 0x41, 0x00 },  /* I */
-	{ 0x20, 0x40, 0x41, 0x3F, 0x01 },  /* J */
-	{ 0x7F, 0x08, 0x14, 0x22, 0x41 },  /* K */
-	{ 0x7F, 0x40, 0x40, 0x40, 0x40 },  /* L */
-	{ 0x7F, 0x02, 0x0C, 0x02, 0x7F },  /* M */
-	{ 0x7F, 0x04, 0x08, 0x10, 0x7F },  /* N */
-	{ 0x3E, 0x41, 0x41, 0x41, 0x3E },  /* O */
-	{ 0x7F, 0x09, 0x09, 0x09, 0x06 },  /* P */
-	{ 0x3E, 0x41, 0x51, 0x21, 0x5E },  /* Q */
-	{ 0x7F, 0x09, 0x19, 0x29, 0x46 },  /* R */
-	{ 0x46, 0x49, 0x49, 0x49, 0x31 },  /* S */
-	{ 0x01, 0x01, 0x7F, 0x01, 0x01 },  /* T */
-	{ 0x3F, 0x40, 0x40, 0x40, 0x3F },  /* U */
-	{ 0x1F, 0x20, 0x40, 0x20, 0x1F },  /* V */
-	{ 0x3F, 0x40, 0x38, 0x40, 0x3F },  /* W */
-	{ 0x63, 0x14, 0x08, 0x14, 0x63 },  /* X */
-	{ 0x07, 0x08, 0x70, 0x08, 0x07 },  /* Y */
-	{ 0x61, 0x51, 0x49, 0x45, 0x43 },  /* Z */
+	{ 0x7E, 0x11, 0x11, 0x11, 0x7E },  // A
+	{ 0x7F, 0x49, 0x49, 0x49, 0x36 },  // B
+	{ 0x3E, 0x41, 0x41, 0x41, 0x22 },  // C
+	{ 0x7F, 0x41, 0x41, 0x22, 0x1C },  // D
+	{ 0x7F, 0x49, 0x49, 0x49, 0x41 },  // E
+	{ 0x7F, 0x09, 0x09, 0x09, 0x01 },  // F
+	{ 0x3E, 0x41, 0x49, 0x49, 0x7A },  // G
+	{ 0x7F, 0x08, 0x08, 0x08, 0x7F },  // H
+	{ 0x00, 0x41, 0x7F, 0x41, 0x00 },  // I
+	{ 0x20, 0x40, 0x41, 0x3F, 0x01 },  // J
+	{ 0x7F, 0x08, 0x14, 0x22, 0x41 },  // K
+	{ 0x7F, 0x40, 0x40, 0x40, 0x40 },  // L
+	{ 0x7F, 0x02, 0x0C, 0x02, 0x7F },  // M
+	{ 0x7F, 0x04, 0x08, 0x10, 0x7F },  // N
+	{ 0x3E, 0x41, 0x41, 0x41, 0x3E },  // O
+	{ 0x7F, 0x09, 0x09, 0x09, 0x06 },  // P
+	{ 0x3E, 0x41, 0x51, 0x21, 0x5E },  // Q
+	{ 0x7F, 0x09, 0x19, 0x29, 0x46 },  // R
+	{ 0x46, 0x49, 0x49, 0x49, 0x31 },  // S
+	{ 0x01, 0x01, 0x7F, 0x01, 0x01 },  // T
+	{ 0x3F, 0x40, 0x40, 0x40, 0x3F },  // U
+	{ 0x1F, 0x20, 0x40, 0x20, 0x1F },  // V
+	{ 0x3F, 0x40, 0x38, 0x40, 0x3F },  // W
+	{ 0x63, 0x14, 0x08, 0x14, 0x63 },  // X
+	{ 0x07, 0x08, 0x70, 0x08, 0x07 },  // Y
+	{ 0x61, 0x51, 0x49, 0x45, 0x43 },  // Z
 };
 
-volatile uint32_t milliseconds;    /* since Run */
-volatile uint32_t column;          /* the column on now: 0 (C1, the leftmost) to 7 (C8) */
+volatile uint32_t milliseconds;                     // Since Run
+volatile uint32_t column;                           // The column on now: 0 (C1, the leftmost) to 7 (C8)
 
-static uint8_t picture[8];         /* what each column shows: bit 0 is R1, a 1 is a lit LED */
-static uint32_t letter;            /* the character of MESSAGE that is coming in from the right */
-static uint32_t slice;             /* its next column: 0 to 4, then 5 for the gap after it */
+static uint8_t picture[8];                          // What each column shows: bit 0 is R1, a 1 is a lit LED
+static uint32_t letter;                             // The character of MESSAGE that is coming in from the right
+static uint32_t slice;                              // Its next column: 0 to 4, then 5 for the gap after it
 
-/* Writes one pin: DATA_BITS[mask] leaves the port's other pins as they are. */
-static void write_pin(const Pin *p, uint32_t high)
+// Writes one pin and leaves the port's other pins as they are
+void write_pin(const Pin *p, uint32_t high)
 {
-	p->port->DATA_BITS[p->pin] = high ? p->pin : 0u;
+	if (high)
+	{
+		p->port->DATA |= p->pin;
+	}
+	else
+	{
+		p->port->DATA &= ~p->pin;
+	}
 }
 
-static void make_output(const Pin *p)
+void make_output(const Pin *p)
 {
-	write_pin(p, 0u);
+	write_pin(p, 0);
 	p->port->DIR |= p->pin;
 	p->port->DEN |= p->pin;
 }
 
-/* The next column of the message, from its start again after its end. */
-static uint8_t next_column(void)
+// The next column of the message, from its start again after its end
+uint8_t next_column(void)
 {
 	char c = MESSAGE[letter];
-	uint8_t dots = 0u;                           /* a space, or the gap between characters */
-	if (slice < 5u)
+	uint8_t dots = 0;                               // A space, or the gap between characters
+	if (slice < 5)
 	{
 		if (c >= '0' && c <= '9')
 		{
@@ -147,45 +152,45 @@ static uint8_t next_column(void)
 			dots = LETTERS[c - 'A'][slice];
 		}
 	}
-	slice += 1u;
-	if (slice == 6u)
+	slice += 1;
+	if (slice == 6)
 	{
-		slice = 0u;
-		letter += 1u;
+		slice = 0;
+		letter += 1;
 		if (MESSAGE[letter] == '\0')
 		{
-			letter = 0u;
+			letter = 0;
 		}
 	}
 	return dots;
 }
 
-/* Every millisecond: the next column of the picture, and every STEP_MS the text moves on. */
+// Every millisecond: the next column of the picture, and every STEP_MS the text moves on
 void SysTick_Handler(void)
 {
 	uint32_t i;
 
-	write_pin(&COLUMNS[column], 0u);             /* this column off */
-	column = (column + 1u) % 8u;
-	for (i = 0u; i < 8u; i++)
+	write_pin(&COLUMNS[column], 0);                 // This column off
+	column = (column + 1) % 8;
+	for (i = 0; i < 8; i++)
 	{
-		write_pin(&ROWS[i], ((picture[column] >> i) & 1u) == 0u);   /* a LOW row lights */
+		write_pin(&ROWS[i], ((picture[column] >> i) & 1) == 0);   // A LOW row lights
 	}
-	write_pin(&COLUMNS[column], 1u);             /* the next one on */
+	write_pin(&COLUMNS[column], 1);                 // The next one on
 
-	milliseconds += 1u;
+	milliseconds += 1;
 	if (milliseconds == LAMP_TEST_MS)
 	{
-		for (i = 0u; i < 8u; i++)
+		for (i = 0; i < 8; i++)
 		{
-			picture[i] = 0u;                     /* the lamp test is over: start with an empty display */
+			picture[i] = 0;                         // The lamp test is over: start with an empty display
 		}
 	}
-	else if (milliseconds > LAMP_TEST_MS && milliseconds % STEP_MS == 0u)
+	else if (milliseconds > LAMP_TEST_MS && milliseconds % STEP_MS == 0)
 	{
-		for (i = 0u; i < 7u; i++)
+		for (i = 0; i < 7; i++)
 		{
-			picture[i] = picture[i + 1u];        /* one column to the left */
+			picture[i] = picture[i + 1];            // One column to the left
 		}
 		picture[7] = next_column();
 	}
@@ -195,21 +200,20 @@ int main(void)
 {
 	uint32_t i;
 
-	SYSCTL->RCGCGPIO |= (1u << 0) | (1u << 1) | (1u << 4);   /* GPIO Ports A, B and E */
-	while ((SYSCTL->PRGPIO & 0x13u) != 0x13u)
-	{
-	}
-	for (i = 0u; i < 8u; i++)
+	SYSCTL->RCGCGPIO |= (1 << 0) | (1 << 1) | (1 << 4);   // GPIO Ports A, B and E
+	while ((SYSCTL->PRGPIO & 0x13) != 0x13);        // Wait until they are ready
+
+	for (i = 0; i < 8; i++)
 	{
 		make_output(&ROWS[i]);
 		make_output(&COLUMNS[i]);
-		picture[i] = 0xFFu;                      /* the lamp test */
+		picture[i] = 0xFF;                          // The lamp test
 	}
-	SysTick_Config(SystemCoreClock / 1000u);     /* an interrupt every millisecond */
+	SysTick_Config(SystemCoreClock / 1000);         // An interrupt every millisecond
 
 	while (1)
 	{
-		__WFI();                                 /* the interrupt does the work */
+		__WFI();                                    // Sleep until the next interrupt: the handler does the work
 	}
 }
 `,

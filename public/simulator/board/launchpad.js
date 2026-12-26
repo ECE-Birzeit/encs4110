@@ -396,7 +396,7 @@ export const COMPONENTS = Object.freeze({
   J11: { title: "J11 · DEBUG USB (micro-B)", status: "visual", lines: ["Connects the ICDI to a PC on the real board", "Not simulated"] },
   J9: { title: "J9 · DEVICE USB (micro-AB)", status: "visual", lines: ["Target MCU USB 2.0 device/OTG port", "USB is not modeled"] },
   SW3: { title: "SW3 · Power select (DEBUG / DEVICE)", status: "visual", lines: ["Selects which USB connector powers the real board", "The simulated board is always powered"] },
-  D1: { title: "D1 · RGB LED", status: "simulated", lines: ["Red = PF1, Blue = PF2, Green = PF3, driven through Q1–Q3", "Lit only while its pin is a GPIO output driven HIGH (Renode events)"] },
+  D1: { title: "D1 · RGB LED", status: "simulated", lines: ["Red = PF1, Blue = PF2, Green = PF3, driven through Q1–Q3", "Lit while its pin is driven HIGH; a PWM signal dims it"] },
   D4: { title: "D4 · Power LED", status: "visual", lines: ["Shown lit while a simulation session is live"] },
   SW1: { title: "SW1 · User switch", status: "simulated", lines: ["PF4, active low; firmware must enable the internal pull-up", "Hold to press while the simulation runs"] },
   SW2: { title: "SW2 · User switch", status: "simulated", lines: ["PF0, active low; PF0 is commit-protected (GPIOLOCK/GPIOCR)", "Hold to press while the simulation runs"] },
@@ -489,16 +489,25 @@ function render() {
     </g>`;
 }
 
+/** The opacity of an LED die that is off (launchpad.css). */
+const DARK_DIE = 0.35;
+
 /** Paints simulator-derived state onto an already rendered board. */
 function update(body, part, state = {}) {
   const pins = state.pins ?? {};
-  const lit = (gpio) => state.live === true && pins[gpio]?.level === 1 && pins[gpio]?.drive === "output";
-  const leds = { redLed: lit(pinMap.onboard.redLed), greenLed: lit(pinMap.onboard.greenLed), blueLed: lit(pinMap.onboard.blueLed) };
-  for (const [id, on] of Object.entries(leds)) {
-    body.querySelector(`#${id}`)?.classList.toggle("active", on);
+  // How bright each LED looks, 0 to 1: on or off by its pin, or in between while the pin carries PWM (state.glow).
+  const brightness = (gpio) => (state.live !== true ? 0 : state.glow?.[gpio] ?? (pins[gpio]?.level === 1 && pins[gpio]?.drive === "output" ? 1 : 0));
+  const leds = { redLed: brightness(pinMap.onboard.redLed), greenLed: brightness(pinMap.onboard.greenLed), blueLed: brightness(pinMap.onboard.blueLed) };
+  for (const [id, glow] of Object.entries(leds)) {
+    const die = body.querySelector(`#${id}`);
+    die?.classList.toggle("active", glow > 0);
+    die?.style.setProperty("fill-opacity", glow > 0 && glow < 1 ? DARK_DIE + (1 - DARK_DIE) * glow : "");
   }
+  // The light around them: the color is that of the three against the brightest one, the opacity the brightest one's.
+  const brightest = Math.max(...Object.values(leds));
+  const light = (glow) => (brightest ? Math.round((255 * glow) / brightest) : 0);
   body.querySelector(".lp-rgb-glow")?.setAttribute("style",
-    `opacity:${Object.values(leds).some(Boolean) ? 1 : 0};fill:rgb(${leds.redLed ? 255 : 0},${leds.greenLed ? 255 : 0},${leds.blueLed ? 255 : 0})`);
+    `opacity:${brightest};fill:rgb(${light(leds.redLed)},${light(leds.greenLed)},${light(leds.blueLed)})`);
   body.querySelector(".lp-power-led .lp-led-off")?.classList.toggle("active", state.live === true);
   for (const node of body.querySelectorAll("[data-input]")) {
     const pressed = state.pressed?.has(node.dataset.input) === true;

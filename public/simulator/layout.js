@@ -237,6 +237,10 @@ export function createShell(dom, storage, { onRunHintDone, resizeCanvas = (chang
       return !dom.helpPanel.hidden;
     },
     finishRunHint,
+    /** Until the next visit: the hint covers part of the circuit's toolbar, where the page's messages are. */
+    hideRunHint() {
+      dom.runHint.hidden = true;
+    },
     placeRunHint,
   };
 }

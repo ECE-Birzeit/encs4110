@@ -12,138 +12,132 @@ export default {
   files: [
     {
       name: "main.c",
-      text: String.raw`/*
- * TM4C123 Simulator — optional project: DC motor direction and speed
- *
- * One half of an L293D motor driver (an H-bridge) turns a DC motor. Two pins
- * choose the direction and a PWM signal on the driver's enable sets the speed:
- *
- *   1,2EN   1A     2A     motor
- *   PWM     HIGH   LOW    forward, at the PWM's duty cycle
- *   PWM     LOW    HIGH   reverse, at the PWM's duty cycle
- *   HIGH    LOW    LOW    fast stop (both terminals at 0 V)
- *   LOW     any    any    free-running stop (the outputs are off)
- *
- * The motor sees 5 V for a part of each PWM period and nothing for the rest.
- * The period (5 ms, 200 Hz) is short for a motor, so it turns as if it had the
- * average: 60% of the time at 5 V is 60% of full speed.
- *
- * Timer0A makes the PWM with two interrupts a period: one turns the enable on
- * and counts the on time, the next turns it off and counts the rest.
- *
- * Wiring (in the workspace):
- *
- *   PA4 (J2.8)  -> 1,2EN (pin 1)       5V (J3.1)   -> VCC1 (pin 16) and VCC2 (pin 8)
- *   PA3 (J2.9)  -> 1A (pin 2)          GND (J3.2)  -> GND (pin 5)
- *   PA2 (J2.10) -> 2A (pin 7)          1Y (pin 3)  -> motor +,  2Y (pin 6) -> motor -
- *   Speed knob: 3.3V and GND at its ends, SIG -> PE3 (AIN0)
- *   On the LaunchPad: SW1 (PF4) changes the direction, SW2 (PF0) stops and starts
- *
- * A real motor needs more current than the LaunchPad's 5 V can always give:
- * feed VCC2 from a battery or a supply of its own, with its GND joined to the
- * board's GND.
- *
- * Watch ${"`"}duty${"`"}, ${"`"}reverse${"`"} and ${"`"}stopped${"`"}.
- */
+      text: String.raw`// Optional project: DC motor direction and speed
+//
+// One half of an L293D motor driver (an H-bridge) turns a DC motor. Two pins
+// choose the direction and a PWM signal on the driver's enable sets the speed:
+//
+//   1,2EN   1A     2A     motor
+//   PWM     HIGH   LOW    forward, at the PWM's duty cycle
+//   PWM     LOW    HIGH   reverse, at the PWM's duty cycle
+//   HIGH    LOW    LOW    fast stop (both terminals at 0 V)
+//   LOW     any    any    free-running stop (the outputs are off)
+//
+// The motor sees 5 V for a part of each PWM period and nothing for the rest.
+// The period (5 ms, 200 Hz) is short for a motor, so it turns as if it had the
+// average: 60% of the time at 5 V is 60% of full speed.
+//
+// Timer0A makes the PWM with two interrupts a period: one turns the enable on
+// and counts the on time, the next turns it off and counts the rest.
+//
+// Wiring (in the workspace):
+//
+//   PA4 (J2.8)  -> 1,2EN (pin 1)       5V (J3.1)   -> VCC1 (pin 16) and VCC2 (pin 8)
+//   PA3 (J2.9)  -> 1A (pin 2)          GND (J3.2)  -> GND (pin 5)
+//   PA2 (J2.10) -> 2A (pin 7)          1Y (pin 3)  -> motor +,  2Y (pin 6) -> motor -
+//   Speed knob: 3.3V and GND at its ends, SIG -> PE3 (AIN0)
+//   On the LaunchPad: SW1 (PF4) changes the direction, SW2 (PF0) stops and starts
+//
+// A real motor needs more current than the LaunchPad's 5 V can always give:
+// feed VCC2 from a battery or a supply of its own, with its GND joined to the
+// board's GND.
+//
+// Watch duty, reverse and stopped.
 #include "TM4C123.h"
 
-#define ENABLE    (1u << 4)     /* PA4 -> 1,2EN */
-#define INPUT_1A  (1u << 3)     /* PA3 -> 1A */
-#define INPUT_2A  (1u << 2)     /* PA2 -> 2A */
-#define SW1       (1u << 4)     /* PF4 */
-#define SW2       (1u << 0)     /* PF0 */
-#define KNOB      (1u << 3)     /* PE3 = AIN0 */
+#define ENABLE    (1 << 4)                          // PA4 -> 1,2EN
+#define INPUT_1A  (1 << 3)                          // PA3 -> 1A
+#define INPUT_2A  (1 << 2)                          // PA2 -> 2A
+#define SW1       (1 << 4)                          // PF4
+#define SW2       (1 << 0)                          // PF0
+#define KNOB      (1 << 3)                          // PE3 = AIN0
 
-#define PERCENT_US 50u          /* 1% of the PWM period: 100 x 50 us = 5 ms, 200 Hz */
+#define PERCENT_US 50                               // 1% of the PWM period: 100 x 50 us = 5 ms, 200 Hz
 
-volatile uint32_t duty;         /* the speed asked for: 0 to 100 % */
-volatile uint32_t reverse;      /* 0: forward, 1: reverse */
-volatile uint32_t stopped;      /* 1: fast stop */
+volatile uint32_t duty;                             // The speed asked for: 0 to 100 %
+volatile uint32_t reverse;                          // 0: forward, 1: reverse
+volatile uint32_t stopped;                          // 1: fast stop
 
-static volatile uint32_t periods;   /* PWM periods so far */
+static volatile uint32_t periods;                   // PWM periods so far
 
 void TIMER0A_Handler(void)
 {
-	uint32_t on;                                 /* the on time of this period, in % */
-	static uint32_t rest;                        /* the off time still to come, in % */
-	uint32_t next;                               /* how long until the next interrupt, in % */
+	uint32_t on;                                    // The on time of this period, in %
+	static uint32_t rest;                           // The off time still to come, in %
+	uint32_t next;                                  // How long until the next interrupt, in %
 
-	TIMER0->ICR = 0x1u;                          /* acknowledge the time-out */
+	TIMER0->ICR = (1 << 0);                         // Acknowledge the time-out
 
-	if (rest != 0u)
+	if (rest != 0)
 	{
-		GPIOA->DATA_BITS[ENABLE] = 0u;           /* the second part of the period: off */
+		GPIOA->DATA &= ~ENABLE;                     // The second part of the period: off
 		next = rest;
-		rest = 0u;
+		rest = 0;
 	}
 	else
 	{
-		periods += 1u;                           /* a new period */
-		on = stopped ? 100u : duty;
-		GPIOA->DATA_BITS[INPUT_1A | INPUT_2A] = stopped ? 0u : reverse ? INPUT_2A : INPUT_1A;
-		GPIOA->DATA_BITS[ENABLE] = (on != 0u) ? ENABLE : 0u;
-		next = (on != 0u) ? on : 100u;
-		rest = 100u - next;
+		periods += 1;                               // A new period
+		on = stopped ? 100 : duty;
+		GPIOA->DATA = (GPIOA->DATA & ~(INPUT_1A | INPUT_2A)) | (stopped ? 0 : reverse ? INPUT_2A : INPUT_1A);
+		GPIOA->DATA = (GPIOA->DATA & ~ENABLE) | ((on != 0) ? ENABLE : 0);
+		next = (on != 0) ? on : 100;
+		rest = 100 - next;
 	}
-	/* A new load restarts the count at once. */
-	TIMER0->TAILR = next * PERCENT_US * (SystemCoreClock / 1000000u) - 1u;
+	// A new load restarts the count at once
+	TIMER0->TAILR = next * PERCENT_US * (SystemCoreClock / 1000000) - 1;
 }
 
-/* The knob, 0 to 4095, with ADC0 sequencer 3 (Experiment 9). */
-static uint32_t read_knob(void)
+// The knob, 0 to 4095, with ADC0 sequencer 3 (Experiment 9)
+uint32_t read_knob(void)
 {
 	uint32_t value;
-	ADC0->PSSI = (1u << 3);                      /* start one conversion */
-	while ((ADC0->RIS & (1u << 3)) == 0u)
-	{
-	}
+	ADC0->PSSI = (1 << 3);                          // Start one conversion
+	while ((ADC0->RIS & (1 << 3)) == 0);            // Wait until it's done
 	value = ADC0->SSFIFO3;
-	ADC0->ISC = (1u << 3);
+	ADC0->ISC = (1 << 3);
 	return value;
 }
 
-static void setup(void)
+void setup(void)
 {
-	SYSCTL->RCGCGPIO |= (1u << 0) | (1u << 4) | (1u << 5);   /* GPIO Ports A, E and F */
-	SYSCTL->RCGCADC |= (1u << 0);                /* ADC0 */
-	SYSCTL->RCGCTIMER |= (1u << 0);              /* Timer0 */
-	while ((SYSCTL->PRGPIO & 0x31u) != 0x31u || (SYSCTL->PRADC & 1u) == 0u || (SYSCTL->PRTIMER & 1u) == 0u)
-	{
-	}
+	SYSCTL->RCGCGPIO |= (1 << 0) | (1 << 4) | (1 << 5);   // GPIO Ports A, E and F
+	SYSCTL->RCGCADC |= (1 << 0);                    // ADC0
+	SYSCTL->RCGCTIMER |= (1 << 0);                  // Timer0
+	while ((SYSCTL->PRGPIO & 0x31) != 0x31 || (SYSCTL->PRADC & 1) == 0 || (SYSCTL->PRTIMER & 1) == 0);
 
-	GPIOA->DATA_BITS[ENABLE | INPUT_1A | INPUT_2A] = 0u;     /* the driver off before the pins drive */
+	GPIOA->DATA &= ~(ENABLE | INPUT_1A | INPUT_2A);   // The driver off before the pins drive
 	GPIOA->DIR |= ENABLE | INPUT_1A | INPUT_2A;
 	GPIOA->DEN |= ENABLE | INPUT_1A | INPUT_2A;
 
-	GPIOF->LOCK = 0x4C4F434Bu;                   /* PF0 (SW2) is locked after reset */
+	GPIOF->LOCK = 0x4C4F434B;                       // PF0 (SW2) is locked after reset
 	GPIOF->CR |= SW2;
 	GPIOF->DIR &= ~(SW1 | SW2);
-	GPIOF->PUR |= SW1 | SW2;                     /* a held switch reads LOW */
+	GPIOF->PUR |= SW1 | SW2;                        // A held switch reads LOW
 	GPIOF->DEN |= SW1 | SW2;
 
-	GPIOE->AFSEL |= KNOB;                        /* PE3: analog input */
+	GPIOE->AFSEL |= KNOB;                           // PE3: analog input
 	GPIOE->DEN &= ~KNOB;
 	GPIOE->AMSEL |= KNOB;
-	ADC0->ACTSS &= ~(1u << 3);                   /* sequencer 3 off while configuring */
-	ADC0->EMUX &= ~0xF000u;                      /* started by software */
-	ADC0->SSMUX3 = 0u;                           /* AIN0 */
-	ADC0->SSCTL3 = (1u << 1) | (1u << 2);        /* one sample, then the flag */
-	ADC0->ACTSS |= (1u << 3);
+	ADC0->ACTSS &= ~(1 << 3);                       // Sequencer 3 off while configuring
+	ADC0->EMUX &= ~0xF000;                          // Started by software
+	ADC0->SSMUX3 = 0;                               // AIN0
+	ADC0->SSCTL3 = (1 << 1) | (1 << 2);             // One sample, then the flag
+	ADC0->ACTSS |= (1 << 3);
 
-	TIMER0->CTL = 0x0u;
-	TIMER0->CFG = 0x0u;                          /* 32-bit */
-	TIMER0->TAMR = 0x2u;                         /* periodic, count down */
-	TIMER0->TAILR = 100u * PERCENT_US * (SystemCoreClock / 1000000u) - 1u;
-	TIMER0->ICR = 0x1u;
-	TIMER0->IMR = 0x1u;                          /* interrupt on time-out */
+	TIMER0->CTL = 0x0;
+	TIMER0->CFG = 0x0;                              // 32-bit
+	TIMER0->TAMR = 0x2;                             // Periodic, counting down
+	TIMER0->TAILR = 100 * PERCENT_US * (SystemCoreClock / 1000000) - 1;
+	TIMER0->ICR = (1 << 0);
+	TIMER0->IMR = (1 << 0);                         // Interrupt on time-out
 	NVIC_EnableIRQ(TIMER0A_IRQn);
-	TIMER0->CTL = 0x1u;
+	TIMER0->CTL = (1 << 0);
 }
 
 int main(void)
 {
-	uint32_t held = 0u;                          /* the switches held at the last look */
-	uint32_t looked = 0u;
+	uint32_t held = 0;                              // The switches held at the last look
+	uint32_t looked = 0;
 
 	setup();
 	while (1)
@@ -151,25 +145,25 @@ int main(void)
 		uint32_t now;
 		uint32_t pressed;
 
-		__WFI();
-		if (periods - looked < 2u)
+		__WFI();                                    // Sleep until the next interrupt
+		if (periods - looked < 2)
 		{
-			continue;                            /* look at the knob and the switches every 10 ms */
+			continue;                               // Look at the knob and the switches every 10 ms
 		}
 		looked = periods;
 
-		duty = (read_knob() * 100u + 2048u) / 4096u;   /* 0 to 4095 -> 0 to 100 % */
+		duty = (read_knob() * 100 + 2048) / 4096;   // 0 to 4095 -> 0 to 100 %
 
 		now = ~GPIOF->DATA & (SW1 | SW2);
-		pressed = now & ~held;                   /* held now and not 10 ms ago: a new press */
+		pressed = now & ~held;                      // Held now and not 10 ms ago: a new press
 		held = now;
 		if (pressed & SW1)
 		{
-			reverse = reverse ? 0u : 1u;
+			reverse = reverse ? 0 : 1;
 		}
 		if (pressed & SW2)
 		{
-			stopped = stopped ? 0u : 1u;
+			stopped = stopped ? 0 : 1;
 		}
 	}
 }
@@ -192,12 +186,12 @@ int main(void)
     ["board1:J2.10", "drv1:2A", "green", ["h57.6", "v67.2"]],
     ["drv1:1Y", "motor1:POS", "orange", ["h-9.6"]],
     ["drv1:2Y", "motor1:NEG", "white", ["h-19.2", "v-124.8", "h48"]],
-    ["board1:J3.1", "drv1:VCC2", "red", ["h48", "v172.8"]],
+    ["board1:J3.1", "drv1:VCC2", "red", ["v-4.8", "h-48", "v177.6"]],
     ["drv1:VCC2", "drv1:VCC1", "red", ["v28.8", "h153.6", "v-163.2"]],
-    ["board1:J3.2", "drv1:GND5", "black", ["h38.4", "v153.6", "h201.6", "v-48"]],
+    ["board1:J3.2", "drv1:GND5", "black", ["v4.8", "h-28.8", "v129.6", "h288", "v-28.8"]],
     ["board1:J1.1", "pot1:VCC", "red", ["h-86.4", "v0"]],
-    ["board1:J3.9", "pot1:SIG", "green", ["h9.6", "v19.2", "h0"]],
-    ["board1:J3.2", "pot1:GND", "black", ["h38.4", "v134.4", "h0"]]
+    ["board1:J3.9", "pot1:SIG", "green", ["v-4.8", "h-124.8"]],
+    ["board1:J3.2", "pot1:GND", "black", ["v-4.8", "h-38.4", "v43.2", "h-105.6"]]
   ]
 }
 `,

@@ -12,18 +12,27 @@
  * come from Renode events. External parts only translate wiring into pin
  * drives that are applied through the real GPIO model.
  */
-import { applyEvent, createBoardState, describePin, formatVirtualTime } from "./board-state.js";
+import { BOARD_LEDS, applyEvent, createBoardState, describePin, formatVirtualTime, timerName } from "./board-state.js";
 import { BOARD_PART } from "./board/launchpad.js";
-import { CATALOG, COMMON_KINDS, KEYPAD_KEYS, LED_COLORS, LIBRARY, LIBRARY_CATEGORIES, LUX_LIMITS, RESISTOR_VALUES, TMP36_LIMITS, dipStates, formatLux, formatOhms, motorText, parseOhms, resistorBands } from "./workspace/parts.js";
+import { CATALOG, COMMON_KINDS, ENCODER_DETENTS, ENCODER_QUARTERS, JOYSTICK_AXES, KEYPAD_KEYS, LED_COLORS, LIBRARY, LIBRARY_CATEGORIES, LUX_LIMITS, RESISTOR_VALUES, STICK_WAYS, TMP36_LIMITS, dipStates, encoderContacts, formatLux, formatOhms, motorText, parseOhms, resistorBands, stickPosition } from "./workspace/parts.js";
 import { Workspace } from "./workspace/canvas.js";
 import { History, WIRE_COLORS, commands, createDiagram, findPart, parseDiagram, serializeDiagram, splitEndpoint } from "./workspace/diagram.js";
-import { buildNets, compileDrives, compileLights, evaluateCircuit } from "./workspace/netlist.js";
+import { NO_RESISTOR, buildNets, compileBuzzers, compileChannels, compileDrives, compileLights, compileServos, evaluateCircuit } from "./workspace/netlist.js";
+import { litShares, seenBrightness } from "./workspace/brightness.js";
+import { LogicCapture } from "./workspace/logic-capture.js";
+import { LogicView, formatSpan } from "./workspace/logic-view.js";
 import { MotorMotion } from "./workspace/motor.js";
+import { ServoMotion, describeServo } from "./workspace/servo.js";
+import { BuzzerTones, describeBuzzer } from "./workspace/buzzer.js";
+import { BuzzerSound, DEFAULT_VOLUME } from "./buzzer-sound.js";
 import { Persistence, SEEN_SHARE } from "./workspace/multiplex.js";
-import { checkLed } from "./workspace/check-led.js";
+import { TimerSignals } from "./workspace/timer-signals.js";
+import { canCheckWiring, checkWiring } from "./workspace/check-wiring.js";
+import { RunEvidence } from "./workspace/run-evidence.js";
 import { I2C_LCD_ADDRESSES, I2cLcdSimulation, LcdSimulation, bindI2cLcd, bindLcd, contrastOf, formatI2cAddress, parseI2cAddress } from "./workspace/lcd.js";
-import { describeAnalogInput, evaluateAnalog, potPosition } from "./workspace/analog.js";
+import { ADC_FULL_SCALE_VOLTS, describeAnalogInput, evaluateAnalog, potPosition } from "./workspace/analog.js";
 import { LatestSender } from "./latest-sender.js";
+import { UNSUPPORTED_EVENTS, UnsupportedHardware, explainUndeclared } from "./unsupported.js";
 import { DraftStore, EARLIER_LIMIT, browserStorage, compareWork, withEarlierWork } from "./draft-store.js";
 import { checkFiles, fileNames, projectKey } from "./project-files.js";
 import { describeLocation, groupDiagnostics, isNavigable, lineMarks, nextProblem, problemRange, summarize } from "./diagnostics.js";
@@ -50,11 +59,13 @@ const CAPABILITIES = [
   { name: "PLL / RCC / RCC2 system clock (16–80 MHz)", status: "verified" },
   { name: "SysTick interrupt and COUNTFLAG at the core clock", status: "verified" },
   { name: "GPTM 16/32-bit periodic timers + IRQs", status: "verified" },
+  { name: "GPTM PWM mode on the timers' pins", status: "verified" },
   { name: "CMSIS-style TM4C123.h + SystemInit (50 MHz)", status: "verified" },
   { name: "ADC0/ADC1 SS3, temperature sensor, potentiometer", status: "verified" },
+  { name: "QEI0/QEI1 encoder position, direction and speed", status: "verified" },
   { name: "LCD1602 (HD44780) in the workspace", status: "verified" },
   { name: "UART0 / serial terminal", status: "missing" },
-  { name: "Logic analyzer capture", status: "missing" },
+  { name: "Logic analyzer: HIGH and LOW over simulated time", status: "verified" },
 ];
 
 const STATUS_LABELS = {
@@ -152,6 +163,17 @@ const elements = {
   serialBaud: $("#serialBaud"),
   serialEcho: $("#serialEcho"),
   serialPanel: $("#serialPanel"),
+  analyzerTab: $("#analyzerTab"),
+  analyzerTools: $("#analyzerTools"),
+  analyzerStatus: $("#analyzerStatus"),
+  analyzerPause: $("#analyzerPause"),
+  analyzerZoomOut: $("#analyzerZoomOut"),
+  analyzerZoomIn: $("#analyzerZoomIn"),
+  analyzerScale: $("#analyzerScale"),
+  analyzerFit: $("#analyzerFit"),
+  analyzerPanel: $("#analyzerPanel"),
+  analyzerHint: $("#analyzerHint"),
+  analyzerCanvas: $("#analyzerCanvas"),
   serialScreen: $("#serialScreen"),
   serialInput: $("#serialInput"),
   workspacePane: $(".workspace"),
@@ -196,7 +218,20 @@ function readSerialPrefs() {
   }
 }
 
+/** How loud the buzzers play on this computer (0 to 100) and whether they are muted, kept in the browser. */
+const SOUND_PREFS_KEY = "tm4c123-simulator:sound";
+
+function readSoundPrefs() {
+  try {
+    const prefs = JSON.parse(browserStorage()?.getItem(SOUND_PREFS_KEY) ?? "{}");
+    return { volume: prefs?.volume >= 0 && prefs.volume <= 100 ? prefs.volume : DEFAULT_VOLUME, muted: prefs?.muted === true };
+  } catch {
+    return { volume: DEFAULT_VOLUME, muted: false }; // storage blocked or unreadable: the defaults, not remembered
+  }
+}
+
 const state = {
+  sound: readSoundPrefs(),
   registers: null, // the last "registers" message of this run
   watch: { keys: [], message: null, accepted: null }, // watched variables (watch.js), their last values, and the keys this run reads
   examples: [],
@@ -210,21 +245,36 @@ const state = {
   pressed: new Set(),
   /** Last evaluation of the wired circuit. */
   circuit: { leds: {}, lights: {}, boardInputs: {}, links: [], errors: [] },
-  /** "Check wiring" of an LED: { id, shown } (the last result, serialized), or null. */
+  /** The pins on a timer's PWM signal now: { PF2: { duty, periodNs, source, high, low } } (TimerSignals.now()). */
+  pwm: {},
+  /** "Check wiring" of a part: { id, shown } (the last result, serialized), or null. */
   wiringCheck: null,
+  /** What this run showed about the pins the program uses, for "Check wiring". */
+  evidence: new RunEvidence(),
   /** External drives currently applied to the simulator, by GPIO name. */
   appliedDrives: new Map(),
-  /** HD44780 simulations for the LCD1602 parts, by part id (live sessions only). */
+  /** HD44780 simulations for the LCD1602 parts, by part id (live sessions only). `rewired`: the wiring changed since the program started. */
   lcds: new Map(),
   /** Whether the simulator has I2C0 (the browser edition), and the devices on its bus that it was told (JSON). */
   i2c: { supported: false, applied: "[]" },
-  /** Last analog evaluation (potentiometers) and the voltages applied to the simulator. */
-  analog: { pots: {}, inputs: {}, errors: [], notes: [] },
+  /** Last analog evaluation (potentiometers, joysticks, sensors) and the voltages applied to the simulator. */
+  analog: { pots: {}, supplies: {}, inputs: {}, errors: [], notes: [] },
   appliedAnalog: new Map(),
   /** The potentiometer whose slider is being dragged, and where it is ({ id, position }), or null. Stored on release. */
   turningPot: null,
   /** A photoresistor's light (lux) or a TMP36's temperature (°C) while its slider is dragged ({ id, value }), or null. */
   turningSensor: null,
+  /** The joystick being tilted, and where its stick is ({ id, x, y }), or null: it springs back when it is let go. */
+  tiltedStick: null,
+  /** The joystick whose button is held with the inspector's Press SW, or null. */
+  panelPress: null,
+  /**
+   * How far each rotary encoder is turned in this run, clockwise positive: { steps, ahead, quarter, turning, circuit }.
+   * The knob is drawn at `steps`. The contacts are at `quarter` (in quarter steps) and follow: `ahead` has the steps
+   * they still have to make, 1 or -1 each, in the order the knob made them (turnContacts()). While the simulation makes
+   * some contact changes, `circuit` is the diagram that they were worked out for, else null.
+   */
+  encoders: new Map(),
   /** The pin groups joined through held keypad keys that the simulator has (JSON of state.circuit.links). */
   appliedLinks: "[]",
   /**
@@ -283,10 +333,15 @@ const consoleView = { filter: { ...DEFAULT_FILTER, levels: new Set(DEFAULT_FILTE
  * of simulator events cost one update.
  */
 function log(message, level = "info", virtualTimeNs, options = {}) {
-  consoleLog.add({ level, message, time: virtualTimeNs, category: options.category ?? "system", key: options.key ?? null, details: options.details ?? null });
+  const entry = consoleLog.add({ level, message, time: virtualTimeNs, category: options.category ?? "system", key: options.key ?? null, details: options.details ?? null, detailsLabel: options.detailsLabel ?? null, place: options.place ?? null });
   if (level === "error" && !shell.consoleOpen) {
     selectConsoleTab("console"); // errors are never left folded away: open at the newest message
   }
+  scheduleConsole();
+  return entry;
+}
+
+function scheduleConsole() {
   if (!consoleView.scheduled) {
     consoleView.scheduled = true;
     requestAnimationFrame(() => {
@@ -324,7 +379,7 @@ function renderConsole() {
   }
   let previous = null;
   for (const row of rows) {
-    const signature = `${row.count}|${row.time}|${row.message}`;
+    const signature = `${row.count}|${row.time}|${row.message}|${row.detailsLabel}`;
     let node = existing.get(row.key);
     if (!node) {
       node = document.createElement("div");
@@ -377,11 +432,25 @@ function fillConsoleRow(node, row) {
     count.textContent = `×${row.count}`;
     text.append(count);
   }
+  if (row.place) {
+    // The file may have been removed or renamed since that build.
+    const known = isNavigable(row.place, state.files.map((file) => file.name));
+    const place = document.createElement(known ? "button" : "span");
+    place.className = "console-place";
+    place.textContent = describeLocation(row.place);
+    if (known) {
+      place.type = "button";
+      place.title = `Go to ${describeLocation(row.place)}`;
+      place.addEventListener("click", () => goToProblem({ ...row.place, column: null, severity: row.level }));
+    }
+    text.append(" ", place);
+  }
   if (row.details?.length) {
     const details = document.createElement("details");
     details.className = "console-details";
+    details.open = node.querySelector("details")?.open ?? false; // a row that grows stays as the reader left it
     const summary = document.createElement("summary");
-    summary.textContent = `Compiler output (${row.details.length} line${row.details.length === 1 ? "" : "s"})`;
+    summary.textContent = row.detailsLabel ?? `Compiler output (${row.details.length} line${row.details.length === 1 ? "" : "s"})`;
     const pre = document.createElement("pre");
     pre.textContent = row.details.join("\n");
     details.append(summary, pre);
@@ -419,7 +488,7 @@ function recordEvent(message) {
  * reported for (projectKey). Text from the compiler is only ever set as text.
  */
 function showProblems(diagnostics, errorText, source = null) {
-  const problems = groupDiagnostics(diagnostics);
+  const problems = groupDiagnostics(explainUndeclared(diagnostics));
   state.problems = { list: problems, source };
   elements.problemsOutput.replaceChildren();
   elements.problemCount.textContent = String(problems.length + (errorText && !problems.length ? 1 : 0));
@@ -532,8 +601,14 @@ function selectConsoleTab(name) {
   elements.eventsOutput.hidden = name !== "events";
   elements.serialPanel.hidden = name !== "serial";
   elements.serialTools.hidden = name !== "serial";
-  elements.clearConsoleButton.title = name === "serial" ? "Clear the terminal screen" : "Clear the console and the events";
+  elements.analyzerPanel.hidden = name !== "analyzer";
+  elements.analyzerTools.hidden = name !== "analyzer";
+  elements.clearConsoleButton.title = name === "serial" ? "Clear the terminal screen" : name === "analyzer" ? "Clear the recorded signals" : "Clear the console and the events";
   consoleTab = name;
+  if (name === "analyzer") {
+    renderAnalyzer();
+    logicView.draw({ now: true });
+  }
   if (name === "serial") {
     elements.serialUnread.hidden = true;
     renderSerialScreen();
@@ -549,6 +624,13 @@ function workspaceMessage(text, level = "info") {
   elements.workspaceMessage.textContent = text;
   elements.workspaceMessage.title = text ?? ""; // the whole text, when two lines in the toolbar cut it short
   elements.workspaceMessage.dataset.level = level;
+}
+
+/** What a student should read on opening the page; the Run hint would cover it. */
+function openingMessage(text) {
+  shell.hideRunHint();
+  workspaceMessage(text);
+  log(text, "warning", undefined, { category: "workspace" });
 }
 
 // ---------------------------------------------------------------------------
@@ -596,6 +678,8 @@ function showFile(name) {
   editor.setSelectionRange(view.start, view.end);
   editor.scrollTop = view.scrollTop;
   editor.scrollLeft = view.scrollLeft;
+  elements.lineNumbers.scrollTop = editor.scrollTop; // with the editor, not at its next scroll event
+  syncCodeColours();
   updateCursorPosition();
   renderFileTabs();
 }
@@ -768,17 +852,100 @@ let circuitRevision = 0;
 let followed = { diagram: null, revision: -1, pressed: "" };
 /** How the DC motors turn, from every pin change (motor.js). */
 const motion = new MotorMotion();
+/** What the buzzers sound like, from every pin change (buzzer.js), and their sound on this computer. */
+const tones = new BuzzerTones();
+const AudioOutput = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+const sound = new BuzzerSound(AudioOutput ? () => new AudioOutput({ latencyHint: "interactive" }) : null, state.sound.muted ? 0 : state.sound.volume);
 
-/** Points the multiplexed displays' lighting and the motors at the circuit as it is now (wires, held buttons). */
+/** What is held and turned in the circuit now, as the netlist takes it. */
+function circuitInputs() {
+  return { pressed: state.pressed, turned: new Map([...state.encoders].map(([id, { quarter }]) => [id, quarter])) };
+}
+/** How the servos turn, from every pin change (servo.js). */
+const servos = new ServoMotion();
+
+/** Which pins a timer drives with PWM now, and how much of the time they are HIGH. */
+const timerSignals = new TimerSignals();
+/** The LEDs that look dimmer on a timer's PWM (decision D-055), as well as the board's own. A multiplexed display has its own rule. */
+const DIMMED_KINDS = new Set(["led", "rgb-led"]);
+let ledLights = { parts: [] };
+
+/**
+ * The pins on PWM (state.pwm), and the lights of state.circuit that hang on one: lit for a part of the time and as bright
+ * as that looks, instead of on or off at the moment of this evaluation.
+ */
+function followPwm() {
+  state.pwm = simulationLive() ? timerSignals.now() : {};
+  for (const [id, lights] of Object.entries(litShares(ledLights, livePinStates(), state.pwm))) {
+    for (const [name, { share, bare, pins }] of Object.entries(lights)) {
+      const all = state.circuit.leds[id] ? state.circuit.leds : state.circuit.lights[id];
+      const key = state.circuit.leds[id] ? id : name;
+      if (share > 0) {
+        const { periodNs } = state.pwm[pins[0]];
+        all[key] = { on: true, share, glow: seenBrightness(share), reason: `lit ${shareText(share)} of the time (PWM at ${frequencyText(periodNs)})`, ...(bare && { warning: NO_RESISTOR }) };
+      }
+    }
+  }
+}
+
+/** "18%", or "0.4%" of a small share. */
+const shareText = (share) => `${share < 0.01 ? Number((share * 100).toPrecision(1)) : Math.round(share * 100)}%`;
+
+/** What the logic analyzers record, from every pin change (logic-capture.js), and its picture in the Analyzer tab. */
+const capture = new LogicCapture();
+const logicView = new LogicView(elements.analyzerCanvas, capture, renderAnalyzer);
+
+/** Points the multiplexed displays' lighting, the LEDs, the motors, the servos, the buzzers and the logic analyzers at the circuit as it is now (wires, held buttons). */
 function followCircuit() {
-  const pressed = [...state.pressed].sort().join(",");
+  const inputs = circuitInputs();
+  const pressed = [...state.pressed, ...[...inputs.turned].map(([id, quarter]) => `${id} ${quarter % ENCODER_QUARTERS}`)].sort().join(",");
   if (followed.diagram === history.diagram && followed.revision === circuitRevision && followed.pressed === pressed) {
     return;
   }
   followed = { diagram: history.diagram, revision: circuitRevision, pressed };
-  const inputs = { pressed: state.pressed };
   persistence.follow(compileLights(history.diagram, CATALOG, inputs), Number(state.board.virtualTimeNs), livePinStates());
+  ledLights = compileLights(history.diagram, CATALOG, inputs, (definition) => DIMMED_KINDS.has(definition.kind));
   motion.follow(compileDrives(history.diagram, CATALOG, inputs), Number(state.board.virtualTimeNs), livePinStates());
+  const hadBuzzer = tones.any;
+  tones.follow(compileBuzzers(history.diagram, CATALOG, inputs), Number(state.board.virtualTimeNs), livePinStates());
+  if (tones.any && !hadBuzzer && simulationLive()) {
+    sound.unlock(); // a buzzer added during a run: its sound is ready before its first note
+  }
+  servos.follow(compileServos(history.diagram, CATALOG, inputs), Number(state.board.virtualTimeNs), livePinStates());
+  // After a run, the recording stays as it is.
+  capture.follow(compileChannels(history.diagram, CATALOG, inputs), Number(state.board.virtualTimeNs), simulationLive() ? livePinStates() : null);
+  renderAnalyzer();
+}
+
+/** The output tab that the student opened, "none" when they folded the output away: Run opens the signals only when neither speaks against it. */
+let ownTab = null;
+
+/** The Analyzer tab: there while the circuit has a logic analyzer; its tools, and what the pointer is on. */
+function renderAnalyzer() {
+  const present = history.diagram.parts.some((part) => CATALOG[part.type].kind === "logic-analyzer");
+  if (present && elements.analyzerTab.hidden) {
+    ownTab = null; // chosen before there was an Analyzer tab: no choice against it
+  }
+  elements.analyzerTab.hidden = !present;
+  if (consoleTab !== "analyzer") {
+    return;
+  }
+  if (!present) {
+    selectConsoleTab("console");
+    return;
+  }
+  const wired = capture.channels.length > 0;
+  elements.analyzerHint.hidden = wired;
+  elements.analyzerCanvas.hidden = !wired;
+  elements.analyzerPause.textContent = logicView.paused ? "Resume" : "Pause";
+  elements.analyzerPause.title = logicView.paused ? "Show the newest signals again" : "Hold the picture; the program runs on";
+  elements.analyzerPause.setAttribute("aria-pressed", String(logicView.paused));
+  elements.analyzerScale.textContent = `${formatSpan(logicView.division)}/div`;
+  elements.analyzerZoomIn.disabled = !logicView.canZoomIn;
+  elements.analyzerZoomOut.disabled = !logicView.canZoomOut;
+  const text = logicView.readout ?? (logicView.paused ? "Paused. Drag to look back." : "");
+  elements.analyzerStatus.textContent = text;
+  elements.analyzerStatus.title = text;
 }
 
 /** When the last virtual time arrived, and the latest time motorTimeNs() gave: { ns, wallMs, shownNs }. */
@@ -786,7 +953,7 @@ let clock = { ns: 0, wallMs: 0, shownNs: 0 };
 /** The simulator reports its time at least this often while it runs (engine.js STATUS_EVERY_MS), with some slack. */
 const REPORT_GAP_MS = 400;
 
-/** The virtual time to draw the motors at: between two reports it runs on at the simulation's speed, so that a wheel turns evenly. */
+/** The virtual time to draw the motors at (and to end the buzzers' tones by): between two reports it runs on at the simulation's speed, so that a wheel turns evenly. */
 function motorTimeNs() {
   const ns = Number(state.board.virtualTimeNs);
   if (ns !== clock.ns) {
@@ -799,26 +966,91 @@ function motorTimeNs() {
   return Math.max(ns, clock.shownNs);
 }
 
-/** With less motion asked for, the wheel stands still: the arrow and the percentage say how it turns. */
+/** With less motion asked for, a motor's wheel stands still (the arrow and the percentage say how it turns) and a servo's arm goes to its angle at once. */
 const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let motorFrame = 0;
-/** Draws the motors each frame while one turns. Every change of the simulation starts it again (render()). */
+/** Draws the motors and the servos each frame while one turns. Every change of the simulation starts it again (render()). */
 function turnMotors() {
-  if (motorFrame || state.session.state !== "running" || !motion.turning) {
+  if (motorFrame || state.session.state !== "running" || !(motion.turning || servos.turning)) {
     return;
   }
   motorFrame = requestAnimationFrame(() => {
     motorFrame = 0;
     workspace.refreshStates("dc-motor");
+    workspace.refreshStates("servo");
     refreshPartLive?.();
     turnMotors();
   });
 }
 
+/** A tone's next cycle may arrive this much later than expected (ms) before the tone counts as ended: the page and the simulator pause now and then. */
+const TONE_SLACK_MS = Object.freeze({ realTime: 50, slower: 600 });
+let toneTimer = null;
+/** Whether the buzzers are heard: not while the simulation is halted or the connection is lost. */
+let playing = false;
+
+/** Plays what the buzzers did since the last call. While one sounds it calls itself, since silence sends no event. */
+function playBuzzers() {
+  clearTimeout(toneTimer);
+  toneTimer = null;
+  if (state.session.state !== "running" || state.session.reconnecting) {
+    playing = false;
+    tones.take();
+    sound.hush();
+    return;
+  }
+  const rate = state.realTimeFactor ?? 1;
+  tones.expire(motorTimeNs() - rate * 1e6 * (rate > 0.5 ? TONE_SLACK_MS.realTime : TONE_SLACK_MS.slower));
+  const changes = tones.take();
+  sound.play(playing ? changes : tones.current(), rate); // after a halt, a tone that went on is heard again
+  playing = true;
+  if (changes.length) {
+    scheduleRefresh();
+  }
+  if (tones.sounding) {
+    toneTimer = setTimeout(playBuzzers, 25);
+  }
+}
+
+/** A rest shorter than this (ms) leaves the last note in view: the text would flicker between the notes. */
+const NOTE_HOLD_MS = 200;
+/** buzzer id -> { now (as below), seenMs }: the tone it had when it was last drawn. */
+const lastTones = new Map();
+
+/** What a buzzer does and why (describeBuzzer()), with its frequency, and `off` while this computer is muted. */
+function buzzerNow(id) {
+  const run = ["running", "paused"].includes(state.session.state) ? state.session.state : "stopped";
+  const tone = tones.at(id);
+  const { muted, volume } = state.sound;
+  const reading = state.circuit.buzzers?.[id] ?? null;
+  const now = { ...describeBuzzer({ run, reading, tone, sound: { available: sound.state !== "none", muted, volume } }), hz: tone.hz, off: muted || volume === 0 };
+  if (now.mode === "tone") {
+    lastTones.set(id, { now, seenMs: performance.now() });
+  } else if (now.mode === "silent" && run === "running" && !reading?.fault) {
+    const last = lastTones.get(id);
+    if (last && performance.now() - last.seenMs < NOTE_HOLD_MS) {
+      return { ...last.now, mode: "silent" };
+    }
+  }
+  return now;
+}
+
+function frequencyText(periodNs) {
+  const hz = 1e9 / periodNs;
+  return hz >= 10_000 ? `${(hz / 1000).toFixed(1)} kHz` : `${Math.round(hz)} Hz`;
+}
+
 /** "PWM 60% at 200 Hz". */
 function pwmText({ duty, periodNs }) {
-  const hz = 1e9 / periodNs;
-  return `PWM ${Math.round(duty * 100)}% at ${hz >= 10_000 ? `${(hz / 1000).toFixed(1)} kHz` : `${Math.round(hz)} Hz`}`;
+  return `PWM ${Math.round(duty * 100)}% at ${frequencyText(periodNs)}`;
+}
+
+/** A GPIO pin as it is now, in words: its level and what gives it, or a timer's PWM signal as a whole. */
+function pinText(gpio) {
+  const pwm = state.pwm[gpio];
+  return pwm
+    ? { label: `PWM ${shareText(pwm.duty)}`, detail: `${timerName(pwm.source)}, HIGH ${shareText(pwm.duty)} of the time at ${frequencyText(pwm.periodNs)}`, pwm: true }
+    : describePin(state.board, gpio);
 }
 
 /** What a DC motor does and why: ["Forward 60%.", "Driven with PWM 60% at 200 Hz."]. */
@@ -840,6 +1072,9 @@ function motorLines(id) {
   }
   return [speed, `Driven steadily: ${now?.reason ?? ""}.`];
 }
+
+/** What a servo does now: servos.at(), or null while no simulation runs. */
+const servoNow = (id) => (simulationLive() ? servos.at(id, motorTimeNs()) : null);
 
 /** An H-bridge pin as it is now: "HIGH", "LOW", "PWM 60% at 200 Hz", an output's voltage, or "off". */
 function bridgePinText(id, pin) {
@@ -892,13 +1127,14 @@ function shownLights(part) {
     : { on: false, reason: share > 0 ? `lit only ${(share * 100).toFixed(1)}% of the time: too briefly to be seen` : "not lit" }]));
 }
 
-/** "Lit: A B DP", 'Shows "12.34"' or "12 of 64 LEDs lit" (a part's own readout), or `nothing`. */
+/** "Lit: A B DP", 'Shows "12.34"' or "12 of 64 LEDs lit" (a part's own readout), or `nothing`; on PWM "Lit: R 100% G 5%". */
 function litText(definition, lights, nothing = "Nothing lit") {
-  const on = Object.entries(lights).filter(([, light]) => light.on).map(([name]) => name);
+  const on = Object.entries(lights).filter(([, light]) => light.on);
   if (definition.readout) {
-    return definition.readout(on);
+    return definition.readout(on.map(([name]) => name));
   }
-  return on.length ? `Lit: ${on.join(" ")}` : nothing;
+  const dimmed = on.some(([, light]) => light.share !== undefined);
+  return on.length ? `Lit: ${on.map(([name, { share }]) => (dimmed ? `${name} ${shareText(share ?? 1)}` : name)).join(" ")}` : nothing;
 }
 
 const workspace = new Workspace(elements.canvas, elements.tooltip, {
@@ -910,26 +1146,49 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
       return {
         live: simulationLive(),
         pins: livePinStates(),
+        glow: Object.fromEntries(Object.values(BOARD_LEDS).filter((gpio) => state.pwm[gpio]).map((gpio) => {
+          const { duty, high } = state.pwm[gpio];
+          return [gpio, high.level === 1 && high.drive === "output" ? seenBrightness(duty) : 0];
+        })),
         pressed: state.pressed,
         fault: simulationLive() ? state.board.fault : null,
       };
     }
     if (definition.kind === "led") {
-      return { on: simulationLive() && state.circuit.leds[part.id]?.on === true };
+      const led = simulationLive() ? state.circuit.leds[part.id] : null;
+      return { on: led?.on === true, ...(led?.glow !== undefined && { glow: led.glow }) };
     }
     if (definition.lights) {
-      const lights = shownLights(part) ?? {};
-      return { lights: Object.fromEntries(Object.entries(lights).map(([name, light]) => [name, light.on])) };
+      const lights = Object.entries(shownLights(part) ?? {});
+      const dimmed = lights.filter(([, light]) => light.glow !== undefined);
+      return {
+        lights: Object.fromEntries(lights.map(([name, light]) => [name, light.on])),
+        ...(dimmed.length && { glow: Object.fromEntries(dimmed.map(([name, light]) => [name, light.glow])) }),
+      };
     }
     if (definition.kind === "dc-motor") {
       const now = simulationLive() ? motion.at(part.id, motorTimeNs()) : null;
       return { motion: now && lessMotion.matches ? { ...now, angle: 0 } : now };
+    }
+    if (definition.kind === "buzzer") {
+      return { sound: buzzerNow(part.id) };
+    }
+    if (definition.kind === "servo") {
+      const now = servoNow(part.id);
+      return { servo: now && { ...describeServo(now), angle: lessMotion.matches ? now.target ?? now.angle : now.angle } };
     }
     if (definition.kind === "pushbutton") {
       return { pressed: state.pressed.has(part.id) };
     }
     if (definition.kind === "keypad") {
       return { keys: heldKeys(part.id) };
+    }
+    if (definition.kind === "joystick") {
+      const { x, y } = stickNow(part);
+      return { x, y, pressed: state.pressed.has(part.id) };
+    }
+    if (definition.kind === "encoder") {
+      return { steps: stepsTurned(part.id), pressed: state.pressed.has(part.id) };
     }
     if ((definition.kind === "ldr" || definition.kind === "tmp36") && state.turningSensor?.id === part.id) {
       return { value: state.turningSensor.value };
@@ -958,7 +1217,7 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
     if (definition.kind === "board") {
       const info = BOARD_PART.pinInfo(pinName);
       if (info.gpio) {
-        const live = simulationLive() ? describePin(state.board, info.gpio) : null;
+        const live = simulationLive() ? pinText(info.gpio) : null;
         const analog = analogInputOf(info.gpio);
         if (analog) {
           info.lines.push(analog.tooltip);
@@ -986,6 +1245,24 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
       lines.push(sensor ? sensor.reason : "Not evaluated");
       lines.push(sensor?.pins.length ? `Drives ADC input ${sensor.pins.join(", ")}` : "Not on an ADC pin");
     }
+    if (definition.kind === "joystick") {
+      lines[0] = pinName === "SW" ? "Push button to GND (logic-level model)" : "Two potentiometers (analog) and a push button";
+      if (JOYSTICK_AXES[pinName]) {
+        lines.push(axisText(part.id, pinName));
+      } else if (pinName === "SW") {
+        lines.push(switchText(part.id));
+      }
+      lines.push(...stickWarnings(part.id));
+    }
+    if (definition.kind === "encoder") {
+      lines[0] = pinName === "SW" ? "Push button to GND (logic-level model)" : "Two contacts to GND, each with a pull-up to + (logic-level model)";
+      if (pinName === "CLK" || pinName === "DT") {
+        lines.push(contactText(part, pinName));
+      } else if (pinName === "SW") {
+        lines.push(switchText(part.id));
+      }
+      lines.push(...encoderWarnings(part.id));
+    }
     if (definition.kind === "keypad") {
       lines[0] = "Key matrix: a held key joins its row and column (GPIO model)";
       const held = [...heldKeys(part.id)];
@@ -1011,6 +1288,14 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
     if (definition.kind === "dc-motor") {
       lines[0] = "Speed from the average voltage between + and − (no load)";
       lines.push(...motorLines(part.id));
+    }
+    if (definition.kind === "buzzer") {
+      lines[0] = "It plays the frequency of its signal";
+      lines.push(...buzzerNow(part.id).lines);
+    }
+    if (definition.kind === "servo") {
+      lines[0] = "Turns to the angle that the pulse on PWM sets (no load)";
+      lines.push(...describeServo(servoNow(part.id)).lines);
     }
     if (definition.kind === "h-bridge") {
       lines[0] = "Half-H driver outputs by the data sheet's truth table";
@@ -1052,8 +1337,15 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
     }
     return { kind: "part", title: `${part.id} · ${pin?.label ?? pinName}`, lines };
   },
-  /** What a knob turned on the drawing sets now: its percentage, the wiper voltage, and an LCD's contrast. */
+  /** What a knob turned (or a joystick tilted) on the drawing sets now: its percentage, the wiper voltage, and an LCD's contrast. */
   getKnobInfo(part) {
+    if (CATALOG[part.type].kind === "joystick") {
+      const { x, y } = stickNow(part);
+      return { title: `${part.id} X ${x}%, Y ${y}%`, lines: [axisText(part.id, "VRx"), axisText(part.id, "VRy"), switchText(part.id)] };
+    }
+    if (CATALOG[part.type].kind === "encoder") {
+      return { title: `${part.id} ${turnedText(part.id)}`, lines: [contactText(part, "CLK"), contactText(part, "DT"), switchText(part.id)] };
+    }
     const pot = state.analog.pots[part.id];
     const position = pot?.position ?? sliderPosition(part);
     const lines = [pot?.volts == null ? "Wiper: wire VCC and GND to the board's supply" : `Wiper ${pot.volts.toFixed(2)} V`];
@@ -1074,20 +1366,47 @@ const workspace = new Workspace(elements.canvas, elements.tooltip, {
       turnPotentiometer(part.id, position);
     }
   },
+  /** A joystick's stick dragged on the drawing: it tilts while it is held and springs back (null) when it is let go. */
+  onStick: (part, tilt) => tiltStick(part.id, tilt),
+  /** A rotary encoder's knob dragged around on the drawing: so many steps on, clockwise positive. */
+  onTurn: (part, steps) => turnEncoder(part.id, steps),
   isLive: () => simulationLive(),
   isInteractive(part, node) {
+    const kind = CATALOG[part.type].kind;
+    if (kind === "buzzer") {
+      return node?.dataset.input === "MUTE"; // its speaker button is this computer's, not the circuit's: at any time
+    }
     if (!simulationLive()) {
       return false;
     }
-    const kind = CATALOG[part.type].kind;
-    return kind === "pushbutton" || ((kind === "board" || kind === "keypad" || kind === "dip-switch") && Boolean(node?.dataset.input));
+    return kind === "pushbutton" || ((kind === "board" || kind === "keypad" || kind === "dip-switch" || kind === "joystick" || kind === "encoder") && Boolean(node?.dataset.input));
   },
   onPress(part, pressed, target) {
     const kind = CATALOG[part.type].kind;
+    if (kind === "buzzer") {
+      if (pressed) {
+        toggleMute();
+      }
+      return;
+    }
     if (kind === "dip-switch") {
       if (pressed) {
         flipDipSwitch(part.id, Number(target)); // a DIP switch stays where it is flipped
       }
+      return;
+    }
+    if (kind === "joystick" && target) {
+      leanStick(part, target, pressed);
+      return;
+    }
+    if (kind === "encoder" && target) {
+      if (pressed) {
+        turnEncoder(part.id, target === "cw" ? 1 : -1); // a button beside the knob: one step
+      }
+      return;
+    }
+    if (kind === "joystick" || kind === "encoder") {
+      pressSwitch(part.id, pressed);
       return;
     }
     const key = kind === "board" ? target : kind === "keypad" ? `${part.id}:${target}` : part.id;
@@ -1190,24 +1509,29 @@ workspace.addEventListener("wire", (event) => {
 
 /**
  * Re-evaluates the wired circuit with the latest simulator pin states and
- * pushes any changed external drives to the GPIO model.
+ * pushes any changed external drives to the GPIO model; resolves once those are applied.
  */
 function reevaluateCircuit() {
   followCircuit();
-  state.circuit = evaluateCircuit(history.diagram, CATALOG, livePinStates(), { pressed: state.pressed });
-  const { turningPot, turningSensor } = state;
+  state.circuit = evaluateCircuit(history.diagram, CATALOG, livePinStates(), circuitInputs());
+  followPwm();
+  const { turningPot, turningSensor, tiltedStick } = state;
   state.analog = evaluateAnalog(history.diagram, CATALOG, {
-    positions: turningPot ? { [turningPot.id]: turningPot.position } : {},
+    positions: {
+      ...(turningPot ? { [turningPot.id]: turningPot.position } : {}),
+      ...(tiltedStick ? Object.fromEntries(Object.entries(JOYSTICK_AXES).map(([pin, axis]) => [`${tiltedStick.id} ${pin}`, tiltedStick[axis]])) : {}),
+    },
     values: turningSensor ? { [turningSensor.id]: turningSensor.value } : {},
   });
   const errors = [...state.circuit.errors, ...state.analog.errors];
   if (errors.length) {
     workspaceMessage(errors[0], "error");
   }
-  syncExternalDrives();
+  const driven = syncExternalDrives();
   syncAnalogInputs();
   syncPinLinks();
   syncI2cDevices();
+  return driven;
 }
 
 /** The keys of a keypad held now. */
@@ -1221,7 +1545,7 @@ function heldKeys(id) {
  * request has all the groups, and the last one sent is the one that stays.
  */
 function syncPinLinks() {
-  if (!simulationLive() || !state.session.id) {
+  if (!simulationLive() || !state.session.id || waitsForContacts()) {
     return;
   }
   const links = state.circuit.links ?? [];
@@ -1308,10 +1632,12 @@ function syncLcds({ restart = false } = {}) {
     }
     const existing = state.lcds.get(part.id);
     if (existing) {
+      const pins = ({ signals, powered }) => JSON.stringify([signals, powered]);
+      existing.rewired ||= simulationLive() && pins(existing.binding) !== pins(binding);
       existing.binding = binding;
     } else {
       const powerOnNs = restart ? 0n : BigInt(state.board.virtualTimeNs ?? 0);
-      state.lcds.set(part.id, Object.assign(new LcdSimulation(binding, { powerOnNs }), { reportedWarnings: 0 }));
+      state.lcds.set(part.id, Object.assign(new LcdSimulation(binding, { powerOnNs }), { reportedWarnings: 0, rewired: !restart && simulationLive() }));
     }
   }
   for (const id of [...state.lcds.keys()]) {
@@ -1371,28 +1697,30 @@ function feedLcds(event) {
   }
 }
 
+/** What a circuit puts on the board's GPIO pins: gpio → "high" or "low". */
+function drivesOf(circuit) {
+  return new Map(Object.entries(circuit.boardInputs).filter(([, { level }]) => level !== null).map(([gpio, { level }]) => [gpio, level ? "high" : "low"]));
+}
+
 function syncExternalDrives() {
-  if (!simulationLive() || !state.session.id) {
-    return;
+  if (!simulationLive() || !state.session.id || waitsForContacts()) {
+    return Promise.resolve();
   }
-  const wanted = new Map();
-  for (const [gpio, input] of Object.entries(state.circuit.boardInputs)) {
-    if (input.level !== null) {
-      wanted.set(gpio, input.level ? "high" : "low");
-    }
-  }
+  const sent = [];
+  const wanted = drivesOf(state.circuit);
   for (const [gpio, level] of wanted) {
     if (state.appliedDrives.get(gpio) !== level) {
       state.appliedDrives.set(gpio, level);
-      drivePin(gpio, level);
+      sent.push(drivePin(gpio, level));
     }
   }
   for (const gpio of [...state.appliedDrives.keys()]) {
     if (!wanted.has(gpio)) {
       state.appliedDrives.delete(gpio);
-      drivePin(gpio, "release");
+      sent.push(drivePin(gpio, "release"));
     }
   }
+  return Promise.all(sent);
 }
 
 // ---------------------------------------------------------------------------
@@ -1586,7 +1914,7 @@ function renderToolbar() {
 }
 
 // ---------------------------------------------------------------------------
-// Check wiring (an LED)
+// Check wiring (an LED and the parts of the labs)
 // ---------------------------------------------------------------------------
 
 /** Whether the pin states are the running simulation's; if not, why, and what to do about it. */
@@ -1612,6 +1940,18 @@ function liveReading() {
   };
 }
 
+/** The inspector's button for a part that "Check wiring" knows. */
+function checkWiringButton(part) {
+  const check = document.createElement("button");
+  check.type = "button";
+  check.id = "checkWiringButton";
+  check.className = "check-button";
+  check.textContent = "Check wiring";
+  check.title = CATALOG[part.type].kind === "led" ? `Find out why ${part.id} is off, and what to do next` : `Check the wires of ${part.id}, and what to do next`;
+  check.addEventListener("click", () => startWiringCheck(part.id));
+  return check;
+}
+
 function startWiringCheck(id) {
   state.wiringCheck = { id, shown: null };
   updateWiringCheck();
@@ -1634,12 +1974,18 @@ function updateWiringCheck() {
     stopWiringCheck();
     return;
   }
-  const result = checkLed(history.diagram, CATALOG, check.id, {
+  const live = liveReading();
+  const lcd = live.ok ? state.lcds.get(check.id) : null;
+  const result = checkWiring(history.diagram, CATALOG, check.id, {
     circuit: state.circuit,
     pinStates: livePinStates(),
-    live: liveReading(),
+    live,
     pressed: state.pressed,
     pinPosition: (at) => workspace.pinPosition(at),
+    analog: state.analog,
+    evidence: state.evidence,
+    lcd: lcd ? { ...lcd.snapshot(), rewired: lcd.rewired } : null,
+    i2c: state.i2c.supported,
   });
   const shown = JSON.stringify(result);
   if (shown === check.shown) {
@@ -1667,7 +2013,7 @@ function updateWiringCheck() {
 function componentLiveText(id) {
   const livePins = COMPONENT_PINS[id] ?? [];
   return simulationLive()
-    ? livePins.map((gpio) => `${gpio}: ${describePin(state.board, gpio).label}`).join(" · ")
+    ? livePins.map((gpio) => `${gpio}: ${pinText(gpio).label}`).join(" · ")
     : `Pins ${livePins.join(", ")} — run the simulation to see live values`;
 }
 
@@ -1694,9 +2040,13 @@ function renderSelectionPanel() {
   const panel = elements.selectionPanel;
   refreshPartControls = null;
   refreshPartLive = null;
-  if (state.turningPot || state.turningSensor) { // its slider goes away before it was released: the part is back where it was
+  if (state.panelPress) { // its button goes away while it is held
+    pressSwitch(state.panelPress, false);
+  }
+  if (state.turningPot || state.turningSensor || state.tiltedStick) { // its slider goes away before it was released: the part is back where it was
     state.turningPot = null;
     state.turningSensor = null;
+    state.tiltedStick = null;
     reevaluateCircuit();
     workspace.refreshStates();
   }
@@ -1757,8 +2107,10 @@ function renderSelectionPanel() {
     if (!connection) {
       return;
     }
+    // The two pins by the names their tooltips use: the code speaks of PB4, not of board1:J1.7.
     const title = document.createElement("p");
-    title.textContent = `Wire ${connection[0]} → ${connection[1]}`;
+    title.append(Object.assign(document.createElement("strong"), { textContent: "Wire" }));
+    const ends = connection.slice(0, 2).map((endpoint) => Object.assign(document.createElement("p"), { className: "wire-pin", textContent: workspace.pinTitle(endpoint) }));
     const label = document.createElement("label");
     label.textContent = "Color ";
     const select = document.createElement("select");
@@ -1775,7 +2127,7 @@ function renderSelectionPanel() {
     const hint = document.createElement("p");
     hint.className = "muted";
     hint.textContent = "Drag any segment to reroute (the ends stay on their pins). Delete removes the wire.";
-    panel.append(title, label, hint);
+    panel.append(title, ...ends, label, hint);
     return;
   }
   const part = findPart(history.diagram, selection.id);
@@ -1789,8 +2141,8 @@ function renderSelectionPanel() {
   const chip = title.querySelector(".status-chip");
   const MODEL_LABELS = {
     board: "simulated (browser engine)", potentiometer: "simulated (analog)", lcd1602: "simulated (HD44780)", "lcd1602-i2c": "simulated (PCF8574 + HD44780)", breadboard: "simulated (connections)",
-    "h-bridge": "simulated (truth table)", "dc-motor": "simulated (average voltage)",
-    ldr: "simulated (analog)", tmp36: "simulated (analog)", keypad: "simulated (key matrix)", "dip-switch": "simulated (switches)",
+    "h-bridge": "simulated (truth table)", "dc-motor": "simulated (average voltage)", servo: "simulated (pulse length)", buzzer: "simulated (tone)",
+    ldr: "simulated (analog)", tmp36: "simulated (analog)", joystick: "simulated (analog + button)", encoder: "simulated (contacts + button)", keypad: "simulated (key matrix)", "dip-switch": "simulated (switches)",
   };
   chip.textContent = MODEL_LABELS[definition.kind] ?? (definition.status === "simulated" ? "simulated (logic level)" : "editor only");
   chip.dataset.status = definition.kind === "board" ? "simulated" : definition.status;
@@ -1799,16 +2151,11 @@ function renderSelectionPanel() {
   description.textContent = definition.description ?? "";
   panel.append(title, description);
 
+  if (definition.kind === "logic-analyzer") {
+    panel.append(...analyzerState(part));
+  }
   if (definition.kind === "led") {
-    panel.append(attrSelect(part, "color", ["red", "green", "blue", "yellow", "white", "orange"]));
-    const check = document.createElement("button");
-    check.type = "button";
-    check.id = "checkWiringButton";
-    check.className = "check-button";
-    check.textContent = "Check wiring";
-    check.title = `Find out why ${part.id} is off, and what to do next`;
-    check.addEventListener("click", () => startWiringCheck(part.id));
-    panel.append(check);
+    panel.append(attrSelect(part, "color", ["red", "green", "blue", "yellow", "white", "orange"]), checkWiringButton(part));
     const led = state.circuit.leds[part.id];
     if (led?.warning) {
       const warning = document.createElement("p");
@@ -1835,18 +2182,27 @@ function renderSelectionPanel() {
     panel.append(control, bands, note);
   } else if (definition.kind === "potentiometer") {
     panel.append(potentiometerControl(part));
+  } else if (definition.kind === "joystick") {
+    panel.append(joystickControl(part));
+  } else if (definition.kind === "encoder") {
+    panel.append(encoderControl(part));
   } else if (definition.kind === "ldr" || definition.kind === "tmp36") {
     panel.append(sensorControl(part, SENSOR_CONTROLS[definition.kind]));
   } else if (definition.kind === "keypad") {
     panel.append(keypadControl(part));
-  } else if (definition.kind === "dc-motor" || definition.kind === "h-bridge") {
+  } else if (["dc-motor", "h-bridge", "servo"].includes(definition.kind)) {
     panel.append(motorState(part));
+  } else if (definition.kind === "buzzer") {
+    panel.append(...buzzerControls(part));
   } else if (definition.lights) {
     panel.append(...lightsControls(part));
   } else if (definition.kind === "dip-switch") {
     panel.append(dipSwitchControl(part));
   } else if (definition.kind === "lcd1602-i2c") {
     panel.append(...i2cLcdControls(part));
+  }
+  if (canCheckWiring(definition.kind) && definition.kind !== "led") { // an LED's is above its warning
+    panel.append(checkWiringButton(part));
   }
 }
 
@@ -1917,13 +2273,111 @@ function lightsControls(part) {
   return [...controls, lit, warning];
 }
 
-/** What a DC motor does now, or an H-bridge's inputs and outputs: lines that follow the running firmware. */
-function motorState(part) {
+/** A logic analyzer's wired channels with their level now, and the way to their signals. */
+function analyzerState(part) {
   const box = document.createElement("div");
   box.className = "component-live";
-  box.id = "motorState";
+  box.id = "analyzerState";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "showSignalsButton";
+  button.className = "check-button";
+  button.textContent = "Show signals";
+  button.addEventListener("click", () => {
+    ownTab = "analyzer";
+    selectConsoleTab("analyzer");
+  });
   const show = () => {
-    const lines = CATALOG[part.type].kind === "dc-motor" ? motorLines(part.id) : bridgeLines(part);
+    const channels = capture.view().channels.filter((channel) => channel.part === part.id);
+    const wires = history.diagram.connections.flat();
+    const live = simulationLive();
+    const lines = channels.map(({ name, pins, trace }) => `${name}${pins.length ? ` (${pins.join(", ")})` : ""}${live ? `: ${{ 1: "HIGH", 0: "LOW" }[trace.levels.at(-1)] ?? "no level"}` : ""}`);
+    if (!channels.length) {
+      lines.push("Wire D0–D7 to the pins that you want to see.");
+    } else if (!wires.includes(`${part.id}:GND`)) {
+      lines.push("On a real board, wire GND too.");
+    }
+    if (box.childElementCount !== lines.length) {
+      box.replaceChildren(...lines.map(() => document.createElement("p")));
+    }
+    lines.forEach((line, i) => {
+      if (box.children[i].textContent !== line) {
+        box.children[i].textContent = line;
+      }
+    });
+  };
+  refreshPartControls = () => (findPart(history.diagram, part.id) ? show() : renderSelectionPanel());
+  refreshPartLive = show;
+  show();
+  return [box, button];
+}
+
+/** What a DC motor or a servo does now, or an H-bridge's inputs and outputs: lines that follow the running firmware. */
+function motorState(part) {
+  const { kind } = CATALOG[part.type];
+  return liveLines("motorState", part, () => (kind === "dc-motor" ? motorLines(part.id) : kind === "servo" ? describeServo(servoNow(part.id)).lines : bridgeLines(part)));
+}
+
+/** Changes how the buzzers sound on this computer: every buzzer, in every project. */
+function setSound(change) {
+  Object.assign(state.sound, change);
+  sound.volume = state.sound.muted ? 0 : state.sound.volume;
+  try {
+    browserStorage()?.setItem(SOUND_PREFS_KEY, JSON.stringify(state.sound));
+  } catch {
+    // Storage full or blocked: the setting holds for this page only.
+  }
+  workspace.refreshStates("buzzer");
+  refreshPartControls?.();
+}
+
+/** Mutes this computer, or plays again: at the default volume if the slider was at 0. */
+function toggleMute() {
+  const off = state.sound.muted || state.sound.volume === 0;
+  setSound({ muted: !off, volume: off ? state.sound.volume || DEFAULT_VOLUME : state.sound.volume });
+}
+
+/** What a buzzer does now, and how loud this computer plays it. */
+function buzzerControls(part) {
+  const lines = liveLines("buzzerState", part, () => buzzerNow(part.id).lines);
+  const showLines = refreshPartControls;
+  const label = document.createElement("label");
+  label.className = "pot-control";
+  label.append("Volume");
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.id = "buzzerVolume";
+  slider.min = "0";
+  slider.max = "100";
+  slider.step = "5";
+  slider.title = "How loud this computer plays the buzzers. It is not part of the circuit";
+  const percent = document.createElement("output");
+  percent.id = "buzzerVolumeValue";
+  const mute = document.createElement("button");
+  mute.type = "button";
+  mute.id = "buzzerMute";
+  mute.className = "check-button";
+  refreshPartControls = () => {
+    showLines();
+    const { volume, muted } = state.sound;
+    slider.value = String(volume);
+    percent.textContent = muted ? "Muted" : `${volume}%`;
+    mute.textContent = muted || volume === 0 ? "Unmute" : "Mute";
+  };
+  slider.addEventListener("input", () => setSound({ volume: Number(slider.value), muted: false }));
+  mute.addEventListener("click", toggleMute);
+  label.append(slider, percent);
+  refreshPartControls();
+  return [lines, label, mute];
+}
+
+/** Lines about a part that follow the running firmware. */
+function liveLines(id, part, linesNow) {
+  const box = document.createElement("div");
+  box.className = "component-live";
+  box.id = id;
+  const show = () => {
+    const lines = linesNow();
     if (box.childElementCount !== lines.length) {
       box.replaceChildren(...lines.map(() => document.createElement("p")));
     }
@@ -2095,7 +2549,7 @@ function keypadControl(part) {
       renderSelectionPanel();
       return;
     }
-    const pins = keypadGpios(part.id);
+    const pins = gpiosOf(part);
     wiring.textContent = `Wiring: ${Object.entries(pins).map(([pin, gpios]) => `${pin} ${gpios.length ? gpios.join("/") : "—"}`).join(", ")}`;
     const keys = [...heldKeys(part.id)];
     held.textContent = simulationLive()
@@ -2107,12 +2561,12 @@ function keypadControl(part) {
   return wrapper;
 }
 
-/** The board GPIOs on each keypad pin's net: { R1: ["PE0"], ... }. */
-function keypadGpios(id) {
+/** The board GPIOs on the net of each of a part's pins: a keypad's { R1: ["PE0"], ... }. */
+function gpiosOf(part) {
   const nets = buildNets(history.diagram, CATALOG);
   const result = {};
-  for (const pin of CATALOG.keypad.pins) {
-    const root = nets.strong.find(`${id}:${pin.name}`);
+  for (const pin of CATALOG[part.type].pins) {
+    const root = nets.strong.find(`${part.id}:${pin.name}`);
     const gpios = new Set();
     for (const node of nets.nodes) {
       if (nets.strong.find(node) !== root) {
@@ -2201,6 +2655,436 @@ function potentiometerControl(part) {
   slider.addEventListener("change", () => releasePotentiometer(part.id, Number(slider.value)));
   label.append(slider, percent);
   wrapper.append(label, readout);
+  refreshPartControls();
+  return wrapper;
+}
+
+/** Where a joystick's stick is now: tilted, or where it rests. */
+function stickNow(part) {
+  const { id, x, y } = state.tiltedStick ?? {};
+  return id === part.id ? { x, y } : stickPosition(part);
+}
+
+/** Tilts a joystick's stick to { x, y } (percent), or lets it go (null): it is back where it rests. Nothing is stored. */
+function tiltStick(id, tilt) {
+  state.tiltedStick = tilt && findPart(history.diagram, id) ? { id, ...tilt } : null;
+  reevaluateCircuit();
+  workspace.refreshStates();
+  renderPinTable();
+  refreshPartControls?.();
+}
+
+/** One of a joystick's arrows, on the drawing or on the keyboard: it holds the stick all the way over, two of them diagonally. */
+function leanStick(part, way, held) {
+  const key = `${part.id}:${way}`;
+  if (state.pressed.has(key) === held) {
+    return; // a key that repeats
+  }
+  if (held) {
+    state.pressed.add(key);
+  } else {
+    state.pressed.delete(key);
+  }
+  const [up, right, down, left] = STICK_WAYS.map((name) => state.pressed.has(`${part.id}:${name}`));
+  const rest = stickPosition(part);
+  const at = (low, high, middle) => (low === high ? middle : low ? 0 : 100);
+  tiltStick(part.id, up || right || down || left ? { x: at(left, right, rest.x), y: at(up, down, rest.y) } : null);
+}
+
+/** Stores where a joystick's stick rests: one undo step, none when it does not move. */
+function holdStick(id, { x, y }) {
+  state.tiltedStick = null;
+  const part = findPart(history.diagram, id);
+  const rest = part && stickPosition(part);
+  if (part && (rest.x !== x || rest.y !== y)) {
+    workspace.execute(commands.batch(`Hold ${id} at X ${x}%, Y ${y}%`, [commands.setAttr(id, "x", part.attrs.x, x), commands.setAttr(id, "y", part.attrs.y, y)]));
+  } else {
+    tiltStick(id, null);
+  }
+}
+
+/** Presses or lets go the button (SW) of a joystick or a rotary encoder, on the drawing or in the inspector. */
+function pressSwitch(id, pressed) {
+  state.panelPress = null;
+  if (state.pressed.has(id) === pressed) {
+    return;
+  }
+  if (pressed) {
+    state.pressed.add(id);
+  } else {
+    state.pressed.delete(id);
+  }
+  log(`${id} SW ${pressed ? "pressed" : "released"}`, "info", state.board.virtualTimeNs, { category: "input" });
+  reevaluateCircuit();
+  workspace.refreshStates();
+  refreshPartControls?.();
+}
+
+/** "VRx 1.650 V → PE3": an axis's voltage now, and where it goes. */
+function axisText(id, pin) {
+  const wiper = state.analog.pots[`${id} ${pin}`];
+  if (!wiper) {
+    return `${pin}: not evaluated`;
+  }
+  const targets = [...wiper.pins, ...wiper.lcds.map((lcd) => `${lcd} V0 (contrast)`)].join(", ");
+  return `${pin} ${wiper.volts === null ? "no voltage" : `${wiper.volts.toFixed(3)} V`}${targets ? ` → ${targets}` : ", not on an ADC pin"}`;
+}
+
+/** "SW pressed: joined to GND → PE1". */
+function switchText(id) {
+  const part = findPart(history.diagram, id);
+  const gpios = part ? gpiosOf(part).SW : [];
+  const pressed = state.pressed.has(id);
+  const grounded = state.analog.supplies?.[id]?.ground === 0;
+  return `SW ${!pressed ? "released: open" : grounded ? "pressed: joined to GND" : "pressed, but the module's GND is not wired"}${gpios.length ? ` → ${gpios.join(", ")}` : ", not on a GPIO pin"}`;
+}
+
+/** What is wrong with a joystick's supply: open, or above what an ADC pin takes. */
+function stickWarnings(id) {
+  const { volts = null, ground = null } = state.analog.supplies?.[id] ?? {};
+  if (volts === null || ground === null) {
+    return ["Not powered: wire VCC to 3.3V and GND to GND"];
+  }
+  return volts > ADC_FULL_SCALE_VOLTS ? [`VCC is on ${volts} V: wire it to 3.3V. An axis can give more than the ADC's 3.3 V, which reads full scale here and can damage a real board`] : [];
+}
+
+/** "Press SW" in the inspector: the module's button is down while this one is held, by the mouse or the keyboard. */
+function pressButton(part, id) {
+  const press = document.createElement("button");
+  press.type = "button";
+  press.id = id;
+  press.className = "check-button";
+  press.textContent = "Press SW";
+  press.title = "During a run: hold it to hold the module's button";
+  const hold = (pressed) => {
+    pressSwitch(part.id, pressed && simulationLive());
+    state.panelPress = pressed && simulationLive() ? part.id : null;
+  };
+  press.addEventListener("pointerdown", (event) => {
+    if (event.button === 0) {
+      press.setPointerCapture(event.pointerId);
+      hold(true);
+    }
+  });
+  for (const type of ["pointerup", "pointercancel", "blur"]) {
+    press.addEventListener(type, () => hold(false));
+  }
+  for (const [type, pressed] of [["keydown", true], ["keyup", false]]) {
+    press.addEventListener(type, (event) => {
+      if (event.key === " " || event.key === "Enter") {
+        event.preventDefault();
+        if (!event.repeat) {
+          hold(pressed);
+        }
+      }
+    });
+  }
+  return press;
+}
+
+/** Virtual time between two contact changes of a rotary encoder: a step takes four, 20 ms, a brisk turn by hand. */
+const ENCODER_QUARTER_NS = 5_000_000;
+/** Contact changes are sent ahead for about this long, so that a turned knob does not wait for the page at each of them. */
+const CONTACTS_AHEAD_MS = 200;
+
+/** Steps a rotary encoder has been turned in this run, clockwise positive. */
+function stepsTurned(id) {
+  return state.encoders.get(id)?.steps ?? 0;
+}
+
+/** "3 steps clockwise": how far an encoder is turned in this run. */
+function turnedText(id) {
+  const steps = stepsTurned(id);
+  return steps === 0 ? "not turned" : `${Math.abs(steps)} step${Math.abs(steps) === 1 ? "" : "s"} ${steps > 0 ? "clockwise" : "counterclockwise"}`;
+}
+
+/**
+ * Turns a rotary encoder by whole steps, clockwise positive. The knob is at most a turn's steps ahead of its contacts:
+ * a simulation far slower than the hand must not get steps for minutes.
+ */
+function turnEncoder(id, steps) {
+  if (!simulationLive()) {
+    return;
+  }
+  const encoder = state.encoders.get(id) ?? { steps: 0, ahead: [], quarter: 0, turning: false, circuit: null };
+  state.encoders.set(id, encoder);
+  if (encoder.ahead.length + Math.abs(steps) <= ENCODER_DETENTS) {
+    encoder.steps += steps;
+    encoder.ahead.push(...Array(Math.abs(steps)).fill(Math.sign(steps)));
+    log(`${id} turned ${Math.abs(steps)} step${Math.abs(steps) === 1 ? "" : "s"} ${steps > 0 ? "clockwise" : "counterclockwise"}`, "info", state.board.virtualTimeNs, { category: "input" });
+  }
+  workspace.refreshStates("encoder");
+  refreshPartControls?.();
+  turnContacts(id, encoder);
+}
+
+/**
+ * Brings an encoder's contacts to where its knob is, one change after the other. The firmware must see them in their
+ * order (it tells the direction by it) and ENCODER_QUARTER_NS of virtual time apart (it measures the speed by it), so the
+ * simulation makes them itself, some ahead of the page. Every step goes on to its end: turned back half way, it would give
+ * the firmware CLK's edge and no other for the way back. While the CPU is halted the contacts stay where they are, and go
+ * on with the run (followEncoders()).
+ */
+async function turnContacts(id, encoder) {
+  const { session } = state;
+  if (encoder.turning) {
+    return;
+  }
+  encoder.turning = true;
+  const due = () => state.session === session && session.state === "running" && !session.reconnecting && findPart(history.diagram, id) && encoder.ahead.length > 0;
+  for (let passed = true; passed && due();) {
+    const contacts = nextContacts(id, encoder);
+    const before = new Map(state.appliedDrives);
+    encoder.circuit = history.diagram;
+    let made;
+    ({ passed, made } = await makeContacts(session, contacts));
+    encoder.circuit = null;
+    if (state.session !== session || !simulationLive()) {
+      break;
+    }
+    for (const { quarter } of contacts.slice(0, made)) {
+      encoder.quarter = quarter;
+      if (quarter % ENCODER_QUARTERS === 0) { // at the next step
+        encoder.ahead.shift();
+      }
+    }
+    noteInputs(contacts.slice(0, made).flatMap(({ inputs }) => inputs), before);
+    const applied = reevaluateCircuit();
+    renderPinTable();
+    refreshPartControls?.();
+    await applied;
+  }
+  encoder.turning = false;
+}
+
+/**
+ * The next contact changes of a turned encoder, as many as the simulation makes in CONTACTS_AHEAD_MS: [{ quarter, inputs }],
+ * where the contacts are then and what that changes at the board's pins, as input changes ({ pin, level } or { links }).
+ */
+function nextContacts(id, { quarter, ahead }) {
+  const inputs = circuitInputs();
+  const pins = livePinStates();
+  const most = Math.max(1, Math.floor((CONTACTS_AHEAD_MS * 1e6 * (state.realTimeFactor ?? 0)) / ENCODER_QUARTER_NS));
+  const circuits = new Map(); // the contacts are the same again after each step
+  const circuitAt = (at) => {
+    const key = JSON.stringify(encoderContacts(at));
+    if (!circuits.has(key)) {
+      const circuit = evaluateCircuit(history.diagram, CATALOG, pins, { ...inputs, turned: new Map(inputs.turned).set(id, at) });
+      circuits.set(key, { drives: drivesOf(circuit), links: JSON.stringify(circuit.links ?? []) });
+    }
+    return circuits.get(key);
+  };
+  const contacts = [];
+  for (const way of ahead) {
+    do {
+      const [from, to] = [circuitAt(quarter), circuitAt(quarter + way)];
+      const changed = [...new Set([...from.drives.keys(), ...to.drives.keys()])].filter((pin) => from.drives.get(pin) !== to.drives.get(pin));
+      quarter += way;
+      contacts.push({ quarter, inputs: [...changed.map((pin) => ({ pin, level: to.drives.get(pin) ?? "release" })), ...(from.links === to.links ? [] : [{ links: JSON.parse(to.links) }])] });
+    } while (quarter % ENCODER_QUARTERS !== 0 && contacts.length < most);
+    if (contacts.length >= most) {
+      break;
+    }
+  }
+  return contacts;
+}
+
+/** Has the simulation make the contact changes, ENCODER_QUARTER_NS of virtual time apart: how many it made, and whether the run went on. */
+async function makeContacts(session, contacts) {
+  const changes = contacts.map(({ inputs }) => inputs);
+  try {
+    return await api(`/api/sessions/${session.id}/wait`, { body: { ns: ENCODER_QUARTER_NS, changes } });
+  } catch (error) {
+    if (!(error instanceof TypeError) || isOver(session)) {
+      return { passed: false, made: 0 };
+    }
+    // No answer: the connection is down. The run goes on with the changes once it is back, and then gets the last levels again.
+    changes.flat().forEach((body) => session.unsent.add(inputKey(body)));
+    reconnect(session);
+    return { passed: false, made: changes.length };
+  }
+}
+
+/** Notes input changes that the simulation has made by itself, as if sent now; `before`, the drives as they were known when it was asked to. */
+function noteInputs(inputs, before) {
+  for (const body of inputs) {
+    state.session.inputs.set(inputKey(body), [body, "Encoder contacts"]);
+    if (body.links !== undefined) {
+      state.appliedLinks = JSON.stringify(body.links);
+    }
+  }
+  for (const [pin, level] of new Map(inputs.filter(({ pin }) => pin).map(({ pin, level }) => [pin, level]))) {
+    if (state.appliedDrives.get(pin) !== before.get(pin)) {
+      state.appliedDrives.set(pin, null); // driven by something else meanwhile: which of the two came last is not known
+    } else if (level === "release") {
+      state.appliedDrives.delete(pin);
+    } else {
+      state.appliedDrives.set(pin, level);
+    }
+  }
+}
+
+/** Contacts are moving in a circuit that was edited since: what the edit changes at the pins waits until they are there. */
+function waitsForContacts() {
+  return [...state.encoders.values()].some(({ circuit }) => circuit && circuit !== history.diagram);
+}
+
+/** The run goes on: so do the encoders that were turned while it was halted. */
+function followEncoders() {
+  for (const [id, encoder] of state.encoders) {
+    turnContacts(id, encoder);
+  }
+}
+
+/** "CLK open: pulled up to + → PA2". */
+function contactText(part, pin) {
+  const closed = encoderContacts(state.encoders.get(part.id)?.quarter)[pin];
+  const { volts = null, ground = null } = state.analog.supplies?.[part.id] ?? {};
+  const gpios = gpiosOf(part)[pin];
+  const now = closed ? (ground === 0 ? "closed: joined to GND" : "closed, but GND is not wired") : volts === null ? "open: + is not wired" : "open: pulled up to +";
+  return `${pin} ${now}${gpios.length ? ` → ${gpios.join(", ")}` : ", not on a GPIO pin"}`;
+}
+
+/** What is wrong with a rotary encoder's supply. */
+function encoderWarnings(id) {
+  const { volts = null, ground = null } = state.analog.supplies?.[id] ?? {};
+  return [
+    ...(ground === null ? ["GND is not wired: neither the contacts nor the button join anything"] : []),
+    ...(volts === null ? ["+ is not wired: wire it to 3.3V. It supplies the pull-ups of CLK and DT; without it, one contact pulls both LOW"] : []),
+    ...(volts > ADC_FULL_SCALE_VOLTS ? [`+ is on ${volts} V and pulls CLK and DT up to it: wire it to 3.3V, the level of the board's pins`] : []),
+  ];
+}
+
+/** A rotary encoder's controls: a button for one step each way, and its push button. They serve the keyboard as well. */
+function encoderControl(part) {
+  const wrapper = document.createElement("div");
+  wrapper.id = "encoderControl";
+  const step = (id, text, title, steps) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = id;
+    button.className = "check-button";
+    button.textContent = text;
+    button.title = title;
+    button.addEventListener("click", () => turnEncoder(part.id, steps));
+    return button;
+  };
+  const left = step("encoderCcw", "↺ One step", "During a run: one step counterclockwise", -1);
+  const right = step("encoderCw", "One step ↻", "During a run: one step clockwise", 1);
+  const press = pressButton(part, "encoderPress");
+  const buttons = document.createElement("div");
+  buttons.className = "stick-buttons";
+  buttons.append(left, right, press);
+  const [turned, clk, dt, button] = ["encoderTurned", "encoderClk", "encoderDt", "encoderButton"].map((id) => Object.assign(document.createElement("p"), { id, className: "component-live" }));
+  const warning = Object.assign(document.createElement("p"), { id: "encoderWarning", className: "warning" });
+  const hint = Object.assign(document.createElement("p"), {
+    className: "muted",
+    textContent: "During a run, click CCW or CW beside the knob for one step, or drag the knob around for more. Click the knob to press SW, or hold it.",
+  });
+  refreshPartControls = () => {
+    const current = findPart(history.diagram, part.id);
+    if (!current) {
+      renderSelectionPanel();
+      return;
+    }
+    for (const control of [left, right, press]) {
+      control.disabled = !simulationLive();
+    }
+    press.classList.toggle("is-held", state.pressed.has(part.id));
+    turned.textContent = `Turned in this run: ${turnedText(part.id)}`;
+    turned.dataset.ahead = String(state.encoders.get(part.id)?.ahead.length ?? 0); // steps the contacts still have to make
+    clk.textContent = contactText(current, "CLK");
+    dt.textContent = contactText(current, "DT");
+    button.textContent = switchText(part.id);
+    warning.textContent = encoderWarnings(part.id).map((line) => `${line}.`).join(" ");
+    warning.hidden = !warning.textContent;
+  };
+  refreshPartLive = () => {
+    if (press.disabled === simulationLive()) { // the run started or ended
+      refreshPartControls?.();
+    }
+  };
+  wrapper.append(buttons, turned, clk, dt, button, warning, hint);
+  refreshPartControls();
+  return wrapper;
+}
+
+/**
+ * A joystick's controls: a slider for each axis, which holds the stick where it is left (one undo step), Centre, and
+ * its button. The drawing's own stick springs back; these serve the keyboard, and a reading that has to stand still.
+ */
+function joystickControl(part) {
+  const wrapper = document.createElement("div");
+  wrapper.id = "joystickControl";
+  const axes = Object.entries({ x: ["X (left–right)", "VRx"], y: ["Y (up–down)", "VRy"] }).map(([axis, [title, pin]]) => {
+    const label = document.createElement("label");
+    label.className = "pot-control";
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.id = `stick${axis.toUpperCase()}`;
+    slider.min = "0";
+    slider.max = "100";
+    slider.step = "1";
+    slider.setAttribute("aria-label", `${part.id} ${title} (percent)`);
+    const percent = document.createElement("output");
+    percent.id = `${slider.id}Percent`;
+    label.append(title, slider, percent);
+    const readout = document.createElement("p");
+    readout.className = "component-live";
+    readout.id = `${slider.id}Readout`;
+    return { axis, pin, label, slider, percent, readout };
+  });
+  const asSet = () => Object.fromEntries(axes.map(({ axis, slider }) => [axis, Number(slider.value)]));
+  for (const { slider } of axes) {
+    slider.addEventListener("input", () => tiltStick(part.id, asSet()));
+    slider.addEventListener("change", () => holdStick(part.id, asSet()));
+  }
+  const center = document.createElement("button");
+  center.type = "button";
+  center.id = "stickCenter";
+  center.className = "check-button";
+  center.textContent = "Centre";
+  center.title = "Back to the centre: X 50%, Y 50%";
+  center.addEventListener("click", () => holdStick(part.id, { x: 50, y: 50 }));
+  const press = pressButton(part, "stickPress");
+  const buttons = document.createElement("div");
+  buttons.className = "stick-buttons";
+  buttons.append(center, press);
+  const button = document.createElement("p");
+  button.className = "component-live";
+  button.id = "stickButton";
+  const warning = document.createElement("p");
+  warning.className = "warning";
+  warning.id = "stickWarning";
+  const hint = document.createElement("p");
+  hint.className = "muted";
+  hint.textContent = "During a run, drag the stick on the drawing: it springs back when you let go. Click it to press SW, or hold it still and then drag to do both. The sliders hold the stick where you leave them.";
+  refreshPartControls = () => {
+    const current = findPart(history.diagram, part.id);
+    if (!current) {
+      renderSelectionPanel();
+      return;
+    }
+    const now = stickNow(current);
+    for (const { axis, pin, slider, percent, readout } of axes) {
+      slider.value = String(now[axis]);
+      percent.textContent = `${Math.round(now[axis])}%`;
+      readout.textContent = axisText(part.id, pin);
+    }
+    const rest = stickPosition(current);
+    center.disabled = rest.x === 50 && rest.y === 50;
+    press.disabled = !simulationLive();
+    press.classList.toggle("is-held", state.pressed.has(part.id));
+    button.textContent = switchText(part.id);
+    warning.textContent = stickWarnings(part.id).map((line) => `${line}.`).join(" ");
+    warning.hidden = !warning.textContent;
+  };
+  refreshPartLive = () => {
+    if (press.disabled === simulationLive()) { // the run started or ended
+      refreshPartControls?.();
+    }
+  };
+  wrapper.append(axes[0].label, axes[1].label, buttons, axes[0].readout, axes[1].readout, button, warning, hint);
   refreshPartControls();
   return wrapper;
 }
@@ -2477,12 +3361,12 @@ function renderPinTable() {
   const rows = [...gpios].map(([gpio, role]) => {
     // An ADC input wired to a potentiometer shows its analog source, not the digital buffer state.
     const analog = analogInputOf(gpio);
-    const { label, detail } = analog
+    const { label, detail, pwm } = analog
       ? { label: analog.level, detail: analog.detail }
-      : live ? describePin(state.board, gpio) : { label: "—", detail: "" };
+      : live ? pinText(gpio) : { label: "—", detail: "" };
     const row = document.createElement("tr");
     row.dataset.pin = gpio;
-    row.className = analog ? (analog.level === "CONFLICT" ? "pin-conflict" : "pin-analog") : `pin-${label.toLowerCase()}`;
+    row.className = analog ? (analog.level === "CONFLICT" ? "pin-conflict" : "pin-analog") : pwm ? "pin-pwm" : `pin-${label.toLowerCase()}`;
     for (const text of [gpio, role, label, detail]) {
       const cell = document.createElement("td");
       cell.textContent = text;
@@ -2867,24 +3751,37 @@ async function startSession() {
   state.board = createBoardState();
   persistence.reset();
   motion.reset();
+  tones.reset();
+  playing = false;
+  sound.hush();
+  servos.reset();
+  timerSignals.reset();
+  capture.reset();
+  logicView.restart();
   followed = { diagram: null, revision: -1, pressed: "" }; // follow again, from the new run's pins
   state.appliedDrives.clear();
   state.appliedLinks = "[]";
   state.appliedAnalog.clear();
+  state.encoders.clear(); // at a detent, the contacts open
   analogSender.clear();
   switchesSent = Promise.resolve(); // never wait for an unanswered request of an earlier run
   serialSent = Promise.resolve();
   state.serial.board = null;
   state.serial.opened = false;
+  forgetUnsupported();
   state.serial.screen.clear(); // a new run starts with a clean terminal
   renderSerialScreen();
   syncLcds({ restart: true });
+  state.evidence.reset();
   state.busy = "starting";
   const session = newSession("starting");
   session.source = state.build.source;
   state.session = session;
   render();
   log("Loading the program into the browser engine…", "info", undefined, { category: "run" });
+  if ([null, "analyzer"].includes(ownTab) && compileChannels(history.diagram, CATALOG).list.length) {
+    selectConsoleTab("analyzer"); // a wired analyzer is there to be looked at, unless the student chose another tab
+  }
   try {
     // Apply the circuit's inputs before the CPU runs (wired drives, potentiometers, die temperature).
     reevaluateCircuit();
@@ -2926,6 +3823,9 @@ async function startSession() {
 }
 
 async function run() {
+  if (history.diagram.parts.some((part) => CATALOG[part.type].kind === "buzzer")) {
+    sound.unlock(); // first, while the browser sees the click or the key press
+  }
   if (state.session.state === "paused" && !runChanged()) {
     await control("run");
     return;
@@ -2975,6 +3875,7 @@ async function stop() {
   state.session.reconnecting = false;
   state.appliedDrives.clear();
   state.appliedLinks = "[]";
+  playBuzzers();
   render();
 }
 
@@ -3170,6 +4071,9 @@ function describeEvent(event) {
   case "clock-gate-changed":
     return [`SYSCTL: ${event.peripheral} clock ${event.enabled ? "enabled" : "disabled"}`, "info"];
   case "digital-pin-changed": {
+    if (event.pwm) {
+      return [`${event.pin.pinId} → PWM at ${frequencyText(event.pwm.periodNs)} (${timerName(event.source)} output)`, "info"];
+    }
     if (event.state === "floating" && event.drive === "none") {
       return null;
     }
@@ -3180,13 +4084,6 @@ function describeEvent(event) {
     return [`Bus fault: ${event.access} of ${event.address} — ${event.reason}`, "error"];
   case "cpu-fault":
     return [`CPU entered ${event.exception} (PC ${event.pc}, CFSR ${event.cfsr}, HFSR ${event.hfsr}${event.bfar ? `, BFAR ${event.bfar}` : ""})`, "error"];
-  case "unsupported-register-access":
-    return [`Unsupported ${event.peripheral} register ${event.access} at ${event.address}: ${event.reason}`, "warning"];
-  case "unimplemented-peripheral-access":
-    return [`${event.reason} (${event.access} at ${event.address})`, "warning"];
-  case "unsupported-feature":
-    // A whole module is missing (UART0): the program cannot work as written.
-    return event.feature === "module" ? [event.detail, "error"] : [`${event.peripheral}: ${event.detail}`, "warning"];
   case "commit-protected-write-ignored":
     return [`${event.peripheral} ${event.register}: bits ${event.bits} not committed — ${event.reason}`, "warning"];
   case "locked-register-write-ignored":
@@ -3205,12 +4102,46 @@ function describeEvent(event) {
       : [`${event.peripheral} off`, "info"];
   case "i2c-configured":
     return [`${event.peripheral} sends: SCL at ${Number((event.sclHz / 1000).toPrecision(4))} kHz (MTPR ${event.mtpr}, ${(event.clockHz / 1e6).toFixed(0)} MHz clock)`, "info"];
+  case "qei-configured": {
+    const module = event.peripheral.slice(-1);
+    const edges = event.bothPhases ? `every edge of PhA${module} and PhB${module}` : `every edge of PhA${module}`;
+    return [`${event.peripheral} on: counts ${edges}, position 0 to ${event.maxPosition}${event.indexReset ? `, back to 0 at a pulse of IDX${module}` : ""}`, "info"];
+  }
+  case "qei-velocity-configured":
+    return [`${event.peripheral} measures the speed: the edges in every ${Number((event.periodNs / 1e6).toPrecision(4))} ms${event.predivider > 1 ? `, divided by ${event.predivider}` : ""} (LOAD ${event.load}, ${(event.clockHz / 1e6).toFixed(0)} MHz clock)`, "info"];
   case "uart-warning":
   case "i2c-warning":
+  case "qei-warning":
+  case "timer-warning":
     return [event.detail, "warning"];
   default:
     return null;
   }
+}
+
+/** Hardware that the simulator does not have: one row for each piece of it, which grows with every other access. */
+const unsupported = new UnsupportedHardware({
+  browserHas: (module) => (module === "UART0" && !state.serial.supported) || (module === "I2C0" && !state.i2c.supported),
+});
+const unsupportedRows = new Map();
+function forgetUnsupported() {
+  unsupported.reset();
+  unsupportedRows.clear();
+}
+function reportUnsupported(event) {
+  const row = unsupported.add(event);
+  if (!row) {
+    return;
+  }
+  const { key, level, message, file, line, accesses, details } = row;
+  const detailsLabel = `Each access (${accesses})`;
+  const shown = unsupportedRows.get(key);
+  if (shown) {
+    Object.assign(shown, { message, details, detailsLabel });
+    scheduleConsole();
+    return;
+  }
+  unsupportedRows.set(key, log(message, level, event.virtualTimeNs, { category: "peripheral", key, details, detailsLabel, place: line ? { file, line } : null }));
 }
 
 let refreshScheduled = false;
@@ -3224,6 +4155,9 @@ function scheduleRefresh() {
     reevaluateCircuit();
     render();
     refreshSelectionLive();
+    if (consoleTab === "analyzer") {
+      logicView.draw();
+    }
   });
 }
 
@@ -3253,6 +4187,10 @@ function handleMessage(sessionId, message) {
       state.board.virtualTimeNs = message.virtualTimeNs;
       persistence.advance(Number(message.virtualTimeNs));
       motion.advance(Number(message.virtualTimeNs));
+      tones.advance(Number(message.virtualTimeNs));
+      servos.advance(Number(message.virtualTimeNs));
+      timerSignals.advance(Number(message.virtualTimeNs));
+      capture.advance(Number(message.virtualTimeNs));
     }
     state.realTimeFactor = message.state === "running" ? message.realTimeFactor ?? state.realTimeFactor : null;
     if (message.message) {
@@ -3261,6 +4199,9 @@ function handleMessage(sessionId, message) {
       log("CPU running.", "success", message.virtualTimeNs, { category: "run" });
     } else if (previous !== message.state && message.state === "paused") {
       log("CPU halted.", "info", message.virtualTimeNs, { category: "run" });
+    }
+    if (message.state === "running") {
+      followEncoders();
     }
     if (message.state === "stopped" || message.state === "error") {
       closeStream();
@@ -3271,13 +4212,26 @@ function handleMessage(sessionId, message) {
   }
   case "simulator-event": {
     const event = message.event;
+    const before = state.board.pins[event.pin?.pinId];
     applyEvent(state.board, event);
+    if (event.type === "pin-changes-summarized") {
+      tones.reportedInPart(event.pin.pinId);
+    }
     if (event.type === "digital-pin-changed" || event.type === "port-snapshot") {
       const at = Number(event.virtualTimeNs ?? state.board.virtualTimeNs);
       persistence.changed(at, state.board.pins);
       motion.changed(at, state.board.pins);
+      tones.changed(at, state.board.pins);
+      servos.changed(at, state.board.pins);
+      if (event.pin) {
+        timerSignals.changed(event.pin.pinId, event, at);
+      } else {
+        timerSignals.restart(event.pins, at);
+      }
+      capture.changed(at, state.board.pins, event.skipped ? { pin: event.pin.pinId, count: event.skipped } : null);
     }
     feedLcds(event);
+    state.evidence.handleEvent(event);
     if (event.type === "uart-output") {
       serialOutput(event.bytes);
       break; // shown in the Serial tab, not in the console
@@ -3290,7 +4244,12 @@ function handleMessage(sessionId, message) {
         selectConsoleTab("serial");
       }
     }
-    const described = describeEvent(event);
+    if (UNSUPPORTED_EVENTS.has(event.type)) {
+      reportUnsupported(event);
+      break;
+    }
+    // The console names a timer's PWM signal once, as it begins on the pin: each edge would leave room for nothing else.
+    const described = event.pwm && before?.pwm && event.source === before.source ? null : describeEvent(event);
     if (described) {
       log(described[0], described[1], event.virtualTimeNs, {
         category: event.type === "digital-pin-changed" ? "gpio" : "peripheral",
@@ -3300,7 +4259,11 @@ function handleMessage(sessionId, message) {
     break;
   }
   case "mcu-reset":
+    forgetUnsupported();
     log("MCU reset: peripherals at reset values, CPU restarts from the vector table.", "info", message.virtualTimeNs, { category: "run" });
+    tones.reportedInFull();
+    state.evidence.reset();
+    state.lcds.forEach((lcd) => { lcd.rewired = false; }); // the program starts them again
     state.serial.board = null; // UART0 is off until the program turns it on again; the screen stays, as PuTTY's
     renderSerialStatus();
     break;
@@ -3314,7 +4277,9 @@ function handleMessage(sessionId, message) {
     log(`Die temperature set to ${message.celsius} °C`, "info", message.virtualTimeNs, { category: "input" });
     break;
   case "external-drive":
-    log(`External circuit drives ${message.pin} ${message.level === "release" ? "released" : message.level.toUpperCase()}`, "info", message.virtualTimeNs, { category: "input" });
+    if (!message.timed) { // the contacts of a turned encoder: its own line says what was done, the pins' lines what came of it
+      log(`External circuit drives ${message.pin} ${message.level === "release" ? "released" : message.level.toUpperCase()}`, "info", message.virtualTimeNs, { category: "input" });
+    }
     break;
   case "messages-missed":
     log(`The connection was lost for too long: ${message.count} messages are missing, so the board and the LCD may be wrong. Stop and run again to see the correct state.`, "error", undefined, { category: "run" });
@@ -3325,7 +4290,21 @@ function handleMessage(sessionId, message) {
   default:
     break;
   }
+  scheduleBuzzers();
   scheduleRefresh();
+}
+
+let buzzersScheduled = false;
+/** Plays the buzzers once the messages that arrived together are read. Not with the next frame: a hidden page has none. */
+function scheduleBuzzers() {
+  if (buzzersScheduled || !(tones.any || toneTimer)) {
+    return;
+  }
+  buzzersScheduled = true;
+  setTimeout(() => {
+    buzzersScheduled = false;
+    playBuzzers();
+  }, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -3341,9 +4320,30 @@ function exampleCircuitText(example) {
   return serializeDiagram(diagram ?? createDiagram({ author: "" }));
 }
 
+/**
+ * The example that saved work started from. One that this simulator does not have (any more) is only { id, gone }: the
+ * menu then names the work itself, and all of it is the student's.
+ */
+const exampleOfWork = (id) => state.examples.find((example) => example.id === id) ?? { id, gone: true };
+
+/** What the work is compared with, to tell edits: the example's code and circuit, or nothing if it is gone. */
+function baselineOf(example) {
+  return example.gone
+    ? { exampleId: example.id, source: null, diagramText: null }
+    : { exampleId: example.id, source: projectKey(example.files), diagramText: exampleCircuitText(example) };
+}
+
 function showExample(example) {
+  elements.exampleSelect.querySelector("option[data-gone]")?.remove();
+  if (example.gone) {
+    const option = new Option("Your own work", example.id);
+    option.dataset.gone = "";
+    elements.exampleSelect.prepend(option);
+  }
   elements.exampleSelect.value = example.id;
-  elements.exampleSummary.textContent = `${example.summary} Expected: ${example.expected}.`;
+  elements.exampleSummary.textContent = example.gone
+    ? "Your own code and circuit. The example they started from is no longer in this simulator."
+    : `${example.summary} Expected: ${example.expected}.`;
   setAboutExpanded(false);
 }
 
@@ -3380,12 +4380,12 @@ const workNames = (files) => fileNames([...files, { name: "circuit" }]);
 
 /** Opens work that was set aside: its files, circuit and knob positions, as they were. The student presses Run. */
 function openEarlierWork(work) {
-  const example = startingExample(state.examples, work.exampleId);
+  const example = exampleOfWork(work.exampleId);
   showExample(example);
   setFiles(work.files);
   showProblems([], null);
   loadDiagramText(work.diagramText, "your earlier circuit");
-  state.baseline = { exampleId: example.id, source: projectKey(example.files), diagramText: exampleCircuitText(example) };
+  state.baseline = baselineOf(example);
   saveSourceDraft();
   if (drafts.status === "saved") {
     // It is the current work again, and stored as that.
@@ -3414,16 +4414,20 @@ function loadExample(id) {
 /**
  * First example load: work restored from this browser (or typed while the
  * examples were loading) is kept, and the example it started from becomes
- * the baseline again, so edits stay recognizable as edits.
+ * the baseline again, so edits stay recognizable as edits. Unedited code is
+ * stored only as its example's name: when that example is gone, the starting
+ * example's code takes its place, beside the circuit as it was.
  */
 function restoreWork() {
   const draft = restored.source;
-  const example = startingExample(state.examples, draft?.exampleId);
+  const keepSource = restoredFiles(draft) !== null || elements.editor.value !== "";
+  const keepCircuit = restored.diagram !== null;
+  const from = draft?.exampleId ? exampleOfWork(draft.exampleId) : null;
+  const codeGone = from?.gone && !keepSource;
+  const example = from && !codeGone ? from : startingExample(state.examples);
   if (!example) {
     return;
   }
-  const keepSource = restoredFiles(draft) !== null || elements.editor.value !== "";
-  const keepCircuit = restored.diagram !== null;
   if (!keepSource && !keepCircuit) {
     loadExample(example.id);
     return;
@@ -3435,13 +4439,15 @@ function restoreWork() {
   if (!keepCircuit) {
     loadDiagramText(exampleCircuitText(example), `the "${example.title}" circuit`);
   }
-  state.baseline = { exampleId: example.id, source: projectKey(example.files), diagramText: exampleCircuitText(example) };
+  state.baseline = baselineOf(example);
   saveSourceDraft();
   const changes = compareWork(currentWork(), state.baseline);
   const what = [changes.source && fileNames(state.files), changes.circuit && "circuit"].filter(Boolean).join(" and ");
-  if (what) {
-    workspaceMessage(`Restored your ${what} from this browser (example "${example.title}").`);
-    log(`Restored your edited ${what} from this browser's local storage (started from example "${example.title}").`, "success", undefined, { category: "workspace" });
+  if (codeGone) {
+    openingMessage(`The example you had open is no longer in this simulator. This is "${example.title}"${changes.circuit ? ", with the circuit you had" : ""}.`);
+  } else if (what) {
+    workspaceMessage(`Restored your ${what} from this browser${example.gone ? "" : ` (example "${example.title}")`}.`);
+    log(`Restored your edited ${what} from this browser's local storage (${example.gone ? "the example they started from is no longer in this simulator" : `started from example "${example.title}"`}).`, "success", undefined, { category: "workspace" });
   }
   render();
 }
@@ -3456,7 +4462,7 @@ function openLinkedExample() {
     return;
   }
   if (!state.examples.some((example) => example.id === id)) {
-    log(`This link asks for an example named "${id}", which this simulator does not have. Choose one from the Example menu.`, "warning", undefined, { category: "workspace" });
+    openingMessage(`This link asks for an example named "${id}", which this simulator does not have. Choose one from the Example menu.`);
     return;
   }
   if (confirmExampleSwitch(id)) {
@@ -3542,8 +4548,8 @@ async function initialize() {
       }),
     );
     renderEarlierWork();
-    restoreWork();
     log("Workspace ready. Choose an example, then Run (compiles automatically).", "success");
+    restoreWork(); // after it, so that the line under the circuit shows what these two say
     openLinkedExample();
   } catch (error) {
     log(`Cannot reach the local orchestrator: ${error.message}. Start it with \`npm start\`.`, "error");
@@ -3764,7 +4770,18 @@ elements.loadDiagramInput.addEventListener("change", async () => {
   elements.loadDiagramInput.value = "";
 });
 
-elements.consoleTabs.forEach((tab) => tab.addEventListener("click", () => selectConsoleTab(tab.dataset.console)));
+elements.consoleTabs.forEach((tab) => tab.addEventListener("click", () => {
+  ownTab = tab.dataset.console;
+  selectConsoleTab(tab.dataset.console);
+}));
+elements.consoleToggle.addEventListener("click", () => {
+  ownTab = shell.consoleOpen ? consoleTab : "none"; // after layout.js has folded or opened it
+});
+elements.analyzerPause.addEventListener("click", () => (logicView.paused ? logicView.resume() : logicView.pause()));
+elements.analyzerZoomOut.addEventListener("click", () => logicView.zoom(1));
+elements.analyzerZoomIn.addEventListener("click", () => logicView.zoom(-1));
+elements.analyzerFit.addEventListener("click", () => logicView.fit());
+new ResizeObserver(() => consoleTab === "analyzer" && logicView.draw({ now: true })).observe(elements.analyzerPanel);
 // Typing goes through a hidden text field, as in other web terminals, so that keyboards, input methods and on-screen
 // keyboards all work: Enter, Backspace and the arrows are sent from their key, text from what the field receives.
 elements.serialScreen.addEventListener("mouseup", () => {
@@ -3832,6 +4849,12 @@ elements.clearConsoleButton.addEventListener("click", () => {
     renderSerialScreen();
     return;
   }
+  if (consoleTab === "analyzer") {
+    capture.clear();
+    logicView.restart();
+    logicView.draw({ now: true });
+    return;
+  }
   consoleLog.clear();
   elements.consoleOutput.replaceChildren();
   renderConsole();
@@ -3844,6 +4867,10 @@ window.addEventListener("beforeunload", closeStream);
 // Expose read-only hooks for automated browser tests.
 window.__tm4c = Object.freeze({
   workspace,
+  get signals() {
+    const { now, channels } = capture.view();
+    return { now, channels: channels.map(({ id, pins, trace }) => ({ id, pins, times: [...trace.times], levels: [...trace.levels] })) };
+  },
   get diagram() {
     return history.diagram;
   },

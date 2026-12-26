@@ -30,6 +30,30 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Example "Example 1: Position and direction of a rotary encoder" (extra-qei-position):
+
+MIT License
+
+Copyright (c) 2026 Mohammad Abu-Shelbaia
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 Example "Example 1: Potentiometer on PE3 (AIN0), polling" (lab9-potentiometer):
 
 MIT License
@@ -150,6 +174,30 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Example "Example 2: Speed of a rotary encoder" (extra-qei-speed):
+
+MIT License
+
+Copyright (c) 2026 Mohammad Abu-Shelbaia
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 Example "Example 2: SW1 turns the green LED on, SW2 off (interrupts)" (lab6-interrupt):
 
 MIT License
@@ -175,6 +223,30 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Example "Example 2: Timer1A's longest 16-bit delay toggles the blue LED" (lab7-timers):
+
+MIT License
+
+Copyright (c) 2026 Mohammad Abu-Shelbaia
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Example "Example: A breathing LED" (extra-pwm-fade):
 
 MIT License
 
@@ -601,6 +673,8 @@ and no TMP36.
           <button id="serialTab" class="console-tab" type="button" role="tab" data-console="serial" aria-selected="false" hidden>
             Serial <span id="serialUnread" class="serial-unread" title="New output from the board" hidden></span>
           </button>
+          <!-- While the circuit has a logic analyzer -->
+          <button id="analyzerTab" class="console-tab" type="button" role="tab" data-console="analyzer" aria-selected="false" hidden>Analyzer</button>
         </div>
         <p id="consolePreview" class="console-preview" aria-hidden="true"></p>
         <div id="consoleTools" class="console-tools" role="group" aria-label="Console view and filters">
@@ -624,6 +698,16 @@ and no TMP36.
             <input id="serialEcho" type="checkbox"> Local echo
           </label>
         </div>
+        <div id="analyzerTools" class="serial-tools" role="group" aria-label="Logic analyzer view" hidden>
+          <span id="analyzerStatus" class="serial-status"></span>
+          <button id="analyzerPause" class="console-chip" type="button" aria-pressed="false">Pause</button>
+          <div class="console-segmented" role="group" aria-label="Zoom">
+            <button id="analyzerZoomOut" class="console-chip" type="button" aria-label="Zoom out" title="Zoom out: more time (mouse wheel)">−</button>
+            <span id="analyzerScale" class="console-chip analyzer-scale" title="Simulated time from one line to the next"></span>
+            <button id="analyzerZoomIn" class="console-chip" type="button" aria-label="Zoom in" title="Zoom in: less time (mouse wheel)">+</button>
+          </div>
+          <button id="analyzerFit" class="console-chip" type="button" title="Show everything recorded">Fit</button>
+        </div>
         <button id="clearConsoleButton" class="clear-console-button" type="button">Clear</button>
         <button id="consoleToggle" class="icon-button console-toggle" type="button" aria-label="Show output" aria-expanded="false" aria-controls="consolePanel" title="Show or hide the output panel">
           <svg class="toolbar-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 10 8 5.5l4.5 4.5" /></svg>
@@ -636,6 +720,10 @@ and no TMP36.
         <div id="serialPanel" class="serial-panel" hidden>
           <div id="serialScreen" class="console-output serial-screen" role="log" aria-live="off" aria-label="Serial terminal: what the board sends on UART0" data-hint="Click here and type: each key goes to the board on UART0 (PA0), as in PuTTY. What the board sends (PA1) appears here."></div>
           <textarea id="serialInput" class="serial-input" rows="1" aria-label="Type to the board on UART0 (Enter sends a carriage return, as PuTTY)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        </div>
+        <div id="analyzerPanel" class="analyzer-panel" hidden>
+          <p id="analyzerHint" class="analyzer-hint">Wire D0–D7 of the logic analyzer to the pins that you want to see, then Run.</p>
+          <canvas id="analyzerCanvas" class="analyzer-canvas" tabindex="0" role="img" aria-label="Signals of the logic analyzer over simulated time"></canvas>
         </div>
       </div>
     </section>
@@ -661,12 +749,12 @@ and no TMP36.
       <ol class="help-steps">
         <li><strong>Pick an example</strong> or write your own firmware in <code>main.c</code>. The + next to the tab adds files such as <code>lcd.c</code> and <code>lcd.h</code>, or <code>main.s</code> for assembly.</li>
         <li><strong>Press ▶ Run.</strong> Your code is compiled and run in this browser on a simulated TM4C123.</li>
-        <li><strong>Interact:</strong> hold SW1/SW2 or a button, turn a potentiometer, watch LEDs and the LCD.</li>
+        <li><strong>Interact:</strong> hold SW1/SW2 or a button, turn a potentiometer or a rotary encoder, tilt a joystick, watch LEDs and the LCD.</li>
         <li><strong>Build circuits:</strong> <em>Add Part</em>, then drag from one pin to another to wire them, or click the pins; clicks on empty canvas in between add bends.</li>
         <li><strong>Errors</strong> open in <em>Problems</em>; click one to jump to its line (F8 for the next).</li>
       </ol>
       <h3>Assembly from Keil (Lab 5)</h3>
-      <p>Code for Keil's assembler cannot be built here: the simulator reads GNU assembler (GCC) syntax, whose directives differ. The instructions stay the same. Examples P and Q are the Lab 5 programs already converted; for your own code, use a file ending in <code>.s</code> and change:</p>
+      <p>Code for Keil's assembler cannot be built here: the simulator reads GNU assembler (GCC) syntax, whose directives differ. The instructions stay the same. The Lab 5 examples in the menu are the lab's programs already converted; for your own code, use a file ending in <code>.s</code> and change:</p>
       <table class="help-table">
         <thead><tr><th scope="col">Keil</th><th scope="col">GCC</th></tr></thead>
         <tbody>
@@ -691,6 +779,7 @@ and no TMP36.
         <dt><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd></dt><dd>Copy, cut, paste parts</dd>
         <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></dt><dd>Undo / redo</dd>
         <dt>Arrow keys</dt><dd>Nudge 0.1 in (Shift: 1 in)</dd>
+        <dt>Arrow keys, <kbd>Space</kbd></dt><dd>During a run: tilt the joystick or turn the encoder you clicked, press its button</dd>
         <dt><kbd>+</kbd> / <kbd>−</kbd> / <kbd>F</kbd></dt><dd>Zoom in / out / fit</dd>
         <dt><kbd>G</kbd></dt><dd>Toggle the grid</dd>
         <dt><kbd>Esc</kbd></dt><dd>Cancel a wire, clear the selection</dd>

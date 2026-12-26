@@ -55,17 +55,17 @@ export class ConsoleLog {
   /**
    * Adds a message: { level, category, message, time (virtual ns, optional),
    * key (what it is about, e.g. a pin), details (extra lines, e.g. compiler
-   * output) }. Returns the entry, which is the previous one with its count
+   * output) with their `detailsLabel`, place ({ file, line } in the code) }. Returns the entry, which is the previous one with its count
    * raised when the message repeats it.
    */
-  add({ level = "info", category = "system", message, time, key = null, details = null }) {
+  add({ level = "info", category = "system", message, time, key = null, details = null, detailsLabel = null, place = null }) {
     const last = this.#entries.at(-1);
     if (last && !details && !last.details && last.level === level && last.category === category && last.message === message) {
       last.count += 1;
       last.time = time ?? last.time;
       return last;
     }
-    const entry = { id: this.#nextId++, level, category, message: String(message), time, key, details, count: 1 };
+    const entry = { id: this.#nextId++, level, category, message: String(message), time, key, details, detailsLabel, place, count: 1 };
     this.#entries.push(entry);
     this.#trim();
     return entry;
@@ -126,7 +126,7 @@ export function consoleRows(entries, filter = DEFAULT_FILTER, limit = 500) {
       last.time = entry.time ?? last.time;
       continue;
     }
-    rows.push({ key: `r${entry.id}`, level: entry.level, category: entry.category, message: entry.message, time: entry.time, count: entry.count, grouped: false, details: entry.details, entries: [entry] });
+    rows.push({ key: `r${entry.id}`, level: entry.level, category: entry.category, message: entry.message, time: entry.time, count: entry.count, grouped: false, details: entry.details, detailsLabel: entry.detailsLabel, place: entry.place, entries: [entry] });
   }
   // Once per folded row, not per change: a row can hold thousands of them.
   for (const row of rows.filter((candidate) => candidate.grouped)) {

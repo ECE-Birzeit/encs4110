@@ -7,7 +7,7 @@
  * way, so the page runs unchanged. Instead of GCC and Renode it uses the
  * offline C compiler (cc/) and the JavaScript register models (machine.js).
  */
-import { ANALOG_INPUTS, ANALOG_LIMITS, BOARD_INPUTS, MAX_LINK_GROUPS } from "../board-state.js";
+import { ANALOG_INPUTS, ANALOG_LIMITS, BOARD_INPUTS, MAX_LINK_GROUPS, areCircuitChanges } from "../board-state.js";
 import { GATES, gpioSetupReads, registerReads, registerRows } from "../registers.js";
 import { MAX_WATCHED, decodeVariable, wordsOf } from "../watch.js";
 import { compileProject } from "./cc/index.js";
@@ -21,6 +21,9 @@ const MAX_HISTORY = 10_000;
 const MAX_BUILDS = 8;
 const SLICE_WALL_MS = 8; // a slice runs about this long, then the page gets the event loop back
 const STATUS_EVERY_MS = 250;
+const MAX_WAIT_NS = 1e9; // the longest wait of timePasses()
+/** What a row of timed changes brings about is told in groups, this far apart: the page draws anew for each, in the simulation's time. */
+const TELL_EVERY_MS = 50;
 /** While the register panel is open, or variables are watched, they are read at most this often (as the server does). */
 const PANEL_SAMPLE_MS = 250;
 /** One device per 7-bit address at most. */
@@ -142,6 +145,11 @@ export class OfflineEngine {
         session.readPanelsIfHalted();
         return { status: 200, body: { watched: session.watched.map((variable) => variable.key) } };
       }
+      if (method === "POST" && parts[3] === "wait") {
+        return Number(body?.ns) > 0
+          ? { status: 200, body: await session.timePasses(Number(body.ns), body.changes) }
+          : { status: 400, body: { error: "ns must be a virtual time above 0" } };
+      }
       if (method === "POST" && parts[3] === "input") {
         if (body.serial !== undefined) {
           session.serial(body);
@@ -225,6 +233,9 @@ class Session {
     this.registersOpen = false;
     this.watched = [];
     this.panelsReadAt = 0;
+    this.waits = []; // requests that wait for the virtual time `atNs` (timePasses())
+    this.changing = false; // a timed change is being made
+    this.untoldSince = null; // since when messages of timed changes wait for the next ones
     /** The terminal's end of the UART0 link: its settings and what is on the wires, through MCU resets. */
     this.serialPort = new SerialPort();
   }
@@ -239,8 +250,18 @@ class Session {
     }
     for (const listener of this.listeners) {
       listener.queue.push(numbered);
-      this.flushSoon(listener);
     }
+    if (this.changing) {
+      this.untoldSince ??= this.engine.clock();
+    } else {
+      this.tell();
+    }
+  }
+
+  /** Delivers what was broadcast, also what waited for more (TELL_EVERY_MS), in its order. */
+  tell() {
+    this.untoldSince = null;
+    this.listeners.forEach((listener) => this.flushSoon(listener));
   }
 
   /** Delivers queued messages after the current task (as a network stream would). */
@@ -364,6 +385,7 @@ class Session {
     };
     const program = factory(runtime);
     machine.program = program;
+    machine.positions = this.program.positions;
     program.count = machine.countBase;
     for (const { address, bytes } of this.program.rodata) {
       bytes.forEach((b, n) => machine.memory.w8(address + n, b));
@@ -404,7 +426,7 @@ class Session {
     const machine = this.machine;
     const virtualNow = machine.nowNs();
     const allowed = this.virtualStart + (wall - this.wallStart) * 1e6; // real time
-    const target = Math.min(allowed, virtualNow + this.sliceNs);
+    const target = Math.min(allowed, virtualNow + this.sliceNs, ...this.waits.map(({ atNs }) => atNs));
     if (target > virtualNow) {
       if (this.halted) {
         machine.idleTo(target);
@@ -415,8 +437,10 @@ class Session {
       machine.paused();
     }
     if (this.state !== "running") {
+      this.endWaits();
       return;
     }
+    this.endWaits(machine.nowNs());
     // Adapt the slice so each takes about SLICE_WALL_MS of the page's time.
     const spent = this.engine.clock() - wall;
     this.sliceNs = Math.max(100_000, Math.min(50_000_000, this.sliceNs * (spent > SLICE_WALL_MS ? 0.5 : spent < SLICE_WALL_MS / 2 ? 1.5 : 1)));
@@ -481,6 +505,7 @@ class Session {
     if (this.state === "running") {
       this.state = "paused";
       this.timer = null;
+      this.endWaits();
       this.status();
       this.readPanelsIfHalted();
     }
@@ -506,6 +531,7 @@ class Session {
     const previous = this.state;
     this.state = "stopped";
     this.timer = null;
+    this.endWaits();
     if (previous !== "stopped") {
       this.status({ message: "Simulation stopped." });
     }
@@ -530,14 +556,64 @@ class Session {
     this.broadcast({ type: "board-input", input: name, pressed, virtualTimeNs: String(Math.round(this.machine.nowNs())) });
   }
 
-  drivePin(pinId, level) {
+  drivePin(pinId, level, timed = false) {
     const match = /^P([A-F])([0-7])$/.exec(pinId);
     if (!match || !["low", "high", "release"].includes(level)) {
       throw Object.assign(new Error(`Invalid external drive: ${pinId}=${level}`), { status: 400 });
     }
     this.requireLive();
     this.machine.gpio["ABCDEF".indexOf(match[1])].drive(Number(match[2]), level === "release" ? null : level === "high");
-    this.broadcast({ type: "external-drive", pin: pinId, level, virtualTimeNs: String(Math.round(this.machine.nowNs())) });
+    this.broadcast({ type: "external-drive", pin: pinId, level, ...(timed && { timed }), virtualTimeNs: String(Math.round(this.machine.nowNs())) });
+  }
+
+  /**
+   * Resolves to { passed: true } once `ns` of virtual time have passed, to { passed: false } when the CPU is or gets halted
+   * before that. With `changes`, a list of them is made then, and the next after another `ns`, each { pin, level } or
+   * { links }; `made` says how many lists were. The page sends the contacts of a rotary encoder so: the firmware sees
+   * them one after the other, just so far apart, however fast or slowly the simulation and the page are. The time slices
+   * end there.
+   */
+  timePasses(ns, changes) {
+    if (changes !== undefined && !areCircuitChanges(changes)) {
+      throw Object.assign(new Error("changes must be lists of { pin, level } or { links }"), { status: 400 });
+    }
+    if (this.state !== "running") {
+      return Promise.resolve({ passed: false, ...(changes && { made: 0 }) });
+    }
+    const every = Math.min(ns, MAX_WAIT_NS);
+    return new Promise((resolve, reject) => {
+      this.waits.push({ atNs: this.machine.nowNs() + every, every, changes, made: 0, resolve, reject });
+    });
+  }
+
+  /** Ends the waits for a virtual time up to `nowNs`, or makes their next changes; without one, ends all of them, because time has stopped. */
+  endWaits(nowNs = null) {
+    for (const wait of this.waits.filter(({ atNs }) => nowNs === null || atNs <= nowNs + 1)) { // to a nanosecond: the CPU counts cycles
+      const { every, changes, resolve, reject } = wait;
+      try {
+        if (changes && nowNs !== null) {
+          this.changing = true;
+          try {
+            changes[wait.made].forEach(({ pin, level, links }) => (links !== undefined ? this.pinLinks(links) : this.drivePin(pin, level, true)));
+          } finally {
+            this.changing = false;
+          }
+          wait.made += 1;
+          if (wait.made < changes.length) {
+            wait.atNs = nowNs + every;
+            continue;
+          }
+        }
+        this.tell(); // before the answer
+        resolve({ passed: nowNs !== null, ...(changes && { made: wait.made }) });
+      } catch (error) {
+        reject(error);
+      }
+      this.waits = this.waits.filter((other) => other !== wait);
+    }
+    if (this.untoldSince !== null && this.engine.clock() - this.untoldSince >= TELL_EVERY_MS) {
+      this.tell();
+    }
   }
 
   /**
