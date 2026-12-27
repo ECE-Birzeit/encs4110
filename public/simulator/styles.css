@@ -821,6 +821,103 @@ body.is-resizing {
   box-shadow: inset 2px 0 0 #58a6ff;
 }
 
+/* The names that fit where the student types (code-completion.js): ten rows, then it scrolls. */
+.completion-list {
+  position: fixed;
+  z-index: 7;
+  width: max-content;
+  max-width: min(460px, calc(100vw - 16px));
+  max-height: min(222px, 45vh);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 22px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  user-select: none;
+}
+
+.completion {
+  display: flex;
+  gap: 8px;
+  padding: 0 10px 0 6px;
+  white-space: pre;
+}
+
+.completion:hover {
+  background: var(--surface-3);
+}
+
+.completion[aria-selected="true"] {
+  background: #17497f;
+}
+
+.completion b {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.completion-mark {
+  flex: none;
+  width: 14px;
+  color: #d7e2f0;
+  text-align: center;
+}
+
+/* In the colours of the code */
+.completion[data-kind="function"] .completion-mark,
+.completion[data-kind="handler"] .completion-mark {
+  color: #7ee2c0;
+}
+
+.completion[data-kind="constant"] .completion-mark {
+  color: #c9a7ff;
+}
+
+.completion[data-kind="type"] .completion-mark {
+  color: #6cc6ff;
+}
+
+.completion[data-kind="keyword"] .completion-mark {
+  color: #ff9e80;
+}
+
+.completion[data-kind="peripheral"] .completion-mark,
+.completion[data-kind="register"] .completion-mark {
+  color: #f2cc60;
+}
+
+.completion-name {
+  flex: none;
+  max-width: calc(100% - 22px); /* the mark and its gap */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.completion-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 12px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+.completion.not-simulated .completion-name {
+  color: var(--text-muted);
+}
+
+.completion[aria-selected="true"] .completion-detail,
+.completion.not-simulated[aria-selected="true"] .completion-name {
+  color: var(--text-soft);
+}
+
 .line-numbers .gutter-mark {
   font-weight: 600;
   cursor: help;

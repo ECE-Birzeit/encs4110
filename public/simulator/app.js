@@ -40,6 +40,7 @@ import { CATEGORIES, ConsoleLog, DEFAULT_FILTER, consoleRows } from "./console-l
 import { createShell, isTyping } from "./layout.js";
 import { groupByLab, startingExample } from "./example-list.js";
 import { highlightHtml } from "./c-highlight.js";
+import { CodeCompletion } from "./code-completion.js";
 import { REGISTERS } from "./registers.js";
 import { MAX_WATCHED, watchStatus } from "./watch.js";
 import { TerminalScreen, formatBaud, keyBytes, settingsMismatch, textBytes } from "./serial-terminal.js";
@@ -101,6 +102,7 @@ const elements = {
   lineNumbers: $("#lineNumbers"),
   editorHighlight: $("#editorHighlight"),
   codeHighlight: $("#codeHighlight"),
+  completionList: $("#completionList"),
   cursorPosition: $("#cursorPosition"),
   editorStatus: $("#editorStatus"),
   draftStatus: $("#draftStatus"),
@@ -284,6 +286,8 @@ const state = {
   serial: { supported: false, board: null, screen: new TerminalScreen(), opened: false, ...readSerialPrefs() },
   /** Die temperature for the ADC's internal sensor (°C). */
   dieCelsius: 25,
+  /** Whether this edition knows the names that fit at a place in the code. */
+  codeCompletion: false,
   /** The project's code files in tab order ({ name, text }). The open file's current text is in the editor: use currentFiles(). */
   files: [{ name: "main.c", text: "" }],
   /** The name of the file open in the editor. */
@@ -674,6 +678,7 @@ function showFile(name) {
   editor.value = state.files.find((file) => file.name === name).text;
   editor.setAttribute("aria-label", `Firmware source code (${name})`);
   markProblemLine(null);
+  completion.close();
   updateLineNumbers();
   editor.setSelectionRange(view.start, view.end);
   editor.scrollTop = view.scrollTop;
@@ -4531,6 +4536,8 @@ async function initialize() {
     // Short enough to keep the notice on one line; the full version string is in the tooltip.
     elements.toolchainInfo.textContent = ` ${toolchain.offline}`;
     elements.toolchainInfo.title = health.isolation;
+    state.codeCompletion = health.codeCompletion === true;
+    document.querySelectorAll(".needs-completion").forEach((help) => { help.hidden = !state.codeCompletion; });
     const { examples } = await api("/api/examples");
     state.examples = examples;
     // One group per lab; the lab's own examples first.
@@ -4612,6 +4619,14 @@ elements.editor.addEventListener("scroll", () => {
   positionProblemLine();
 });
 new ResizeObserver(positionProblemLine).observe(elements.editor);
+/** The list of names under the word that is being written. Its keys come before the editor's own, below. */
+const completion = new CodeCompletion({
+  editor: elements.editor,
+  layer: elements.codeHighlight,
+  box: elements.completionList,
+  offers: () => state.codeCompletion && /\.[ch]$/i.test(state.openFile),
+  ask: (offset) => api("/api/names", { body: { files: currentFiles(), file: state.openFile, offset } }).then(({ names }) => names),
+});
 elements.editor.addEventListener("keydown", (event) => {
   if (event.key === "Tab") {
     event.preventDefault();
