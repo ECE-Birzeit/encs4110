@@ -1,0 +1,26 @@
+# Put an earlier version of the site back by hand: Actions > Roll back > Run workflow
+name: Roll back
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Number of the deploy run to go back to (from its address). Empty means the one before the live version.
+        default: ''
+
+permissions:
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    uses: ECE-Birzeit/.github/.github/workflows/restore.yml@v1
+    with:
+      url: https://encs4110.birzeit.me
+      run: ${{ inputs.run }}

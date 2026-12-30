@@ -1,0 +1,12 @@
+# Every pull request must build and pass the shared tests before it can merge
+name: Check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ECE-Birzeit/.github/.github/workflows/lab-check.yml@v1
