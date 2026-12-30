@@ -9,12 +9,14 @@
  */
 import { ANALOG_INPUTS, ANALOG_LIMITS, BOARD_INPUTS, MAX_LINK_GROUPS, areCircuitChanges } from "../board-state.js";
 import { GATES, gpioSetupReads, registerReads, registerRows } from "../registers.js";
+import { UNSUPPORTED_EVENTS } from "../unsupported.js";
 import { MAX_WATCHED, decodeVariable, wordsOf } from "../watch.js";
 import { compileProject } from "./cc/index.js";
 import { createLibrary } from "./libc.js";
 import { CpuFault, Machine } from "./machine.js";
 import { SerialPort } from "./uart.js";
 import { RAM_BASE, STACK_TOP } from "./cc/codegen.js";
+import { NameFinder } from "./cc/names.js";
 
 export const ENGINE_VERSION = "0.1.0";
 const MAX_HISTORY = 10_000;
@@ -44,6 +46,7 @@ export class OfflineEngine {
     this.builds = new Map();
     this.active = null;
     this.nextId = 1;
+    this.names = null; // made for the first list of names
   }
 
   /** One API request. Returns { status, body }. */
@@ -67,6 +70,7 @@ export class OfflineEngine {
           edition: "offline",
           isolation: "Runs in this browser tab: the code is compiled and executed here and never uploaded.",
           serialTerminal: { ports: ["UART0"] },
+          codeCompletion: true,
           i2c: { ports: ["I2C0"] },
           toolchain: { gcc: null, renodePinned: null, offline: `TM4C123 browser engine ${ENGINE_VERSION}` },
         },
@@ -77,7 +81,7 @@ export class OfflineEngine {
     }
     if (method === "POST" && path === "/api/build") {
       const files = body?.files ?? (typeof body?.source === "string" ? [{ name: "main.c", text: body.source }] : null);
-      if (!Array.isArray(files) || files.some((f) => typeof f?.name !== "string" || typeof f?.text !== "string")) {
+      if (!areFiles(files)) {
         return { status: 400, body: { error: "Expected { files: [{ name, text }] } or { source: string }" } };
       }
       const started = this.clock();
@@ -97,6 +101,14 @@ export class OfflineEngine {
         }
       }
       return { status: 200, body: { ok: true, buildId, diagnostics: result.diagnostics, log: result.log, elf: describe(result.program), durationMs } };
+    }
+    if (method === "POST" && path === "/api/names") {
+      const { files, file, offset } = body ?? {};
+      if (!areFiles(files) || !files.some(({ name }) => name === file) || !Number.isInteger(offset)) {
+        return { status: 400, body: { error: "Expected { files: [{ name, text }], file, offset }" } };
+      }
+      this.names ??= new NameFinder({ headers: this.headers, deviceSources: this.deviceSources, examples: this.examples, models: registerModels() });
+      return { status: 200, body: { names: this.names.at(files, file, offset) } };
     }
     if (method === "POST" && path === "/api/sessions") {
       const program = this.builds.get(body?.buildId);
@@ -199,6 +211,36 @@ function describe(program) {
       { name: ".data + .bss", address: RAM_BASE, size: program.dataEnd - RAM_BASE },
     ],
   };
+}
+
+/**
+ * Tells whether the simulator has a model of the register at an address, for the names in the editor's list
+ * (cc/names.js): a machine without a program, all its clocks on, reads the register, and writes it if that fails.
+ */
+function registerModels() {
+  let missing = false;
+  const machine = new Machine(({ type }) => { missing ||= UNSUPPORTED_EVENTS.has(type); });
+  const works = (address, write, value = 0) => {
+    missing = false;
+    machine.io(address, 4, write, value);
+    return !missing;
+  };
+  const known = new Map();
+  for (let clocks = 0x400FE600; clocks <= 0x400FE65C; clocks += 4) { // SYSCTL's RCGCx
+    known.set(clocks, works(clocks, true, 1)); // no model: the clock of a module without one, as RCGCPWM
+    machine.io(clocks, 4, true, 0xFFFFFFFF);
+  }
+  return (address) => {
+    if (!known.has(address)) {
+      known.set(address, works(address, false) || works(address, true));
+    }
+    return known.get(address);
+  };
+}
+
+/** Whether `files` are the files of a project, { name, text } each. */
+function areFiles(files) {
+  return Array.isArray(files) && files.every((file) => typeof file?.name === "string" && typeof file.text === "string");
 }
 
 function defaultSchedule(fn, ms) {

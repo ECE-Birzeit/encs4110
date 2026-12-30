@@ -506,6 +506,7 @@ and no TMP36.
           <div id="lineNumbers" class="line-numbers" aria-hidden="true"></div>
           <pre id="codeHighlight" class="code-highlight" aria-hidden="true"></pre>
           <textarea id="codeEditor" class="code-editor" aria-label="Firmware source code (main.c)" spellcheck="false" wrap="off"></textarea>
+          <div id="completionList" class="completion-list" role="listbox" aria-label="Names that fit here" hidden></div>
           <div id="editorHighlight" class="editor-highlight" aria-hidden="true" hidden></div>
         </div>
 
@@ -771,6 +772,8 @@ and no TMP36.
       <dl class="shortcut-list">
         <dt><kbd>Ctrl</kbd>+<kbd>Enter</kbd></dt><dd>Run (or resume)</dd>
         <dt><kbd>Ctrl</kbd>+<kbd>B</kbd></dt><dd>Compile</dd>
+        <dt class="needs-completion" hidden><kbd>Tab</kbd> / <kbd>Enter</kbd></dt><dd class="needs-completion" hidden>Take the chosen name from the list under the code (<kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>Esc</kbd> closes it)</dd>
+        <dt class="needs-completion" hidden><kbd>Ctrl</kbd>+<kbd>Space</kbd></dt><dd class="needs-completion" hidden>Open that list: the names that fit at the cursor</dd>
         <dt><kbd>F8</kbd> / <kbd>Shift</kbd>+<kbd>F8</kbd></dt><dd>Next / previous problem (editor)</dd>
         <dt><kbd>A</kbd></dt><dd>Add a part (circuit)</dd>
         <dt><kbd>R</kbd></dt><dd>Rotate the selected part</dd>
