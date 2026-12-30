@@ -122,7 +122,7 @@ export default withPwa(defineConfig({
     ],
   },
 
-  srcExclude: ["README.md", "snippets/**", "extras/theory/**", "news/**"],
+  srcExclude: ["README.md", "scripts/**", "snippets/**", "extras/theory/**", "news/**"],
   cleanUrls: true,
   lastUpdated: true,
 
