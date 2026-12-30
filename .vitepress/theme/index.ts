@@ -2,21 +2,17 @@
 import { h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import 'virtual:group-icons.css'
-import './custom.css'
+import {
+  ContinueReading, ExperimentIndex, HomeSections, JumpToProcedure, PinoutPanel, RegisterSW, SiteFooter,
+} from '@ece-birzeit/lab-core/theme'
+import Checklist from '@ece-birzeit/lab-core/theme/components/Checklist.vue'
+import './custom.css' // after lab-core, so this site's styles win
 
-import RegisterSW from './components/RegisterSW.vue'
-import JumpToProcedure from './components/JumpToProcedure.vue'
 import PageUpdated from './components/PageUpdated.vue'
-import ContinueReading from './components/ContinueReading.vue'
-import ExperimentIndex from './components/ExperimentIndex.vue'
 import Screenshot from './components/Screenshot.vue'
-import PinoutPanel from './components/PinoutPanel.vue'
-import Checklist from './components/Checklist.vue'
 import PrelabQuiz from './components/PrelabQuiz.vue'
 import RegisterCard from './components/RegisterCard.vue'
-import SiteFooter from './components/SiteFooter.vue'
 import PageIndex from './components/PageIndex.vue'
-import HomeSections from './components/HomeSections.vue'
 import HomeNews from './components/HomeNews.vue'
 import AnnouncementBar from './components/AnnouncementBar.vue'
 import NewsList from './components/NewsList.vue'
@@ -69,7 +65,7 @@ export default {
       'home-hero-actions-after': () => h(ContinueReading, { lab: 'encs4110', mode: 'card' }),
       'home-features-after': () => [h(HomeNews), h(HomeSections, { items: sections })],
       'layout-top': () => h(AnnouncementBar),
-      'doc-before': () => [h(PageUpdated), h(JumpToProcedure)],
+      'doc-before': () => [h(PageUpdated), h(JumpToProcedure, { pinout: true, also: ['extras'] })],
       'doc-footer-before': () => h(Feedback, { endpoint: FEEDBACK_URL, site: 'encs4110', labPages: LAB_PAGES }),
       'layout-bottom': () => [h(RegisterSW), h(ContinueReading, { lab: 'encs4110', mode: 'track' }), h(PinoutPanel, { boards: [{ key: 'launchpad', label: 'LaunchPad' }], width: 2200 }), h(RegisterCard), h(SiteFooter, footer)],
     })

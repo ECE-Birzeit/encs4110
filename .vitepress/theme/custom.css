@@ -52,34 +52,8 @@
 
 /* Push the last sidebar group (Resources: Downloads and Documentation) to the
    bottom, as on the ENCS4101 and ENCS5101 sites. */
-.VPSidebar .nav {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
-}
-
 .VPSidebar .nav > .group:last-child {
   margin-top: auto;
-}
-
-/* VitePress leaves 6rem under the sidebar and 1.5rem under the last group,
-   which floats the bottom groups off the edge. Sit them on it instead. */
-.Layout .VPSidebar {
-  padding-bottom: 1rem;
-}
-
-.VPSidebar .nav > .group:last-child .VPSidebarItem.level-0 {
-  padding-bottom: 0;
-}
-
-/* Schematics and screenshots are the point of these pages, so frame them and
-   give them a light backdrop that survives dark mode. Matches ENCS4101 and
-   ENCS5150. */
-.vp-doc img {
-  border-radius: 8px;
-  border: 1px solid var(--vp-c-divider);
-  background: #fff;
-  margin: 0 auto;
 }
 
 /* <Screenshot>: a captioned figure, or a dashed placeholder until the image
@@ -135,9 +109,6 @@
 
 /* Home hero image: the LaunchPad (public/images/launchpad-hero.svg, drawn by
    scripts/draw-hero-board.mjs), tilted, floating gently. No glow behind it. */
-.VPHero .image-bg {
-  display: none;
-}
 .VPHero .image-src {
   width: auto;
   max-width: none;
@@ -146,10 +117,6 @@
   transform: translate(-50%, -50%) rotate(-8deg);
   filter: drop-shadow(0 24px 32px rgba(0, 0, 0, 0.35));
   animation: hero-float 6s ease-in-out infinite;
-}
-@keyframes hero-float {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .VPHero .image-src {

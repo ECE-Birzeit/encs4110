@@ -5,8 +5,7 @@ import { defineConfig, type DefaultTheme } from "vitepress";
 import { groupIconMdPlugin, groupIconVitePlugin } from 'vitepress-plugin-group-icons'
 
 import { withPwa } from '@vite-pwa/vitepress'
-import { linkPreviews } from "./og.mts"
-import { all, redirects, sidebar } from "./lab.mts"
+import { all, labVite, linkPreviews, redirects, sidebar } from "@ece-birzeit/lab-core/config"
 import { registerDiagrams, datasheetRefs } from "./registers.mts"
 import { registerHover } from "./register-hover.mts"
 import { folderGroup, merge, groupEdges } from "./extras.mts"
@@ -35,8 +34,11 @@ import { asmRegions } from "./asm-regions.mts"
 
 const srcDir = fileURLToPath(new URL("..", import.meta.url))
 
-// Per-experiment link previews, drawn at build time (see og.mts)
-const og = linkPreviews({ code: "ENCS4110", name: "Computer Design Laboratory", host: "encs4110.birzeit.me", accent: "#f87171", platform: "TM4C123 · ARM Cortex-M4" })
+// Link previews, drawn at build time (lab-core). `sections` labels the pages that aren't experiments.
+const og = linkPreviews({
+  code: "ENCS4110", name: "Computer Design Laboratory", host: "encs4110.birzeit.me", accent: "#f87171", platform: "TM4C123 · ARM Cortex-M4",
+  sections: { extras: "Extra", notes: "Note", training: "Training", setup: "Setup", experiments: "Labs", simulator: "Tool", news: "News" },
+})
 
 
 // Vendored rather than referenced by URL. vitepress-plugin-group-icons passes
@@ -106,15 +108,7 @@ export default withPwa(defineConfig({
     languageAlias: { h: 'c' },
   },
   vite: {
-    resolve: {
-      alias: [
-        // "On this page" with foldable sections (theme/components/CollapsibleOutline.vue)
-        {
-          find: /^.*\/VPDocAsideOutline\.vue$/,
-          replacement: fileURLToPath(new URL("./theme/components/CollapsibleOutline.vue", import.meta.url)),
-        },
-      ],
-    },
+    ...labVite(),
     plugins: [
       groupIconVitePlugin({
         customIcon: {
@@ -184,7 +178,7 @@ export default withPwa(defineConfig({
     // Footer date as "Dec 11, 2026", not "12/11/26" (theme/components/PageUpdated.vue shows it at the top)
     lastUpdated: { text: "Last updated", formatOptions: { dateStyle: "medium" } },
 
-    // The footer is theme/components/SiteFooter.vue (home page only)
+    // The footer is SiteFooter, from lab-core (home page only)
     siteTitle: "ENCS4110-BZU",
 
     nav: [
@@ -196,7 +190,7 @@ export default withPwa(defineConfig({
       { text: "All labs", link: "https://birzeit.me/" },
     ],
 
-    // Built from the pages (see lab.mts): adding an experiment or a setup page is the only step
+    // Built from the pages (lab-core): adding an experiment or a setup page is the only step
     // Lab Notes, Training Assignments, then Extra Experiments (extras.mts), above Downloads, then
     // merged into fewer groups by groupSidebar
     sidebar: groupSidebar(folderGroup(srcDir, folderGroup(srcDir, folderGroup(srcDir, sidebar(srcDir, {
