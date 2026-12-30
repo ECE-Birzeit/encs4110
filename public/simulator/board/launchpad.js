@@ -230,6 +230,18 @@ function links() {
 
 const S = (value) => mm(value).toFixed(2);
 
+/**
+ * Where a header's pin names stand: mm from the inner header's pins, toward
+ * the board's centre. The real board prints the two names of a line in the
+ * order of their pins ("PB5 GND" for J1 J3, "PF2 GND" for J4 J2), so the
+ * outer header's names come first here. TI's silkscreen (SPMR240) has them
+ * 35 mil high and 36 mil apart. Our widest name (GND) takes 101 mil at that
+ * height, so the second column starts 137 mil after the first.
+ */
+const NAMES_AT = { J1: 1.6, J2: 1.6, J3: 1.6 + 137 * MIL, J4: 1.6 + 137 * MIL };
+/** As printed on the board, where the full word has no room. */
+const pinName = (entry) => entry.gpio ?? (entry.signal === "RESET" ? "RST" : entry.signal);
+
 function headerArt(header) {
   const origin = GEOMETRY.headers[header];
   const x = mm(origin.x);
@@ -239,10 +251,10 @@ function headerArt(header) {
   const outer = header === "J1" || header === "J2";
   const pins = pinMap.headers[header].map((entry) => {
     const py = mm(origin.y + (entry.pin - 1) * PITCH);
-    const label = entry.gpio ?? entry.signal;
+    const label = pinName(entry);
     // Labels sit toward the board centre; outer-header (J1/J2) labels are
-    // drawn by outerLabels() one column further in.
-    const labelX = right ? x - mm(1.6) : x + mm(1.6);
+    // drawn by outerLabels(), before these.
+    const labelX = right ? x - mm(NAMES_AT[header]) : x + mm(NAMES_AT[header]);
     return `
       <rect x="${(x - mm(0.95)).toFixed(2)}" y="${(py - mm(0.95)).toFixed(2)}" width="${S(1.9)}" height="${S(1.9)}" rx="1" class="lp-pad" />
       <circle cx="${x.toFixed(2)}" cy="${py.toFixed(2)}" r="${S(0.45)}" class="lp-pin" />
@@ -257,26 +269,26 @@ function headerArt(header) {
 }
 
 /**
- * Outer-header labels (J1/J2) in a second column beyond the inner header's
- * labels. Each label column gets a small title (J3/J1, J4/J2) so it is clear
- * which header a label belongs to.
+ * Outer-header labels (J1/J2), next to the pins, before the inner header's.
+ * Each label column gets a small title (J1/J3, J4/J2) so it is clear which
+ * header a label belongs to.
  */
 function outerLabels() {
   const rows = [];
   for (const [outer, inner] of [["J1", "J3"], ["J2", "J4"]]) {
     const right = outer === "J2";
     const origin = GEOMETRY.headers[inner];
-    const titleY = mm(origin.y - 1.9);
-    const innerX = right ? mm(origin.x) - mm(1.6) : mm(origin.x) + mm(1.6);
-    const outerX = right ? mm(origin.x) - mm(6.6) : mm(origin.x) + mm(6.6);
+    // Clear of the resistor above J1's column and the one below J4's.
+    const titleY = mm(origin.y - (right ? 2 : 1.55));
+    const innerX = right ? mm(origin.x) - mm(NAMES_AT[inner]) : mm(origin.x) + mm(NAMES_AT[inner]);
+    const outerX = right ? mm(origin.x) - mm(NAMES_AT[outer]) : mm(origin.x) + mm(NAMES_AT[outer]);
     const anchor = right ? "end" : "start";
     rows.push(`<text x="${innerX.toFixed(2)}" y="${titleY.toFixed(2)}" class="lp-silk lp-column-title ${anchor}">${inner}</text>`);
-    rows.push(`<text x="${outerX.toFixed(2)}" y="${titleY.toFixed(2)}" class="lp-silk lp-column-title dim ${anchor}">${outer}</text>`);
+    rows.push(`<text x="${outerX.toFixed(2)}" y="${titleY.toFixed(2)}" class="lp-silk lp-column-title ${anchor}">${outer}</text>`);
     for (let pin = 1; pin <= 10; pin++) {
       const entry = pinMap.headers[outer][pin - 1];
       const py = mm(origin.y + (pin - 1) * PITCH);
-      const x = right ? mm(origin.x) - mm(6.6) : mm(origin.x) + mm(6.6);
-      rows.push(`<text x="${x.toFixed(2)}" y="${(py + mm(0.45)).toFixed(2)}" class="lp-silk lp-pinlabel dim ${right ? "end" : "start"}">${entry.gpio ?? entry.signal}</text>`);
+      rows.push(`<text x="${outerX.toFixed(2)}" y="${(py + mm(0.45)).toFixed(2)}" class="lp-silk lp-pinlabel ${anchor}">${pinName(entry)}</text>`);
     }
   }
   return rows.join("");
