@@ -18,8 +18,8 @@ npm run dev # http://localhost:5173, reloads as you edit
 ```
 
 ```sh
-npm run build       # outputs to .vitepress/dist
-npm run docs:preview     # serve the built site on port 8080
+npm run build            # outputs to .vitepress/dist, fails on dead links
+npm run preview          # serve the built site
 npm run smoke-test:pwa   # check the offline (PWA) build, run after build
 ```
 
@@ -32,10 +32,15 @@ Already cloned without the submodule? Run `git submodule update --init`.
 | `index.md` | Home page |
 | `setup/` | Setup Guide (`index.md`) and one page per tool or project: Keil and Tiva support, the assembly project, the LaunchPad project |
 | `experiments/` | One page per experiment (`exp1-assembly-basics.md` … `exp10-uart.md`) and the Lab Overview. The sidebar is built from these files (`.vitepress/lab.mts`) |
+| `notes/` | Lab Notes: techniques used across experiments (debouncing, interrupts, the ADC, pointers, …) |
+| `training/` | Training assignments, from assembly basics to exam level |
+| `extras/` | Extra experiments: PWM, I2C LCD and QEI. Their theory PDFs are built from `extras/theory/` by `scripts/extras-pdf/build.py` |
+| `simulator.md`, `public/simulator/` | The circuit simulator, by [Khaled Bani Odeh](https://github.com/Khaledbaniodeh) |
+| `news/` | What's new, one file per item |
 | `snippets/` | Code included into pages |
 | `public/manual/` | Submodule: the `pdf` branch of [encs4110-manual](https://github.com/ECE-Birzeit/encs4110-manual) |
 | `.vitepress/config.mts` | Site config: nav, sidebar, PWA, analytics, link previews |
-| `scripts/smoke-test-pwa.mjs` | Checks the service worker and offline manifest |
+| `scripts/` | The PWA smoke test, and the scripts that draw the figures and register cards. `scripts/feedback/` explains the page feedback widget |
 
 ### Updating the PDFs
 
@@ -53,7 +58,7 @@ Found a mistake? Click **Edit this page on GitHub** at the bottom of any page, o
 
 ## Deployment
 
-`.github/workflows/deploy.yml` builds the site, runs the PWA smoke test, and deploys to GitHub Pages on every push to `main`, so merged changes are live within a couple of minutes at [encs4110.birzeit.me](https://encs4110.birzeit.me). The old domain, `encs4110.me`, redirects there through [encs4110-redirect](https://github.com/ECE-Birzeit/encs4110-redirect).
+Every pull request is built and tested. Merging into `main` publishes the site at [encs4110.birzeit.me](https://encs4110.birzeit.me) within a few minutes, then checks it live; if it is broken, the previous version goes back up by itself. To go back by hand, use **Actions > Roll back**. The [pipeline guide](https://github.com/ECE-Birzeit/.github/blob/main/PIPELINE.md) covers the checks and what to do when one fails. The old domain, `encs4110.me`, redirects there through [encs4110-redirect](https://github.com/ECE-Birzeit/encs4110-redirect).
 
 ## License
 
