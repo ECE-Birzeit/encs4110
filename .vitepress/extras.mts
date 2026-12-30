@@ -1,5 +1,5 @@
 // Sidebar groups built from a folder of pages, placed just above Downloads. encs4110 only
-// (lab.mts is shared by every lab site, so this stays out of it).
+// (lab-core is shared by every lab site, so this stays out of it).
 //
 //   extras/slug.md   Extra Experiments: PWM, I2C LCD, QEI (not in the lab manual)
 //   notes/slug.md    Lab Notes: techniques that cut across experiments

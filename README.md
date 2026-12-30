@@ -31,7 +31,7 @@ Already cloned without the submodule? Run `git submodule update --init`.
 |:--|:--|
 | `index.md` | Home page |
 | `setup/` | Setup Guide (`index.md`) and one page per tool or project: Keil and Tiva support, the assembly project, the LaunchPad project |
-| `experiments/` | One page per experiment (`exp1-assembly-basics.md` … `exp10-uart.md`) and the Lab Overview. The sidebar is built from these files (`.vitepress/lab.mts`) |
+| `experiments/` | One page per experiment (`exp1-assembly-basics.md` … `exp10-uart.md`) and the Lab Overview. The sidebar is built from these files by [lab-core](https://github.com/ECE-Birzeit/lab-core) |
 | `notes/` | Lab Notes: techniques used across experiments (debouncing, interrupts, the ADC, pointers, …) |
 | `training/` | Training assignments, from assembly basics to exam level |
 | `extras/` | Extra experiments: PWM, I2C LCD and QEI. Their theory PDFs are built from `extras/theory/` by `scripts/extras-pdf/build.py` |
@@ -40,7 +40,9 @@ Already cloned without the submodule? Run `git submodule update --init`.
 | `snippets/` | Code included into pages |
 | `public/manual/` | Submodule: the `pdf` branch of [encs4110-manual](https://github.com/ECE-Birzeit/encs4110-manual) |
 | `.vitepress/config.mts` | Site config: nav, sidebar, PWA, analytics, link previews |
-| `scripts/` | The PWA smoke test, and the scripts that draw the figures and register cards. `scripts/feedback/` explains the page feedback widget |
+| `scripts/` | The scripts that draw the figures and register cards. `scripts/feedback/` explains the page feedback widget |
+
+The theme's shared components, the sidebar and link-preview code and the offline-app check come from [lab-core](https://github.com/ECE-Birzeit/lab-core), which every lab site can use. Its version is pinned in `package.json`. To change shared code, change it there, publish a release, then point this site at it. The register cards, quizzes, feedback widget and simulator belong to this site.
 
 ### Updating the PDFs
 
